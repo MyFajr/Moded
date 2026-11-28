@@ -336,10 +336,16 @@ test('production main.js embeds the exact tested category model', () => {
   const end = mainSource.indexOf('})();', start);
   assert.notEqual(end, -1);
   const embedded = mainSource.slice(start + prefix.length, end).trim();
-  const cleanModel = modelSource
-    .replace(/^'use strict';\\s*/, '')
-    .replace(/module\\.exports\\s*=\\s*\\{([\\s\\S]*?)\\};\\s*$/, 'return {$1};')
-    .trim();
-  assert.equal(embedded, cleanModel);
+  let cleanModel = modelSource;
+  const strictDirective = "'use strict';";
+  if (cleanModel.startsWith(strictDirective)) cleanModel = cleanModel.slice(strictDirective.length).trimStart();
+  const exportMarker = 'module.exports = ';
+  const exportStart = cleanModel.lastIndexOf(exportMarker);
+  assert.notEqual(exportStart, -1);
+  const objectStart = cleanModel.indexOf('{', exportStart);
+  const objectEnd = cleanModel.lastIndexOf('};');
+  assert.ok(objectStart > exportStart && objectEnd > objectStart);
+  cleanModel = cleanModel.slice(0, exportStart) + 'return ' + cleanModel.slice(objectStart, objectEnd + 1) + ';';
+  assert.equal(embedded, cleanModel.trim());
   assert.equal(mainSource.includes("require('./library-model')"), false);
-});
+});;
