@@ -4419,11 +4419,11 @@ class DesignStudioModal extends Modal {
       const directoryParts = safeParts.slice(0, -1);
       const inheritedCategory = String(options.category || '').split('/').filter(Boolean);
       const categoryParts = zipSettings.preserveNested === false ? inheritedCategory : [...inheritedCategory, ...directoryParts];
-      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
+      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Неверный локальный ZIP-заголовок'}); continue; }
       const localNameLength = view.getUint16(localOffset + 26, true);
       const localExtraLength = view.getUint16(localOffset + 28, true);
       const dataStart = localOffset + 30 + localNameLength + localExtraLength;
-      if (dataStart + compressedSize > bytes.length) throw new Error('ZIP содержит повреждённый или обрезанный файл.');
+      if (dataStart + compressedSize > bytes.length) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP содержит повреждённый или обрезанный файл'}); continue; }
       if (budget.files >= 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
       if (uncompressedSize > maxFileBytes) throw new Error('ZIP содержит файл больше лимита ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ: ' + name);
       if (budget.totalBytes + uncompressedSize > (budget.maxTotalBytes || maxTotalBytes)) throw new Error('Суммарный размер распакованных данных превышает лимит ' + Math.round((budget.maxTotalBytes || maxTotalBytes) / 1024 / 1024) + ' МБ.');
@@ -4431,7 +4431,7 @@ class DesignStudioModal extends Modal {
       let data;
       if (method === 0) data = compressed;
       else if (method === 8) {
-        if (typeof DecompressionStream === 'undefined') throw new Error('На этом WebView нет ZIP-дефлятора. Обнови Android System WebView и повтори импорт.');
+        if (typeof DecompressionStream === 'undefined') { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'На этом WebView нет ZIP-дефлятора. Обнови Android System WebView и повтори импорт.'}); continue; }
         try {
           const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
           const reader=stream.getReader(),chunks=[];
@@ -4447,15 +4447,14 @@ class DesignStudioModal extends Modal {
           let writeOffset=0;
           chunks.forEach(chunk=>{data.set(chunk,writeOffset);writeOffset+=chunk.length;});
         } catch (error) {
-          if(error&&String(error.message||'').includes('лимит распаковки'))throw error;
-          throw new Error('WebView не поддерживает распаковку DEFLATE в ZIP.');
+          entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:error&&error.message?error.message:'Ошибка распаковки ZIP'});continue;
         }
       } else { entries.push({name:safeParts.join('/'),category:entryCategory,unknown:true}); continue; }
-      if (uncompressedSize && data.length !== uncompressedSize) throw new Error('Размер файла после распаковки не совпал: ' + name);
-      if (data.length > maxFileBytes) throw new Error('ZIP-файл слишком большой (лимит ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ на распакованный файл).');
+      if (uncompressedSize && data.length !== uncompressedSize) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Размер файла после распаковки не совпал'}); continue; }
+      if (data.length > maxFileBytes) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP-файл слишком большой (лимит ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ на распакованный файл)'}); continue; }
       budget.totalBytes += data.length;
       budget.files++;
-      if (budget.totalBytes > (budget.maxTotalBytes || maxTotalBytes)) throw new Error('Суммарный размер распакованных данных превышает лимит ' + Math.round((budget.maxTotalBytes || maxTotalBytes) / 1024 / 1024) + ' МБ.');
+      if (budget.totalBytes > (budget.maxTotalBytes || maxTotalBytes)) { budget.totalBytes-=data.length; entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Суммарный размер распакованных данных превышает лимит ' + Math.round((budget.maxTotalBytes || maxTotalBytes) / 1024 / 1024) + ' МБ'}); continue; }
       if (budget.files > 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
       const lower = fileName.toLowerCase();
       const entryCategory = categoryParts.join('/') || null;
