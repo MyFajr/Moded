@@ -4384,7 +4384,7 @@ class DesignStudioModal extends Modal {
               root.createEl('h2', { text: 'Предпросмотр импорта ZIP' });
               root.createEl('p', { text: 'Архив: ' + file.name });
               const stats = root.createDiv({ cls: 'esds-zip-import-preview-stats' });
-              [['Палитр к импорту', candidates.filter(item => item.kind === 'palette').length], ['Фонов к импорту', candidates.filter(item => item.kind === 'background').length], ['ZIP внутри архива', entries.zipCount || nestedCategoryNames.size], ['Категорий', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
+              [['Палитр к импорту', candidates.filter(item => item.kind === 'palette').length], ['Фонов к импорту', candidates.filter(item => item.kind === 'background').length], ['ZIP внутри архива', entries.zipCount || nestedCategoryNames.size], ['Категорий', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Неизвестных форматов', unknownFiles.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
                 const card = stats.createDiv(); card.createEl('strong', { text: String(value) }); card.createEl('small', { text: label });
               });
               if (nestedCategoryNames.size) root.createEl('p', { text: 'Вложенные ZIP создадут категории: ' + Array.from(nestedCategoryNames).join(', ') });
