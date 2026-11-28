@@ -2007,8 +2007,6 @@ class DesignStudioModal extends Modal {
     return counts;
   }
   categoryTotalItems(categoryKind, itemKind, categoryId) {
-    const counts = LibraryModel.categoryCounts(this.plugin.userData, categoryKind);
-    if (counts.aggregate.has(categoryId)) return counts.aggregate.get(categoryId);
     const ids = this.categoryDescendantIds(categoryKind, categoryId);
     let total = 0;
     (this.libraryItems(itemKind) || []).forEach(item => {
