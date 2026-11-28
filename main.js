@@ -4275,10 +4275,10 @@ class DesignStudioModal extends Modal {
     const kindItems = () => this.libraryItems(itemKind);
     const supplied = (options.categories || this.getCategories(categoryKind) || []).slice();
     const categoryMap = new Map();
-    supplied.forEach(item => { if (item && item.name) categoryMap.set(item.name.toLocaleLowerCase(), item); });
+    supplied.forEach(item => { if (item && item.name) categoryMap.set(item.id || item.name.toLocaleLowerCase(), item); });
     kindItems().forEach(item => {
       const name = String(categoryKind === 'backgrounds' ? (item.group || item.category || fallbackName) : (item.category || fallbackName)).trim();
-      if (name && !categoryMap.has(name.toLocaleLowerCase())) categoryMap.set(name.toLocaleLowerCase(), { name });
+      if (name && ![...categoryMap.values()].some(category => String(category.name || '').toLocaleLowerCase() === name.toLocaleLowerCase())) categoryMap.set(name.toLocaleLowerCase(), { name });
     });
     const categories = [...categoryMap.values()];
     const counts = new Map();
@@ -4304,10 +4304,11 @@ class DesignStudioModal extends Modal {
     })();
     const suggested = String(options.suggestedName || '').trim();
     const match = categories.find(item => item.name.toLocaleLowerCase() === suggested.toLocaleLowerCase());
+    const studio = this;
     return await new Promise(resolve => {
       let result = null, completed = false;
       const modal = new class extends Modal {
-        constructor(app) { super(app); this.mode = match ? 'existing' : 'new'; this.selected = match ? match.name : ''; this.newName = suggested; }
+        constructor(app) { super(app); this.mode = match ? 'existing' : 'new'; this.selected = match ? (match.id || match.name) : ''; this.newName = suggested; }
         finish(value) { if (completed) return; completed = true; result = value; this.close(); }
         onOpen() { this.modalEl.addClass('esds-category-picker-modal'); this.contentEl.addClass('esds-category-picker'); this.renderPicker(); }
         onClose() { this.contentEl.empty(); resolve(result); }
@@ -4320,13 +4321,14 @@ class DesignStudioModal extends Modal {
           const modes = root.createDiv({ cls: 'esds-category-picker-modes' });
           const existingBtn = modes.createEl('button', { cls: 'esds-button esds-btn-quiet' + (this.mode === 'existing' ? ' is-active' : ''), text: 'Существующая категория', attr: { type: 'button' } });
           const newBtn = modes.createEl('button', { cls: 'esds-button esds-btn-quiet' + (this.mode === 'new' ? ' is-active' : ''), text: 'Новая категория', attr: { type: 'button' } });
-          existingBtn.addEventListener('click', () => { this.mode = 'existing'; if (!this.selected && categories.length) this.selected = categories[0].name; this.renderPicker(); });
+          existingBtn.addEventListener('click', () => { this.mode = 'existing'; if (!this.selected && categories.length) this.selected = categories[0].id || categories[0].name; this.renderPicker(); });
           newBtn.addEventListener('click', () => { this.mode = 'new'; this.renderPicker(); });
           if (this.mode === 'existing') {
             const list = root.createDiv({ cls: 'esds-category-picker-list' });
             if (!categories.length) list.createDiv({ cls: 'esds-category-picker-empty', text: 'Нет существующих категорий. Создайте новую.' });
             categories.forEach(category => {
-              const selected = this.selected === category.name;
+              const categoryKey = category.id || category.name;
+              const selected = this.selected === categoryKey;
               const row = list.createEl('button', { cls: 'esds-category-picker-row' + (selected ? ' is-selected' : ''), attr: { type: 'button', 'aria-pressed': selected ? 'true' : 'false' } });
               const depth = depthByName.get(category.name) || 0;
               if (depth > 0) row.style.paddingLeft = `${10 + depth * 16}px`;
@@ -4335,7 +4337,7 @@ class DesignStudioModal extends Modal {
               labels.createEl('strong', { text: category.name });
               labels.createEl('small', { text: (counts.get(category.name) || 0) + ' ' + esdsPlural(counts.get(category.name) || 0, itemLabel) });
               row.createSpan({ cls: 'esds-category-picker-check', text: selected ? '✓' : '' });
-              row.addEventListener('click', () => { this.selected = category.name; this.renderPicker(); });
+              row.addEventListener('click', () => { this.selected = categoryKey; this.renderPicker(); });
             });
           } else {
             const field = root.createDiv({ cls: 'esds-category-picker-new' });
@@ -4352,7 +4354,7 @@ class DesignStudioModal extends Modal {
           const confirm = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: this.mode === 'existing' ? 'Выбрать категорию' : 'Создать категорию', attr: { type: 'button' } });
           confirm.disabled = this.mode === 'existing' ? !this.selected : !String(this.newName || '').trim();
           confirm.addEventListener('click', () => {
-            if (this.mode === 'existing') { this.finish({ mode: 'existing', name: this.selected }); return; }
+            if (this.mode === 'existing') { const selectedCategory = categories.find(item => (item.id || item.name) === this.selected); if (!selectedCategory) return; const pathParts = []; let node = selectedCategory; const byId = new Map((studio.plugin.userData.categories?.[categoryKind] || []).map(item => [item.id, item])); let guard = 0; while (node && guard++ < 32) { pathParts.unshift(node.name); node = node.parentId ? byId.get(node.parentId) : null; } this.finish({ mode: 'existing', name: selectedCategory.name, categoryId: selectedCategory.id || null, path: pathParts.join('/') || selectedCategory.name }); return; }
             const name = String(this.newName || '').trim().slice(0, 100);
             if (!name) return;
             const finalName = esdsUniqueName(name, categories.map(item => item.name), 100);
@@ -4536,7 +4538,7 @@ class DesignStudioModal extends Modal {
         }) : 'skip';
         if (!duplicateRule) return;
         const before = clone(this.plugin.userData);
-        let destination = null, successes = 0, skipped = 0, replaced = 0;
+        let destination = null, destinationPath = null, destinationCategoryId = null, successes = 0, skipped = 0, replaced = 0;
         const verificationTargets = [];
         progressModal = new class extends Modal {
           onOpen() {
@@ -4557,15 +4559,17 @@ class DesignStudioModal extends Modal {
         progressModal.open();
         try {
           destination = choice.name;
+          destinationPath = choice.path || choice.name;
+          destinationCategoryId = choice.categoryId || null;
           const categoryCache = new Map();
           const itemArray = kind => kind === 'background' ? (this.plugin.userData.backgrounds || []) : (this.plugin.userData.palettes || []);
           const categoryKindOf = kind => kind === 'background' ? 'backgrounds' : 'palettes';
-          const ensureCategoryPath = async (categoryKind, path) => {
+          const ensureCategoryPath = async (categoryKind, path, baseParentId = '') => {
             if (!this.plugin.userData.categories || typeof this.plugin.userData.categories !== 'object') this.plugin.userData.categories = {};
             if (!Array.isArray(this.plugin.userData.categories[categoryKind])) this.plugin.userData.categories[categoryKind] = [];
             const segments=String(path||'').split('/').map(part=>part.trim()).filter(Boolean);
-            if(!segments.length)return await this.ensureCategory(categoryKind,path);
-            let parentId='', leafName='';
+            if(!segments.length){const name=await this.ensureCategory(categoryKind,path);const node=this.getCategories(categoryKind).find(cat=>cat.name===name);return {name,id:node?.id||''};}
+            let parentId=baseParentId || '', leafName='';
             for(const segment of segments){
               const categories=this.getCategories(categoryKind);
               let current=categories.find(cat=>cat.name.toLocaleLowerCase()===segment.toLocaleLowerCase() && (parentId ? cat.parentId===parentId : !(cat.parentId || '')));
@@ -4578,7 +4582,7 @@ class DesignStudioModal extends Modal {
               }
               parentId=current.id; leafName=current.name;
             }
-            return leafName;
+            return {name:leafName,id:parentId};
           };
           for (let i=0;i<candidates.length;i++) {
             if (cancelled) { skipped += candidates.length-i; break; }
@@ -4588,25 +4592,27 @@ class DesignStudioModal extends Modal {
             const existing=itemArray(kind);
             const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
             if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
-            const targetName=item.category ? [destination, item.category].filter(Boolean).join('/') : destination;
-            const cacheKey=kind+':'+targetName;
+            const targetName=item.category ? (destinationCategoryId ? item.category : [destinationPath, item.category].filter(Boolean).join('/')) : destinationPath;
+            const cacheKey=kind+':'+(destinationCategoryId ? destinationCategoryId+'/' : '')+targetName;
             let target=categoryCache.get(cacheKey);
             try {
-              if(!target){target=await ensureCategoryPath(categoryKindOf(kind),targetName);categoryCache.set(cacheKey,target);}
+              if(!target){target=destinationCategoryId ? (item.category ? await ensureCategoryPath(categoryKindOf(kind),targetName,destinationCategoryId) : {name:destination,id:destinationCategoryId}) : await ensureCategoryPath(categoryKindOf(kind),targetName);categoryCache.set(cacheKey,target);}
               const payload=clone(item.data), imported=payload.background || payload.palette || payload;
-              if(kind==='background') { imported.group=target; imported.category=target; payload.background=imported; }
-              else { imported.category=target; payload.palette=imported; }
+              if(kind==='background') { imported.group=target.name; imported.category=target.name; imported.categoryId=target.id; payload.background=imported; }
+              else { imported.category=target.name; imported.categoryId=target.id; payload.palette=imported; }
               if(duplicate && duplicateRule==='replace' && kind==='background') {
-                const replacement={...clone(imported),id:duplicate.id,name:oldName,label:oldName,group:target,category:target,createdAt:duplicate.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),source:'user',dark:imported.dark||imported.light,textColor:imported.textColor||'#302d31',darkTextColor:imported.darkTextColor||'#e9eaf0'};
+                const replacement={...clone(imported),id:duplicate.id,name:oldName,label:oldName,group:target.name,category:target.name,categoryId:target.id,createdAt:duplicate.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),source:'user',dark:imported.dark||imported.light,textColor:imported.textColor||'#302d31',darkTextColor:imported.darkTextColor||'#e9eaf0'};
                 const list=this.plugin.userData.backgrounds||[];
                 const idx=list.findIndex(entry=>entry.id===duplicate.id);
                 if(idx>=0)list[idx]=replacement;
                 if(this.selectedBackground && this.selectedBackground.id===duplicate.id) this.selectedBackground=replacement;
+                const categoryPath=[];let categoryNode=this.getCategoryById(categoryKindOf(kind),target.id);let categoryGuard=0;while(categoryNode&&categoryGuard++<32){categoryPath.unshift(categoryNode.name);categoryNode=categoryNode.parentId?this.getCategoryById(categoryKindOf(kind),categoryNode.parentId):null;}
+                verificationTargets.push({kind,id:String(replacement.id),name:String(replacement.name||replacement.label||oldName),category:target.name,categoryId:target.id,categoryPath:categoryPath.join('/')});
                 const saved=await this.plugin.saveUserLibrary(); if(!saved)throw new Error('Не удалось сохранить заменённый фон');
                 this.plugin.refreshGeneratedStyles(); replaced++;
               } else {
                 if(duplicate && duplicateRule==='replace' && kind==='palette') {
-                  imported.id=duplicate.id; imported.name=duplicate.name; imported.category=target;
+                  imported.id=duplicate.id; imported.name=duplicate.name; imported.category=target.name; imported.categoryId=target.id;
                   const list=this.plugin.userData.palettes||[], idx=list.findIndex(entry=>entry.id===duplicate.id);
                   if(idx>=0)list.splice(idx,1);
                 } else if(duplicate) {
@@ -4616,13 +4622,14 @@ class DesignStudioModal extends Modal {
                   imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
                 }
                 await this.importJson(kind,payload,{batch:true});
-                const verifiedItem=itemArray(kind).find(entry=>String(entry.name || entry.label || '')===String(imported.name || imported.label || oldName) && ((kind==='background' ? (entry.group || entry.category || '') : (entry.category || '')) === target));
+                const verifiedItem=itemArray(kind).find(entry=>String(entry.name || entry.label || '')===String(imported.name || imported.label || oldName) && ((kind==='background' ? (entry.group || entry.category || '') : (entry.category || '')) === target.name));
                 if(!verifiedItem) throw new Error('Импорт не добавил элемент в целевую категорию: '+oldName);
                 if(duplicate && duplicateRule==='replace' && kind==='palette') verifiedItem.id=duplicate.id;
-                const verifiedCategory=this.getCategories(categoryKindOf(kind)).find(cat=>cat.name===target);
+                const verifiedCategory=this.getCategoryById(categoryKindOf(kind),target.id) || this.getCategories(categoryKindOf(kind)).find(cat=>cat.name===target.name);
                 const verifiedPath=[];let pathNode=verifiedCategory;let pathGuard=0;
                 while(pathNode && pathGuard++<32){verifiedPath.unshift(pathNode.name);pathNode=pathNode.parentId?this.getCategoryById(categoryKindOf(kind),pathNode.parentId):null;}
-                verificationTargets.push({kind,id:String(verifiedItem.id || ''),name:String(verifiedItem.name || verifiedItem.label || oldName),category:target,categoryPath:verifiedPath.join('/')});
+                verifiedItem.categoryId=target.id;
+                verificationTargets.push({kind,id:String(verifiedItem.id || ''),name:String(verifiedItem.name || verifiedItem.label || oldName),category:target.name,categoryId:target.id,categoryPath:verifiedPath.join('/')});
                 if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
@@ -4648,7 +4655,7 @@ class DesignStudioModal extends Modal {
               }
               const items = target.kind === 'background' ? (persisted.backgrounds || []) : (persisted.palettes || []);
               const itemCategory = target.kind === 'background' ? (item => item.group || item.category || '') : (item => item.category || '');
-              if (!items.some(item => String(item.id || '') === target.id && String(item.name || item.label || '') === target.name && itemCategory(item) === pathParts[pathParts.length - 1])) missing.push('Элемент: ' + target.name + ' · категория ' + target.category + ' · ID ' + target.id);
+              if (!items.some(item => String(item.id || '') === target.id && String(item.name || item.label || '') === target.name && itemCategory(item) === pathParts[pathParts.length - 1] && (!target.categoryId || !item.categoryId || String(item.categoryId) === String(target.categoryId)))) missing.push('Элемент: ' + target.name + ' · категория ' + target.category + ' · ID ' + target.id);
             });
             if (missing.length) throw new Error('Проверка сохранения ZIP-импорта не пройдена: ' + missing.slice(0,8).join('; '));
             this.plugin.refreshGeneratedStyles();
