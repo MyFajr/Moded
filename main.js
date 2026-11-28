@@ -4575,7 +4575,7 @@ class DesignStudioModal extends Modal {
             this.activeView='studio'; this.activeSection='palette';
             this.render();
           }
-          report={successes,skipped,errors,invalid,replaced,cancelled,total:candidates.length,destination};
+          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination};
         } catch(error) {
           this.plugin.userData=before;
           try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
@@ -4585,10 +4585,11 @@ class DesignStudioModal extends Modal {
         const reportModal=new class extends Modal {
           onOpen(){
             this.contentEl.createEl('h2',{text:cancelled?'Импорт отменён':'Импорт завершён'});
-            this.contentEl.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · заменено: '+replaced});
-            if(errors.length||invalid.length){
-              const details=this.contentEl.createEl('details');details.createEl('summary',{text:'Журнал ошибок ('+(errors.length+invalid.length)+')'});
+            this.contentEl.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
+            if(errors.length||invalid.length||unknownFiles.length){
+              const details=this.contentEl.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
               [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
+              unknownFiles.slice(0,100).forEach(name=>details.createEl('p',{text:name+' · неизвестный формат, пропущен'}));
             }
             const actions=this.contentEl.createDiv();
             actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
