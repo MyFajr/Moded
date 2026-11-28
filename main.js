@@ -4396,6 +4396,7 @@ class DesignStudioModal extends Modal {
       const file = input.files && input.files[0];
       if (!file) { input.remove(); return; }
       let progressModal = null, cancelled = false, report = null;
+      const importStartedAt = Date.now();
       const errors = [];
       try {
         const fileBase = String(file.name || '').replace(/\.zip$/i, '').trim() || 'Импортированная коллекция';
@@ -4576,7 +4577,7 @@ class DesignStudioModal extends Modal {
             this.activeView='studio'; this.activeSection='palette';
             this.render();
           }
-          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination};
+          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
         } catch(error) {
           this.plugin.userData=before;
           try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
