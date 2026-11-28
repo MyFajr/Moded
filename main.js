@@ -1,4 +1,5 @@
 const { Plugin, Modal, Notice, parseYaml } = require('obsidian');
+const LibraryModel = require('./library-model');
 
 const PALETTES = [
   {
@@ -346,7 +347,7 @@ const BUILTIN_BG_IDS = new Set(BACKGROUNDS.map(item => item.id));
 
 // Legacy location is read only for one-time migration; new data uses Plugin.loadData/saveData.
 const LEGACY_LIBRARY_PATH = '.obsidian/english-study-design-studio/user-library.json';
-const LIBRARY_SCHEMA = 3;
+const LIBRARY_SCHEMA = 4;
 // Keep legacy serialized role keys so existing palette files remain compatible: `en` now labels foreign-language text, `ipa` labels pronunciation/transcription.
 const ROLE_KEYS = ['en', 'letter', 'ipa', 'translation', 'term', 'definition', 'focus', 'secondary', 'soft', 'heading', 'ink'];
 const CALLOUT_KEYS = CALLOUTS.map(([key]) => key);
@@ -469,6 +470,7 @@ const DEFAULT_LIBRARY = {
 function ensureLibraryShape(data) {
   const lib = { ...JSON.parse(JSON.stringify(DEFAULT_LIBRARY)), ...(data || {}) };
   lib.schemaVersion = LIBRARY_SCHEMA;
+  lib.libraryRevision = Number.isSafeInteger(lib.libraryRevision) ? lib.libraryRevision : 0;
   lib.frameSource = 'palette';
   ['palettes', 'backgrounds', 'blockStyles', 'favorites', 'favoriteItems', 'recent'].forEach(key => {
     if (!Array.isArray(lib[key])) lib[key] = [];
@@ -478,7 +480,6 @@ function ensureLibraryShape(data) {
   });
   lib.palettes = lib.palettes.map(normalizeSingleModePalette);
   if (!Array.isArray(lib.contentProfiles)) lib.contentProfiles = clone(CONTENT_PROFILES);
-  // Built-in profiles are always available; retain user-defined profiles with unique IDs.
   const profileMap = new Map(CONTENT_PROFILES.map(profile => [profile.id, clone(profile)]));
   lib.contentProfiles.forEach(profile => {
     if (profile && typeof profile === 'object' && /^[a-z0-9][a-z0-9-]{0,48}$/.test(profile.id || '') && profile.name) {
@@ -486,85 +487,72 @@ function ensureLibraryShape(data) {
     }
   });
   lib.contentProfiles = [...profileMap.values()];
-  if (!lib.categories || typeof lib.categories !== 'object') {
-    lib.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
-  }
+  if (!lib.categories || typeof lib.categories !== 'object') lib.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
   const availableBlockStyleIds = new Set([
     ...BUILTIN_BLOCK_STYLES.map(item => item.id),
     ...lib.blockStyles.map(item => item && item.id).filter(id => typeof id === 'string')
   ]);
-  if (typeof lib.activeBlockStyleId !== 'string' || !availableBlockStyleIds.has(lib.activeBlockStyleId)) {
-    delete lib.activeBlockStyleId;
-  }
+  if (typeof lib.activeBlockStyleId !== 'string' || !availableBlockStyleIds.has(lib.activeBlockStyleId)) delete lib.activeBlockStyleId;
   ['palettes', 'backgrounds', 'blockStyles'].forEach(kind => {
     if (!Array.isArray(lib.categories[kind])) lib.categories[kind] = [];
     const list = lib.categories[kind];
     const seenIds = new Set(list.map(item => item && item.id).filter(Boolean));
-    const seenNames = new Set(list.map(item => item && item.name).filter(Boolean));
-    // Keep all built-in/system categories available after upgrades.
     (DEFAULT_CATEGORIES[kind] || []).forEach(defaultCategory => {
-      if (!seenNames.has(defaultCategory.name)) {
+      const hasDefault = list.some(item => item && (
+        (item.id === defaultCategory.id && item.name === defaultCategory.name) ||
+        (String(item.name || '').toLocaleLowerCase() === String(defaultCategory.name).toLocaleLowerCase() && !(item.parentId || ''))
+      ));
+      if (!hasDefault) {
         const collision = list.find(item => item && item.id === defaultCategory.id);
         if (collision) {
-          const safeBase = `${slugify(collision.name || 'custom')}-custom`;
-          let safeId = safeBase; let suffix = 2;
-          while (seenIds.has(safeId)) safeId = `${safeBase}-${suffix++}`;
+          const base = slugify(String(collision.name || 'custom') + '-custom');
+          let safeId = base, suffix = 2;
+          while (seenIds.has(safeId)) safeId = base + '-' + suffix++;
           seenIds.delete(collision.id); collision.id = safeId; seenIds.add(safeId);
         }
-        list.push(clone(defaultCategory));
-        seenIds.add(defaultCategory.id); seenNames.add(defaultCategory.name);
+        list.push({ ...clone(defaultCategory), parentId: '', protected: true });
+        seenIds.add(defaultCategory.id);
       }
     });
-    // Recover categories referenced by existing items so imported/older entries remain organized.
-    const itemKey = kind === 'backgrounds' ? 'backgrounds' : kind;
-    (lib[itemKey] || []).forEach(item => {
-      const name = String(kind === 'backgrounds' ? (item.group || item.category || '') : (item.category || '')).trim();
-      if (!name || seenNames.has(name)) return;
-      const baseId = slugify(name);
-      let id = baseId, suffix = 2;
-      while (seenIds.has(id)) id = `${baseId}-${suffix++}`;
-      list.push({ id, name, order: list.length + 10, protected: false });
-      seenIds.add(id); seenNames.add(name);
-    });
-    // Ensure stable, unique category IDs and merge duplicate names from older/imported libraries.
     const normalized = [];
-    const usedNames = new Set();
-    const usedCategoryIds = new Set();
+    const usedIds = new Set();
     list.forEach((sourceItem, index) => {
-      const item = sourceItem && typeof sourceItem === 'object'
-        ? sourceItem
-        : { name: `Категория ${index + 1}`, order: index };
-      const name = String(item.name || `Категория ${index + 1}`).trim();
-      const nameKey = name.toLowerCase();
-      if (usedNames.has(nameKey)) return; // Items refer to categories by name; merge duplicate names.
-      usedNames.add(nameKey);
+      const item = sourceItem && typeof sourceItem === 'object' && !Array.isArray(sourceItem)
+        ? sourceItem : { name: 'Категория ' + (index + 1), order: index };
+      const name = String(item.name || 'Категория ' + (index + 1)).trim();
       const originalId = String(item.id || slugify(name));
       const baseId = /^[a-z0-9][a-z0-9-]{0,63}$/i.test(originalId) ? originalId.toLowerCase() : slugify(name);
-      let id = baseId; let suffix = 2;
-      while (usedCategoryIds.has(id)) id = `${baseId}-${suffix++}`;
-      usedCategoryIds.add(id);
+      let id = baseId, suffix = 2;
+      while (usedIds.has(id)) id = baseId + '-' + suffix++;
+      usedIds.add(id);
       const isSystem = (DEFAULT_CATEGORIES[kind] || []).some(category => category.id === id && category.name === name);
-      const cleanItem = { ...item, id, name, order: typeof item.order === 'number' ? item.order : index, protected: isSystem, parentId: typeof item.parentId === 'string' ? item.parentId : '' };
-      delete cleanItem.targetCount; // 25 was a planning target, never a plugin limit.
-      normalized.push(cleanItem);
+      normalized.push({
+        ...item, id, name,
+        order: typeof item.order === 'number' ? item.order : index,
+        protected: item.protected === true || isSystem,
+        parentId: typeof item.parentId === 'string' ? item.parentId : ''
+      });
     });
-    // Drop dangling parents and break inheritance cycles defensively.
     const categoryIds = new Set(normalized.map(item => item.id));
+    const byId = new Map(normalized.map(item => [item.id, item]));
     normalized.forEach(item => {
-      if (!item.parentId || !categoryIds.has(item.parentId) || item.parentId === item.id) { item.parentId = ''; return; }
+      if (!item.parentId || !categoryIds.has(item.parentId) || item.parentId === item.id) {
+        item.parentId = '';
+        return;
+      }
       const seen = new Set([item.id]);
       let cursor = item;
-      while (cursor.parentId && categoryIds.has(cursor.parentId)) {
+      while (cursor && cursor.parentId && byId.has(cursor.parentId)) {
         if (seen.has(cursor.parentId)) { item.parentId = ''; break; }
         seen.add(cursor.parentId);
-        cursor = normalized.find(entry => entry.id === cursor.parentId);
-        if (!cursor) { item.parentId = ''; break; }
+        cursor = byId.get(cursor.parentId);
       }
     });
     lib.categories[kind] = normalized;
   });
   return lib;
 }
+
 
 function normalizeClasses(value) {
   if (Array.isArray(value)) return value.map(String).filter(Boolean);
@@ -2152,6 +2140,7 @@ class DesignStudioModal extends Modal {
   }
   onOpen() { this.modalEl.addClass('esds-main-modal'); this.contentEl.addClass('esds-main-content'); this.render(); }
   onClose() {
+    if (this.plugin.activeStudioModal === this) this.plugin.activeStudioModal = null;
     if (this._catalogSearchTimer) window.clearTimeout(this._catalogSearchTimer);
     this._catalogSearchTimer = null;
     this.contentEl.empty();
@@ -5954,8 +5943,10 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     this.addRibbonIcon('palette', 'English Study Design Studio', () => this.openStudio());
     this.addCommand({ id: 'open-design-studio', name: 'Open English Study Design Studio', callback: () => this.openStudio() });
     this.addCommand({ id: 'export-user-library', name: 'Export English Study Design Studio library', callback: () => this.exportLibrary() });
+    this.addCommand({ id: 'export-library-diagnostics', name: 'ESDS: Export library diagnostics', callback: () => this.exportLibraryDiagnostics() });
   }
   onunload() {
+    if (this._externalSettingsTimer) { window.clearTimeout(this._externalSettingsTimer); this._externalSettingsTimer = null; }
     if (this._generatedStylesTimer) {
       window.clearTimeout(this._generatedStylesTimer);
       this._generatedStylesTimer = null;
@@ -6067,12 +6058,9 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
   }
   async loadUserLibrary() {
     try {
-      // Obsidian stores this file in .obsidian/plugins/<plugin-id>/data.json.
       const stored = await this.loadData();
       const adapter = this.app.vault.adapter;
       let legacy = null;
-
-      // Read the old custom file only if it already exists. Never create its folder.
       if (await adapter.exists(LEGACY_LIBRARY_PATH)) {
         try {
           const parsed = JSON.parse(await adapter.read(LEGACY_LIBRARY_PATH));
@@ -6081,7 +6069,6 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           console.warn('ESDS legacy library could not be parsed:', migrationError);
         }
       }
-
       const hasStoredItems = stored && typeof stored === 'object' && (
         (typeof stored.activeBlockStyleId === 'string' && stored.activeBlockStyleId.length > 0) ||
         ['palettes', 'backgrounds', 'blockStyles', 'favorites', 'favoriteItems', 'recent', 'contentProfiles']
@@ -6094,45 +6081,169 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           );
         })
       );
-
-      // Existing native data takes priority. Otherwise migrate the older library once.
-      if (hasStoredItems) {
-        this.userData = ensureLibraryShape(stored);
-      } else if (legacy) {
-        this.userData = ensureLibraryShape(legacy);
-        await this.saveData(this.userData);
-        // Migration is committed to data.json. Remove the old file afterwards,
-        // then remove the legacy directory only if it is empty.
+      const raw = hasStoredItems ? stored : (legacy || stored || null);
+      if (!raw) {
+        this.userData = ensureLibraryShape(null);
+        this._libraryBaselineData = clone(this.userData);
+        this._libraryBaseline = JSON.stringify(this.userData);
+        this._libraryWriteBlocked = false;
+        return;
+      }
+      const migrated = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES);
+      const prepared = ensureLibraryShape(migrated.data);
+      const validation = LibraryModel.validateLibraryV4(prepared);
+      if (!validation.valid) throw new Error('Миграция обнаружила ошибки: ' + validation.errors.slice(0, 8).join(' '));
+      const needsWrite = Number(raw.schemaVersion || 1) !== 4 || JSON.stringify(raw) !== JSON.stringify(prepared);
+      if (needsWrite) {
+        const folder = 'ESDS Exports';
+        if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const backupPath = folder + '/esds-library-before-schema4-' + stamp + '.json';
+        await adapter.write(backupPath, JSON.stringify(raw, null, 2));
+        await this.saveData(prepared);
+        const persistedRaw = await this.loadData();
+        if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('Не удалось перечитать библиотеку после миграции.');
+        const persisted = ensureLibraryShape(persistedRaw);
+        const persistedValidation = LibraryModel.validateLibraryV4(persisted);
+        if (!persistedValidation.valid || JSON.stringify(persisted) !== JSON.stringify(prepared)) {
+          throw new Error('Проверка data.json после миграции не пройдена: ' + (persistedValidation.errors || []).slice(0, 8).join(' '));
+        }
+        this.userData = persisted;
+        new Notice('Библиотека обновлена до схемы 4. Резервная копия: ' + backupPath);
+      } else {
+        this.userData = prepared;
+      }
+      this._libraryBaselineData = clone(this.userData);
+      this._libraryBaseline = JSON.stringify(this.userData);
+      this._libraryWriteBlocked = false;
+      if (raw === legacy) {
         try {
           await adapter.remove(LEGACY_LIBRARY_PATH);
           const legacyFolder = '.obsidian/english-study-design-studio';
           const remaining = await adapter.list(legacyFolder);
-          if (!remaining.files.length && !remaining.folders.length) {
-            await adapter.rmdir(legacyFolder, false);
-          }
+          if (!remaining.files.length && !remaining.folders.length) await adapter.rmdir(legacyFolder, false);
         } catch (cleanupError) {
           console.warn('ESDS old library cleanup skipped:', cleanupError);
         }
-      } else {
-        this.userData = ensureLibraryShape(stored || null);
       }
     } catch (error) {
-      console.error('ESDS library load:', error);
-      new Notice('Не удалось прочитать пользовательскую библиотеку.');
-      this.userData = ensureLibraryShape(null);
+      console.error('ESDS library load/migration:', error);
+      this._libraryWriteBlocked = true;
+      new Notice('Не удалось безопасно прочитать/обновить библиотеку. Данные не сброшены; запись заблокирована до устранения ошибки.');
+      if (!this.userData || !LibraryModel.validateLibraryV4(this.userData).valid) this.userData = ensureLibraryShape(null);
     }
+  }
+
+
+  async _enqueueLibraryCommit(label, expectedInput, rollbackInput) {
+    const previous = this._libraryMutationQueue || Promise.resolve();
+    const task = previous.catch(() => {}).then(async () => {
+      const rollback = clone(rollbackInput || this._libraryBaselineData || this.userData);
+      try {
+        if (this._libraryWriteBlocked) throw new Error('Запись временно заблокирована до успешной синхронизации библиотеки.');
+        const expected = ensureLibraryShape(clone(expectedInput));
+        expected.libraryRevision = Math.max(Number(expected.libraryRevision) || 0, Number(this.userData.libraryRevision) || 0) + 1;
+        const validation = LibraryModel.validateLibraryV4(expected);
+        if (!validation.valid) throw new Error('Проверка библиотеки не пройдена: ' + validation.errors.slice(0, 5).join(' '));
+        await this.saveData(expected);
+        const persistedRaw = await this.loadData();
+        if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('После записи data.json не удалось прочитать сохранённые данные.');
+        const persisted = ensureLibraryShape(persistedRaw);
+        const persistedValidation = LibraryModel.validateLibraryV4(persisted);
+        if (!persistedValidation.valid) throw new Error('После записи найдены ошибки: ' + persistedValidation.errors.slice(0, 5).join(' '));
+        if (JSON.stringify(persisted) !== JSON.stringify(expected)) throw new Error('Состояние data.json после сохранения не совпадает с ожидаемым. Изменения не подтверждены.');
+        this.userData = persisted;
+        this._libraryBaselineData = clone(persisted);
+        this._libraryBaseline = JSON.stringify(persisted);
+        this._libraryWriteBlocked = false;
+        return true;
+      } catch (error) {
+        this.userData = clone(rollback);
+        console.error('ESDS library mutation failed (' + label + '):', error);
+        new Notice(label + ': ' + (error && error.message ? error.message : 'не удалось сохранить библиотеку. Изменения отменены.'));
+        return false;
+      }
+    });
+    this._libraryMutationQueue = task.catch(() => {});
+    return task;
+  }
+  async mutateLibrary(label, mutator, options = {}) {
+    const previous = this._libraryMutationQueue || Promise.resolve();
+    const task = previous.catch(() => {}).then(async () => {
+      const before = clone(this.userData);
+      try {
+        if (this._libraryWriteBlocked) throw new Error('Запись временно заблокирована до успешной синхронизации библиотеки.');
+        if (options.checkFresh === true) {
+          const fresh = await this.loadData();
+          if (fresh && JSON.stringify(fresh) !== this._libraryBaseline) {
+            const migrated = LibraryModel.migrateLibraryToV4(fresh, DEFAULT_CATEGORIES);
+            this.userData = ensureLibraryShape(migrated.data);
+            this._libraryBaselineData = clone(this.userData);
+            this._libraryBaseline = JSON.stringify(fresh);
+          }
+        }
+        await mutator(this.userData);
+        const expected = ensureLibraryShape(this.userData);
+        expected.libraryRevision = Math.max(Number(expected.libraryRevision) || 0, Number(before.libraryRevision) || 0) + 1;
+        const validation = LibraryModel.validateLibraryV4(expected);
+        if (!validation.valid) throw new Error('Проверка библиотеки не пройдена: ' + validation.errors.slice(0, 5).join(' '));
+        await this.saveData(expected);
+        const persistedRaw = await this.loadData();
+        if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('После записи data.json не удалось прочитать сохранённые данные.');
+        const persisted = ensureLibraryShape(persistedRaw);
+        const persistedValidation = LibraryModel.validateLibraryV4(persisted);
+        if (!persistedValidation.valid) throw new Error('После записи найдены ошибки: ' + persistedValidation.errors.slice(0, 5).join(' '));
+        if (JSON.stringify(persisted) !== JSON.stringify(expected)) throw new Error('Состояние data.json после сохранения не совпадает с ожидаемым.');
+        this.userData = persisted;
+        this._libraryBaselineData = clone(persisted);
+        this._libraryBaseline = JSON.stringify(persisted);
+        if (options.refresh !== false) this.refreshGeneratedStyles();
+        if (options.render !== false && this.activeStudioModal) this.activeStudioModal.render();
+        return true;
+      } catch (error) {
+        this.userData = before;
+        console.error('ESDS library mutation failed (' + label + '):', error);
+        new Notice(label + ': ' + (error && error.message ? error.message : 'изменения отменены.'));
+        return false;
+      }
+    });
+    this._libraryMutationQueue = task.catch(() => {});
+    return task;
+  }
+  async onExternalSettingsChange() {
+    if (this._externalSettingsTimer) window.clearTimeout(this._externalSettingsTimer);
+    this._externalSettingsTimer = window.setTimeout(async () => {
+      this._externalSettingsTimer = null;
+      try {
+        const raw = await this.loadData();
+        if (!raw || typeof raw !== 'object') throw new Error('Внешний data.json недоступен.');
+        if (JSON.stringify(raw) === this._libraryBaseline) return;
+        const migrated = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES);
+        const next = ensureLibraryShape(migrated.data);
+        const validation = LibraryModel.validateLibraryV4(next);
+        if (!validation.valid) throw new Error(validation.errors.slice(0, 5).join(' '));
+        if (this._libraryMutationQueue) await this._libraryMutationQueue;
+        this.userData = next;
+        this._libraryBaselineData = clone(next);
+        this._libraryBaseline = JSON.stringify(raw);
+        this._libraryWriteBlocked = false;
+        if (this.activeStudioModal) this.activeStudioModal.render();
+        new Notice('Библиотека обновлена из внешних изменений / Obsidian Sync.');
+      } catch (error) {
+        this._libraryWriteBlocked = true;
+        console.error('ESDS external settings reload failed:', error);
+        new Notice('Не удалось перечитать изменения библиотеки из Sync. Запись временно заблокирована, чтобы не затереть данные.');
+      }
+    }, 350);
   }
   async saveUserLibrary() {
-    try {
-      this.userData = ensureLibraryShape(this.userData);
-      await this.saveData(this.userData);
-      return true;
-    } catch (error) {
-      console.error('ESDS library save:', error);
-      new Notice('Не удалось сохранить пользовательскую библиотеку.');
-      return false;
-    }
+    // Compatibility path for editor actions that still mutate before saving.
+    const expected = clone(this.userData);
+    const rollback = clone(this._libraryBaselineData || this.userData);
+    return this._enqueueLibraryCommit('Сохранение библиотеки', expected, rollback);
   }
+
+
   refreshGeneratedStyles() {
     // Coalesce bursts of library CRUD into one generated-CSS rebuild.
     if (this._generatedStylesTimer) window.clearTimeout(this._generatedStylesTimer);
@@ -6243,7 +6354,69 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     if (!style.isConnected) document.head.appendChild(style);
     this.noteStylesStyle = style;
   }
-  openStudio() { new DesignStudioModal(this.app, this).open(); }
+  openStudio() { const modal = new DesignStudioModal(this.app, this); this.activeStudioModal = modal; modal.open(); }
+  async exportLibraryDiagnostics() {
+    try {
+      const raw = await this.loadData();
+      if (!raw || typeof raw !== 'object') throw new Error('data.json не удалось прочитать; диагностика по пустым данным запрещена.');
+      const includeNames = confirm('Диагностика содержит названия ваших палитр, фонов и категорий. Включить реальные названия в локальный JSON-отчёт? Нажмите «Отмена», чтобы экспортировать анонимизированный отчёт.');
+      const data = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES).data;
+      const kinds = ['palettes', 'backgrounds', 'blockStyles'];
+      const details = {};
+      for (const kind of kinds) {
+        const categories = data.categories[kind] || [];
+        const items = data[kind] || [];
+        const ids = new Set(categories.map(node => node.id));
+        const duplicateNames = [];
+        const bySibling = new Map();
+        for (const node of categories) {
+          const key = (node.parentId || '') + '|' + node.name.toLocaleLowerCase();
+          if (!bySibling.has(key)) bySibling.set(key, []);
+          bySibling.get(key).push(node.id);
+        }
+        bySibling.forEach((nodeIds, key) => { if (nodeIds.length > 1) duplicateNames.push({ key: includeNames ? key : '[anonymized]', categoryIds: nodeIds }); });
+        details[kind] = {
+          categories: categories.map(node => ({
+            id: node.id, name: includeNames ? node.name : undefined,
+            parentId: node.parentId, protected: node.protected === true
+          })),
+          items: items.map(item => ({
+            id: item.id, name: includeNames ? (item.name || item.label || '') : undefined,
+            categoryId: item.categoryId || null,
+            category: includeNames ? (item.category || item.group || '') : undefined
+          })),
+          orphanParents: categories.filter(node => node.parentId && !ids.has(node.parentId)).map(node => ({ id: node.id, parentId: node.parentId })),
+          orphanItems: items.filter(item => !item.categoryId || !ids.has(item.categoryId)).map(item => ({ id: item.id, name: includeNames ? (item.name || item.label || '') : undefined, categoryId: item.categoryId || null })),
+          duplicateSiblingNames: duplicateNames,
+          emptyCategories: categories.filter(node => !(items.some(item => item.categoryId === node.id))).map(node => node.id)
+        };
+      }
+      const report = {
+        plugin: 'English Study Design Studio',
+        generatedAt: new Date().toISOString(),
+        sourceSchemaVersion: raw.schemaVersion || 1,
+        currentSchemaVersion: raw.schemaVersion === 4 ? 4 : 'migration-needed',
+        includesRealNames: includeNames,
+        counts: {
+          palettes: (raw.palettes || []).length, backgrounds: (raw.backgrounds || []).length,
+          blockStyles: (raw.blockStyles || []).length,
+          categories: kinds.reduce((sum, kind) => sum + ((raw.categories && raw.categories[kind]) || []).length, 0)
+        },
+        categories: details
+      };
+      const adapter = this.app.vault.adapter, folder = 'ESDS Exports';
+      if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const path = folder + '/esds-diagnostics-' + stamp + '.json';
+      await adapter.write(path, JSON.stringify(report, null, 2));
+      const problemCount = kinds.reduce((sum, kind) => sum + details[kind].orphanParents.length + details[kind].orphanItems.length + details[kind].duplicateSiblingNames.length, 0);
+      new Notice('Диагностика сохранена: ' + path + ' · проблем найдено: ' + problemCount);
+    } catch (error) {
+      console.error('ESDS diagnostics export failed:', error);
+      new Notice('Не удалось экспортировать диагностику: ' + (error.message || 'ошибка чтения/записи.'));
+    }
+  }
+
   async exportLibrary() {
     try {
       const adapter = this.app.vault.adapter;
