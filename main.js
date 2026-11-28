@@ -4639,7 +4639,7 @@ class DesignStudioModal extends Modal {
       if (method !== 0 && method !== 8) throw new Error('Метод сжатия ZIP (' + method + ') не поддерживается.');
       const pathParts = name.split('/').filter(part => part && part !== '.');
       if (name.startsWith('/') || /^[a-zA-Z]:\//.test(name) || pathParts.some(part => part === '..')) continue;
-      const safeParts = pathParts.map(part => String(part).replace(/[<>:"|?*\\x00-\\x1f]/g, '_').trim()).filter(Boolean);
+      const safeParts = pathParts.map(part => String(part).replace(/[<>:"|?*\x00-\x1f]/g, '_').trim()).filter(Boolean);
       if (!safeParts.length) continue;
       const isDirectory = name.endsWith('/');
       const fileName = safeParts[safeParts.length - 1];

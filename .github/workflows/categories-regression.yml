@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/categories-id-safe-library-v4
+      - fix/categories-id-safe-library-v4-final
   pull_request:
   workflow_dispatch:
 

@@ -390,6 +390,27 @@ test('diagnostic command exports raw categories, environment, mismatch and tree 
   assert.match(mainSource, /order: Number\.isFinite\(Number\(node\?\.order\)\)/);
 });
 
+
+test('all user-facing favorites and application actions use verified library mutation results', () => {
+  const actionBlocks = [
+    mainSource.slice(mainSource.indexOf('async activateBlockStyle('), mainSource.indexOf('allPalettes()', mainSource.indexOf('async activateBlockStyle('))),
+    mainSource.slice(mainSource.indexOf('async toggleItemFavorite('), mainSource.indexOf('renderFavoriteItems(parent)', mainSource.indexOf('async toggleItemFavorite('))),
+    mainSource.slice(mainSource.indexOf('async applySelected()'), mainSource.indexOf('currentCombo()', mainSource.indexOf('async applySelected()')))
+  ];
+  for (const block of actionBlocks) {
+    assert.match(block, /mutateLibrary\(/);
+    assert.doesNotMatch(block, /saveUserLibrary\(/);
+  }
+  assert.match(mainSource, /Удаление из избранного[\s\S]{0,400}if \(!saved\) return;/);
+  assert.match(mainSource, /Удаление сочетания из избранного[\s\S]{0,400}if \(saved\) this\.render\(\)/);
+});
+
+test('ZIP creation of a new destination is deferred and cancellation restores the pre-import snapshot', () => {
+  assert.match(mainSource, /deferCreate: true/);
+  assert.match(mainSource, /options\.deferCreate === true/);
+  assert.match(mainSource, /if \(cancelled\) \{[\s\S]{0,500}this\.plugin\.userData = before/);
+});
+
 test('production main.js embeds the exact tested category model', () => {
   const prefix = 'const LibraryModel = (() => {';
   const start = mainSource.indexOf(prefix);
