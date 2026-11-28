@@ -3683,21 +3683,25 @@ class DesignStudioModal extends Modal {
 
     addItem('⧉ Дублировать', '', async () => {
       const existingStyles = this.plugin.userData.blockStyles || [];
-      const copyName = esdsUniqueName(`${block.name} (копия)`, this.allBlockStyles().map(item => item.name), 120);
+      const copyName = esdsUniqueName(String(block.name || 'Стиль') + ' (копия)', this.allBlockStyles().map(item => item.name), 120);
       const copy = normalizeBlockStyle({
         ...clone(block),
-        id: esdsUniqueId(`user-blocks-${slugify(copyName)}`, this.allBlockStyles().map(item => item.id)),
+        id: esdsUniqueId('user-blocks-' + slugify(copyName), this.allBlockStyles().map(item => item.id)),
         name: copyName,
         createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
         source: 'user',
         order: (block.order || 50) + 1
       });
-      this.plugin.userData.blockStyles.push(copy);
-      await this.plugin.saveUserLibrary();
+      const saved = await this.plugin.mutateLibrary('Дублирование стиля блоков', data => {
+        if (!(data.blockStyles || []).some(item => item.id === block.id)) throw new Error('Исходный стиль уже отсутствует.');
+        data.blockStyles.push(clone(copy));
+      }, { render: false });
+      if (!saved) return;
       this.plugin.refreshGeneratedStyles();
       this.render();
-      new Notice(`Создана копия «${copy.name}».`);
+      new Notice('Создана копия «' + copy.name + '».');
     });
+
     addItem('⇩ Экспорт', '', async () => {
       const prev = this.selectedBlocks;
       this.selectedBlocks = block;
@@ -3705,16 +3709,21 @@ class DesignStudioModal extends Modal {
       this.selectedBlocks = prev;
     });
     addItem('✕ Удалить', 'esds-menu-danger', async () => {
-      if (!confirm(`Удалить стиль «${block.name}»?`)) return;
-      this.plugin.userData.blockStyles = (this.plugin.userData.blockStyles || []).filter(s => s.id !== block.id);
-      this.plugin.userData.favoriteItems = (this.plugin.userData.favoriteItems || []).filter(item => !(item.kind === 'blockStyle' && item.id === block.id));
+      if (!confirm('Удалить стиль «' + block.name + '»?')) return;
+      const saved = await this.plugin.mutateLibrary('Удаление стиля блоков', data => {
+        data.blockStyles = (data.blockStyles || []).filter(item => item.id !== block.id);
+        data.favoriteItems = (data.favoriteItems || []).filter(item => !(item.kind === 'blockStyle' && item.id === block.id));
+        data.favorites = (data.favorites || []).filter(item => item.id !== block.id);
+        data.recent = (data.recent || []).filter(item => item.id !== block.id);
+        if (data.activeBlockStyleId === block.id) data.activeBlockStyleId = BUILTIN_BLOCK_STYLES[0].id;
+      }, { render: false });
+      if (!saved) return;
       if (this.selectedBlocks && this.selectedBlocks.id === block.id) this.selectedBlocks = BUILTIN_BLOCK_STYLES[0];
-      if (this.plugin.userData.activeBlockStyleId === block.id) this.plugin.userData.activeBlockStyleId = this.selectedBlocks.id;
-      await this.plugin.saveUserLibrary();
       this.plugin.refreshGeneratedStyles();
       this.render();
       new Notice('Стиль удалён.');
     });
+
 
     const close = (ev) => {
       if (!pop.contains(ev.target) && ev.target !== anchorEl) {
@@ -4980,20 +4989,20 @@ class DesignStudioModal extends Modal {
     palette.categoryId = paletteCategoryId;
     palette.category = paletteCategory?.name || 'Мои палитры';
 
-    const previousLibrary = this.plugin.userData;
-    this.plugin.userData = {
-      ...previousLibrary,
-      palettes: [...(previousLibrary.palettes || []), palette],
-      backgrounds: [...(previousLibrary.backgrounds || []), background],
-      blockStyles: [...(previousLibrary.blockStyles || []), blockStyle],
-      activeBlockStyleId: blockStyleId,
-      frameSource: 'palette'
-    };
-    const saved = await this.plugin.saveUserLibrary();
-    if (saved === false) {
-      this.plugin.userData = previousLibrary;
-      throw new Error('Не удалось сохранить библиотеку. Импорт отменён, исходная библиотека восстановлена.');
-    }
+    const saved = await this.plugin.mutateLibrary('Импорт дизайнерского набора', data => {
+      if ((data.palettes || []).some(item => item.id === paletteId) ||
+          (data.backgrounds || []).some(item => item.id === backgroundId) ||
+          (data.blockStyles || []).some(item => item.id === blockStyleId)) {
+        throw new Error('Один из элементов набора уже существует. Повторите импорт после обновления библиотеки.');
+      }
+      data.palettes.push(clone(palette));
+      data.backgrounds.push(clone(background));
+      data.blockStyles.push(clone(blockStyle));
+      data.activeBlockStyleId = blockStyleId;
+      data.frameSource = 'palette';
+    }, { render: false });
+    if (!saved) throw new Error('Не удалось сохранить библиотеку. Импорт дизайнерского набора отменён.');
+
     this.plugin.refreshGeneratedStyles();
     this.selectedPalette = palette;
     this.selectedBackground = background;
