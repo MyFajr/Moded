@@ -39,7 +39,7 @@ test('existing category chooser preserves ID and full path for ZIP import',()=>{
  assert.match(source,/this\.selected = match \? match\.id : ''/);
  assert.match(source,/categoryId: selectedCategory\.id, id: selectedCategory\.id/);
  assert.match(source,/destinationCategoryId = choice\.categoryId \|\| null/);
- assert.match(source,/destinationCategoryId \? \(item\.category \? await ensureCategoryPath\(categoryKindOf\(kind\),targetName,destinationCategoryId\) : \{name:destination,id:destinationCategoryId\}/);
+ assert.match(source,/targetSpec = kind === 'background'/);\n assert.match(source,/targetSpec\.directId \? this\.getCategoryById\(categoryKindOf\(kind\), targetSpec\.directId\)/);\n assert.match(source,/destinationCategoryId \? \{ directId: destinationCategoryId, path: destinationPath, parentId: '' \}/);
 });
 test('ZIP background replacement is included in persistence verification',()=>{
  assert.match(source,/verificationTargets\.push\(\{kind,id:String\(replacement\.id\),name:String\(replacement\.name\|\|replacement\.label\|\|oldName\),category:target\.name,categoryId:target\.id,categoryPath:categoryPath\.join\('\/'\)\}\)/);
@@ -51,4 +51,8 @@ test('ZIP item verification requires exact categoryId',()=>{
 });
 test('ZIP import refreshes plugin data before taking rollback snapshot',()=>{
  assert.match(source,/if \(!\(await this\.plugin\.refreshLibraryFromDisk\(\)\)\) return;[\s\S]{0,300}const before = clone\(this\.plugin\.userData\)/);
+});
+
+test('ZIP backgrounds use their own category tree rather than palette category IDs',()=>{
+ assert.match(source,/kind === 'background'\s*\? \{ path: item\.category \? \[destinationPath, item\.category\].filter\(Boolean\).join\('\/'\) : destinationPath, parentId: '' \}/);
 });
