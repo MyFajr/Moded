@@ -2921,14 +2921,15 @@ class DesignStudioModal extends Modal {
       const ids = requireSelection(); if (!ids) return;
       if (!confirm(`Удалить выбранные элементы (${ids.length}) из библиотеки? Действие нельзя отменить.`)) return;
       const before = clone(this.plugin.userData);
+      const previousSelection={palette:this.selectedPalette,background:this.selectedBackground,blocks:this.selectedBlocks,backgroundOverridden:this.backgroundOverridden,activeView:this.activeView,activeSection:this.activeSection};
       const idSet = new Set(ids);
       this.plugin.userData[arrayKey] = (this.plugin.userData[arrayKey] || []).filter(entry => !idSet.has(entry.id));
       this.plugin.userData.favoriteItems = (this.plugin.userData.favoriteItems || []).filter(entry => !(entry.kind === itemKind && idSet.has(entry.id)));
-      if (itemKind === 'palette' && idSet.has(this.selectedPalette && this.selectedPalette.id)) this.selectedPalette = PALETTES[0];
+      if (itemKind === 'palette' && idSet.has(this.selectedPalette && this.selectedPalette.id)) this.selectPalette(PALETTES[0],false);
       if (itemKind === 'background' && idSet.has(this.selectedBackground && this.selectedBackground.id)) this.selectBackground(BACKGROUNDS[0], false);
       if (itemKind === 'blockStyle' && idSet.has(this.selectedBlocks && this.selectedBlocks.id)) this.selectedBlocks = BUILTIN_BLOCK_STYLES[0];
       const saved = await this.plugin.saveUserLibrary();
-      if (!saved) { this.plugin.userData = before; this.render(); new Notice('Не удалось сохранить изменения библиотеки.'); return; }
+      if (!saved) { this.plugin.userData = before; this.selectedPalette=previousSelection.palette;this.selectedBackground=previousSelection.background;this.selectedBlocks=previousSelection.blocks;this.backgroundOverridden=previousSelection.backgroundOverridden;this.activeView=previousSelection.activeView;this.activeSection=previousSelection.activeSection;this.render(); new Notice('Не удалось сохранить изменения библиотеки.'); return; }
       this.plugin.refreshGeneratedStyles();
       this.bulkSelection.clear();
       this.render();
