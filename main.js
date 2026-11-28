@@ -4537,7 +4537,7 @@ class DesignStudioModal extends Modal {
         const resumeCheckpoint=savedCheckpoint&&savedCheckpoint.signature===archiveSignature?savedCheckpoint:null;
         const processedSourceSet=new Set(resumeCheckpoint&&Array.isArray(resumeCheckpoint.processed)?resumeCheckpoint.processed:[]);
         let processedThisRun=0;
-        const resumedCount=processedSourceSet.size;
+        let resumedCount=processedSourceSet.size;
         const preview = await new Promise(resolve => {
           let done = false;
           const modal = new class extends Modal {
@@ -4552,6 +4552,7 @@ class DesignStudioModal extends Modal {
                 const card = stats.createDiv(); card.createEl('strong', { text: String(value) }); card.createEl('small', { text: label });
               });
               if (nestedCategoryNames.size) root.createEl('p', { text: 'Вложенные ZIP создадут категории: ' + Array.from(nestedCategoryNames).join(', ') });
+              if (resumeCheckpoint) root.createEl('p', { text: 'Найден сохранённый прогресс: ' + resumedCount + ' элементов. Можно продолжить или начать заново.' });
               if (invalid.length) root.createEl('p', { text: 'Ошибочные файлы будут пропущены, импорт остальных продолжится.' });
               const samples = root.createEl('ul');
               candidates.slice(0, 8).forEach(item => samples.createEl('li', { text: (item.kind === 'background' ? (item.palette.label || item.palette.name) : item.palette.name) + (item.kind === 'background' ? ' · фон' : ' · палитра') + (item.category ? ' · ' + item.category : '') }));
@@ -4559,14 +4560,16 @@ class DesignStudioModal extends Modal {
               const actions = root.createDiv({ cls: 'esds-zip-import-preview-actions' });
               const cancel = actions.createEl('button', { text: 'Отмена', attr: { type: 'button' } });
               cancel.addEventListener('click', () => this.finish(null));
-              const proceed = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Продолжить', attr: { type: 'button' } });
-              proceed.addEventListener('click', () => this.finish(true));
+              const proceed = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: resumeCheckpoint ? 'Продолжить импорт' : 'Продолжить', attr: { type: 'button' } });
+              proceed.addEventListener('click', () => this.finish('continue'));
+              if(resumeCheckpoint){const restart=actions.createEl('button',{cls:'esds-button esds-btn-quiet',text:'Начать заново',attr:{type:'button'}});restart.addEventListener('click',()=>this.finish('restart'));}
             }
             onClose() { if (!done) { done = true; resolve(null); } }
           }(this.app);
           modal.open();
         });
         if (!preview) return;
+        if(preview==='restart'){processedSourceSet.clear();resumedCount=0;delete this.plugin.userData.zipImportCheckpoint;}
         const choice = candidates.length ? await this.chooseCategory(candidates.every(item=>item.kind==='background')?'backgrounds':'palettes',{
           title: 'Место импорта ZIP',
           description: nestedCategoryNames.size ? 'Вложенные ZIP создают свои категории. Выберите категорию для файлов верхнего уровня.' : 'Выберите категорию для импортируемых палитр и фонов.',
