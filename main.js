@@ -1708,23 +1708,36 @@ class CategoryManagerModal extends Modal {
     const clearSelection = bulk.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } });
     clearSelection.addEventListener('click', () => { this.selectedCategoryIds.clear(); this.render(); });
     const bulkDelete = async (withItems) => {
-      const ids = [...this.selectedCategoryIds].filter(id => list.some(cat => cat.id === id));
-      if (!ids.length) { new Notice('Сначала выберите категории.'); return; }
+      const requestedIds = [...this.selectedCategoryIds].filter(id => list.some(cat => cat.id === id));
+      if (!requestedIds.length) { new Notice('Сначала выберите категории.'); return; }
+      const protectedIds = requestedIds.filter(id => list.find(cat => cat.id === id)?.protected === true);
+      const ids = requestedIds.filter(id => !protectedIds.includes(id));
+      if (!ids.length) { new Notice('Выбранные категории защищены и не удаляются.'); return; }
       const selected = new Set(ids);
-      const candidates = withItems
-        ? list.filter(cat => selected.has(cat.id) && !list.some(parent => selected.has(parent.id) && studio.categoryDescendantIds(this.kind, parent.id).has(cat.id)))
-        : list.filter(cat => selected.has(cat.id)).sort((x, y) => depthOf(y) - depthOf(x));
-      const itemCount = candidates.reduce((sum, cat) => sum + totalOf(cat), 0);
+      const roots = list.filter(cat => selected.has(cat.id) && !list.some(parent => selected.has(parent.id) && studio.categoryDescendantIds(this.kind, parent.id).has(cat.id)));
+      const itemCount = [...new Set(roots.flatMap(cat => [...studio.categoryDescendantIds(this.kind, cat.id)]))].reduce((sum, id) => {
+        const cat = studio.getCategoryById(this.kind, id);
+        return sum + (cat ? totalOf(cat) : 0);
+      }, 0);
+      const policy = withItems ? { items: 'delete', children: 'cascade' } : { items: 'move', children: 'promote' };
       const message = withItems
-        ? `Удалить ${candidates.length} выбранных категорий вместе с подкатегориями и элементами (примерно ${itemCount})? Это действие нельзя отменить.`
-        : `Удалить ${candidates.length} выбранных категорий? Элементы будут сохранены и перенесены в оставшиеся категории.`;
+        ? 'Удалить ' + roots.length + ' выбранных категорий вместе с подкатегориями и элементами (до ' + itemCount + ' записей)? Действие нельзя отменить.'
+        : 'Удалить ' + ids.length + ' выбранных категорий, сохранить элементы в fallback-категориях и поднять подкатегории на уровень выше?';
       if (!confirm(message)) return;
-      for (const cat of candidates) {
-        const ok = await studio.deleteCategoryById(this.kind, cat.id, { withItems });
-        if (!ok) return;
-      }
+      const orderedIds = ids.slice().sort((a, b) => depthOf(list.find(node => node.id === b)) - depthOf(list.find(node => node.id === a)));
+      const ok = await studio.plugin.mutateLibrary('Массовое удаление категорий', data => {
+        for (const id of orderedIds) {
+          const existing = (data.categories[this.kind] || []).find(node => node.id === id);
+          if (!existing || existing.protected) continue;
+          LibraryModel.deleteCategory(data, this.kind, id, policy);
+        }
+      }, { render: false });
+      if (!ok) return;
       this.selectedCategoryIds.clear();
+      studio.plugin.refreshGeneratedStyles();
+      studio.render();
       this.render();
+      if (protectedIds.length) new Notice('Защищённые категории пропущены: ' + protectedIds.length + '.');
     };
     const deleteCategories = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить категории', attr: { type: 'button' } });
     deleteCategories.addEventListener('click', () => bulkDelete(false));
@@ -1771,7 +1784,8 @@ class CategoryManagerModal extends Modal {
         });
       }
       const buttons = row.createDiv({ cls: 'esds-category-manage-actions' });
-      const move = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '↳ В категорию', attr: { type: 'button', title: 'Переместить в другую категорию' } });
+      const move = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '↳ В категорию', attr: { type: 'button', title: cat.protected ? 'Стандартная категория защищена' : 'Переместить в другую категорию' } });
+      move.disabled = cat.protected === true;
       move.addEventListener('click', () => studio.openMoveCategoryMenu(this.kind, cat.id, move));
       const sub = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '✚ Подкатегория', attr: { type: 'button', title: 'Создать подкатегорию внутри' } });
       sub.addEventListener('click', async () => {
@@ -1781,23 +1795,22 @@ class CategoryManagerModal extends Modal {
         if (created) this.render();
       });
       {
-        const rename = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Переименовать', attr: { type: 'button' } });
+        const rename = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Переименовать', attr: { type: 'button', title: cat.protected ? 'Стандартная категория защищена' : 'Переименовать категорию' } });
+        rename.disabled = cat.protected === true;
         rename.addEventListener('click', async () => {
           const name = await promptText(this.app, { title: 'Переименование категории', description: 'Категория: ' + cat.name, value: cat.name, placeholder: 'Новое название категории', submitLabel: 'Переименовать' });
           if (!name || !name.trim()) return;
           if (await studio.renameCategoryById(this.kind, cat.id, name)) this.render();
         });
-        const del = buttons.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить', attr: { type: 'button', title: 'Элементы будут перенесены в безопасную категорию' } });
-        del.addEventListener('click', async () => {
-          const fallback = list.find(c => c.id !== cat.id && !studio.categoryDescendantIds(this.kind, cat.id).has(c.id));
-          if (!confirm(`Удалить категорию «${cat.name}»? Её элементы будут перенесены в «${fallback ? fallback.name : 'соседнюю категорию'}».`)) return;
-          if (await studio.deleteCategoryById(this.kind, cat.id)) this.render();
+        const del = buttons.createEl('button', {
+          cls: 'esds-button esds-btn-outline-coral', text: 'Удалить…',
+          attr: { type: 'button', title: cat.protected ? 'Стандартная категория защищена и не удаляется' : 'Выбрать судьбу элементов и подкатегорий' }
         });
-        const delItems = buttons.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить с элементами', attr: { type: 'button', title: 'Удалить категорию, подкатегории и все их элементы' } });
-        delItems.addEventListener('click', async () => {
-          const total = totalOf(cat);
-          if (!confirm(`Удалить категорию «${cat.name}» вместе с подкатегориями и ВСЕМИ их элементами (всего ${total})? Действие нельзя отменить.`)) return;
-          if (await studio.deleteCategoryById(this.kind, cat.id, { withItems: true })) this.render();
+        del.disabled = cat.protected === true;
+        del.addEventListener('click', async () => {
+          if (cat.protected) { new Notice('Стандартная категория защищена и не удаляется.'); return; }
+          const policy = await studio.confirmDeleteCategory(this.kind, cat.id);
+          if (policy && await studio.deleteCategoryById(this.kind, cat.id, policy)) this.render();
         });
       }
       if (index > 0) {
@@ -1806,8 +1819,8 @@ class CategoryManagerModal extends Modal {
           const tmp = list[index - 1].order;
           list[index - 1].order = list[index].order;
           list[index].order = tmp;
-          await studio.plugin.saveUserLibrary();
-          this.render();
+          const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', () => {}, { render: false });
+          if (saved) this.render();
         });
       }
       if (index < list.length - 1) {
@@ -1816,8 +1829,8 @@ class CategoryManagerModal extends Modal {
           const tmp = list[index + 1].order;
           list[index + 1].order = list[index].order;
           list[index].order = tmp;
-          await studio.plugin.saveUserLibrary();
-          this.render();
+          const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', () => {}, { render: false });
+          if (saved) this.render();
         });
       }
     });
