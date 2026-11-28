@@ -2813,7 +2813,7 @@ class DesignStudioModal extends Modal {
         const key = kind + ':' + item.id;
         if (box.checked) this.bulkSelection.add(key); else this.bulkSelection.delete(key);
         card.classList.toggle('is-bulk-selected', box.checked);
-        if (this._bulkCounterEl) this._bulkCounterEl.textContent = `Выбрано: ${this.bulkSelection.size}`;
+        if (this._bulkCounterRefresh) this._bulkCounterRefresh();
       });
       box.addEventListener('click', event => event.stopPropagation());
     }
@@ -2853,6 +2853,7 @@ class DesignStudioModal extends Modal {
     const refreshCounter = () => { counter.textContent = `${contextLabel} · Выбрано: ${selectedIds().length} из ${items.length}`; };
     refreshCounter();
     this._bulkCounterEl = counter;
+    this._bulkCounterRefresh = refreshCounter;
     const actionsBar = bar.createDiv({ cls: 'esds-bulk-bar-actions' });
     const requireSelection = () => {
       const ids = selectedIds();
