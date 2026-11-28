@@ -4262,6 +4262,10 @@ class DesignStudioModal extends Modal {
           modal.open();
         }) : 'skip';
         if (!duplicateRule) return;
+        if (!(await this.plugin.refreshLibraryFromDisk())) return;
+        if (choice.categoryId && !this.getCategoryById('palettes', choice.categoryId)) {
+          throw new Error('Выбранная категория изменилась во время импорта. Откройте каталог и выберите её заново.');
+        }
         const before = clone(this.plugin.userData);
         let destination = null, destinationPath = null, destinationCategoryId = null, successes = 0, skipped = 0, replaced = 0;
         const verificationTargets = [];
@@ -4357,7 +4361,7 @@ class DesignStudioModal extends Modal {
                   imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
                 }
                 await this.importJson(kind,payload,{batch:true});
-                const verifiedItem=itemArray(kind).find(entry=>String(entry.name || entry.label || '')===String(imported.name || imported.label || oldName) && ((kind==='background' ? (entry.group || entry.category || '') : (entry.category || '')) === target.name));
+                const verifiedItem=itemArray(kind).find(entry=>String(entry.name || entry.label || '')===String(imported.name || imported.label || oldName) && String(entry.categoryId || '') === String(target.id));
                 if(!verifiedItem) throw new Error('Импорт не добавил элемент в целевую категорию: '+oldName);
                 if(duplicate && duplicateRule==='replace' && kind==='palette') verifiedItem.id=duplicate.id;
                 const verifiedCategory=this.getCategoryById(categoryKindOf(kind),target.id) || this.getCategories(categoryKindOf(kind)).find(cat=>cat.name===target.name);
@@ -4398,7 +4402,7 @@ class DesignStudioModal extends Modal {
             });
             if (missing.length) throw new Error('Проверка сохранения ZIP-импорта не пройдена: ' + missing.slice(0,8).join('; '));
             this.plugin.refreshGeneratedStyles();
-            this.activeView='studio'; this.activeSection='palette'; this.paletteCategory=destination; this.bulkPaletteSelection.clear();
+            this.activeView='studio'; this.activeSection='palette'; this.paletteCategoryId=destinationCategoryId; this.paletteCategory=this.getCategoryById('palettes',destinationCategoryId)?.name||destination; this.bulkPaletteSelection.clear();
             this.render();
           }
           report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
@@ -4453,7 +4457,7 @@ class DesignStudioModal extends Modal {
           }
         }(this.app);
         reportModal.open();
-        this.paletteCategory=destination;this.activeView='studio';this.activeSection='palette';this.render();
+        this.paletteCategoryId=destinationCategoryId;this.paletteCategory=this.getCategoryById('palettes',destinationCategoryId)?.name||destination;this.activeView='studio';this.activeSection='palette';this.render();
       } catch(error) {
         console.error('ESDS ZIP import failed:',error);
         new Notice('ZIP импорт не выполнен: '+(error.message||'неизвестная ошибка'));
@@ -4461,14 +4465,17 @@ class DesignStudioModal extends Modal {
     });
     input.click();
   }
-  async exportPaletteCategoryZip(categoryName = null) {
+  async exportPaletteCategoryZip(categoryId = null) {
+    const studio = this;
     const all = this.allPalettes();
-    if (!all.length) { new Notice('В библиотеке пока нет пользовательских палитр для экспорта.'); return; }
+    if (!all.length) { new Notice('В библиотеке пока нет палитр для экспорта.'); return; }
+    const selectedCategory = categoryId ? this.getCategoryById('palettes', categoryId) : null;
+    if (categoryId && !selectedCategory) { new Notice('Категория уже отсутствует. Обновите каталог и повторите экспорт.'); return; }
+    const scopeIds = categoryId ? this.categoryDescendantIds('palettes', categoryId) : null;
+    const scopedItems = all.filter(item => !scopeIds || scopeIds.has(this.categoryIdForItem('palettes', item)));
     const selectedIds = await new Promise(resolve => {
       let completed = false;
-      const selected = new Set(all
-        .filter(item => !categoryName || (item.category || 'Мои палитры') === categoryName)
-        .map(item => item.id));
+      const selected = new Set(scopedItems.map(item => item.id));
       const modal = new class extends Modal {
         constructor(app) { super(app); }
         finish(value) { if (completed) return; completed = true; this.close(); resolve(value); }
@@ -4477,36 +4484,39 @@ class DesignStudioModal extends Modal {
         renderPicker() {
           const root = this.contentEl; root.empty();
           root.createEl('h2', { text: 'Экспорт палитр в ZIP' });
-          root.createEl('p', { text: 'Отметь отдельные палитры или нажми «Выбрать всё». Все отмеченные палитры попадут в один ZIP-файл.' });
+          root.createEl('p', { text: selectedCategory
+            ? 'Экспорт категории «' + selectedCategory.name + '» и её подкатегорий. Отметьте нужные элементы.'
+            : 'Отметьте палитры, которые попадут в ZIP-файл.' });
           const toolbar = root.createDiv({ cls: 'esds-zip-export-toolbar' });
           const count = toolbar.createEl('span', { cls: 'esds-zip-export-count' });
-          const updateCount = () => { count.textContent = 'Выбрано: ' + selected.size + ' из ' + all.length; };
-          const selectAll = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
-          selectAll.addEventListener('click', () => { all.forEach(item => selected.add(item.id)); this.renderPicker(); });
-          const clear = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } });
-          clear.addEventListener('click', () => { selected.clear(); this.renderPicker(); });
+          const updateCount = () => { count.textContent = 'Выбрано: ' + selected.size + ' из ' + scopedItems.length; };
+          toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } })
+            .addEventListener('click', () => { scopedItems.forEach(item => selected.add(item.id)); this.renderPicker(); });
+          toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } })
+            .addEventListener('click', () => { selected.clear(); this.renderPicker(); });
           updateCount();
           const list = root.createDiv({ cls: 'esds-zip-export-list' });
           const groups = new Map();
-          all.forEach(item => {
-            const category = item.category || 'Мои палитры';
-            if (!groups.has(category)) groups.set(category, []);
-            groups.get(category).push(item);
+          scopedItems.forEach(item => {
+            const itemCategoryId = studio.categoryIdForItem('palettes', item);
+            const categoryPath = studio.categoryPath('palettes', itemCategoryId).join(' / ') || 'Мои палитры';
+            if (!groups.has(categoryPath)) groups.set(categoryPath, []);
+            groups.get(categoryPath).push(item);
           });
-          [...groups.entries()].forEach(([category, items]) => {
+          [...groups.entries()].forEach(([path, items]) => {
             const section = list.createDiv({ cls: 'esds-zip-export-group' });
-            section.createEl('strong', { text: category });
+            section.createEl('strong', { text: path });
             items.forEach(item => {
               const row = section.createEl('label', { cls: 'esds-zip-export-row' + (selected.has(item.id) ? ' is-selected' : '') });
               const checkbox = row.createEl('input', { attr: { type: 'checkbox' } });
               checkbox.checked = selected.has(item.id);
-              const label = row.createSpan({ cls: 'esds-zip-export-label', text: item.name || item.id });
+              row.createSpan({ cls: 'esds-zip-export-label', text: item.name || item.id });
               checkbox.addEventListener('change', () => { if (checkbox.checked) selected.add(item.id); else selected.delete(item.id); row.classList.toggle('is-selected', checkbox.checked); updateCount(); });
             });
           });
           const actions = root.createDiv({ cls: 'esds-zip-export-actions' });
-          const cancel = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Отмена', attr: { type: 'button' } });
-          cancel.addEventListener('click', () => this.finish(null));
+          actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Отмена', attr: { type: 'button' } })
+            .addEventListener('click', () => this.finish(null));
           const exportBtn = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Экспортировать выбранные', attr: { type: 'button' } });
           exportBtn.disabled = selected.size === 0;
           exportBtn.addEventListener('click', () => this.finish([...selected]));
@@ -4516,15 +4526,18 @@ class DesignStudioModal extends Modal {
     });
     if (!selectedIds || !selectedIds.length) return;
     const selectedSet = new Set(selectedIds);
-    const items = all.filter(item => selectedSet.has(item.id));
+    const items = scopedItems.filter(item => selectedSet.has(item.id));
     if (!items.length) { new Notice('Не выбраны палитры для экспорта.'); return; }
-    const categories = [...new Set(items.map(item => item.category || 'Мои палитры'))];
+    const categories = [...new Set(items.map(item => this.categoryPath('palettes', this.categoryIdForItem('palettes', item)).join(' / ')))];
     const files = this.buildExportFiles('palette', items, {
       name: categories.length === 1 ? categories[0] : 'Выбранные палитры',
+      categories,
       paletteCount: items.length
     });
-    await this.saveZipArchive(files, `palettes-${items.length}`, `палитр: ${items.length}`);
+    await this.saveZipArchive(files, 'palettes-' + items.length, 'палитр: ' + items.length);
   }
+
+
   buildExportPayload(itemKind, item) {
     if (itemKind === 'palette') {
       const palette = normalizeSingleModePalette(item);
