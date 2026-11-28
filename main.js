@@ -4275,7 +4275,7 @@ class DesignStudioModal extends Modal {
     const count = view.getUint16(eocd + 10, true);
     const directoryOffset = view.getUint32(eocd + 16, true);
     const entries = [];
-    const budget = options.budget || { totalBytes: 0, files: 0 };
+    const budget = options.budget || { totalBytes: 0, files: 0, zipCount: 0 };
     let offset = directoryOffset;
     for (let n = 0; n < count; n++) {
       if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Повреждён центральный каталог ZIP.');
@@ -4322,6 +4322,7 @@ class DesignStudioModal extends Modal {
       const entryCategory = categoryParts.join('/') || null;
       if (lower.endsWith('.json')) entries.push({ name: safeParts.join('/'), text: new TextDecoder().decode(data), category: entryCategory });
       else if (lower.endsWith('.zip')) {
+        budget.zipCount = (budget.zipCount || 0) + 1;
         const depth = Number(options.depth || 0);
         if (depth >= 3) throw new Error('Слишком глубокая вложенность ZIP (максимум 3 уровня).');
         const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
@@ -4331,6 +4332,7 @@ class DesignStudioModal extends Modal {
       }
     }
     if (entries.length > 2000) throw new Error('В ZIP слишком много файлов (лимит 2000 JSON).');
+    entries.zipCount = budget.zipCount || 0;
     return entries;
   }
   async pickPaletteZip(defaultCategory = null) {
