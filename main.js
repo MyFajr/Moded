@@ -1669,6 +1669,50 @@ class BackgroundBuilderModal extends Modal {
   }
 }
 
+class ZipImportSettingsModal extends Modal {
+  constructor(app, plugin) { super(app); this.plugin=plugin; }
+  onOpen() {
+    this.modalEl.addClass('esds-builder-modal');
+    this.contentEl.addClass('esds-builder-content esds-zip-settings-modal');
+    const root=this.contentEl; root.empty();
+    root.createEl('h2',{text:'Настройки ZIP-импорта'});
+    root.createEl('p',{text:'Безопасные значения по умолчанию. Настройки сохраняются в библиотеке плагина.'});
+    const settings=this.plugin.userData.zipImportSettings||{};
+    const makeNumber=(label,key,def,min,max,unit)=>{
+      const row=root.createDiv({cls:'esds-zip-settings-row'});
+      row.createEl('label',{text:label});
+      const input=row.createEl('input',{attr:{type:'number',min:String(min),max:String(max),step:'1'}});
+      input.value=String(settings[key]??def);
+      row.createEl('small',{text:'Допустимо '+min+'–'+max+(unit?' '+unit:'')});
+      return ()=>Math.max(min,Math.min(max,Number(input.value)||def));
+    };
+    const batchSize=makeNumber('Размер пакета для сохранения прогресса','batchSize',25,10,100,'элементов');
+    const maxDepth=makeNumber('Максимальная глубина вложенных ZIP','maxDepth',3,1,5,'уровней');
+    const maxTotalMB=makeNumber('Лимит распакованного архива','maxTotalMB',50,10,200,'МБ');
+    const maxFileMB=makeNumber('Лимит одного файла','maxFileMB',20,5,50,'МБ');
+    const makeSelect=(label,key,def,options)=>{
+      const row=root.createDiv({cls:'esds-zip-settings-row'});row.createEl('label',{text:label});
+      const select=row.createEl('select');options.forEach(([value,text])=>select.createEl('option',{text,attr:{value}}));select.value=settings[key]||def;return ()=>select.value;
+    };
+    const duplicateRule=makeSelect('Правило дубликатов','duplicateRule','skip',[['skip','Пропускать совпадения'],['rename','Импортировать копии'],['replace','Заменять существующие']]);
+    const logLevel=makeSelect('Уровень журнала','logLevel','summary',[['summary','Краткий'],['verbose','Подробный']]);
+    const checkbox=(label,key,def)=>{
+      const row=root.createDiv({cls:'esds-zip-settings-row esds-zip-settings-checkbox'}),input=row.createEl('input',{attr:{type:'checkbox'}});
+      input.checked=settings[key]===undefined?def:!!settings[key];row.createEl('label',{text:label});return ()=>input.checked;
+    };
+    const importNested=checkbox('Обрабатывать вложенные ZIP', 'importNestedZip',true);
+    const preserveNested=checkbox('Сохранять структуру папок и вложенных архивов', 'preserveNested',true);
+    const saveReport=checkbox('Предлагать сохранение итогового отчёта', 'saveReport',true);
+    const actions=root.createDiv({cls:'esds-zip-import-preview-actions'});
+    actions.createEl('button',{text:'Отмена',attr:{type:'button'}}).addEventListener('click',()=>this.close());
+    actions.createEl('button',{cls:'esds-button esds-primary esds-btn-teal',text:'Сохранить',attr:{type:'button'}}).addEventListener('click',async()=>{
+      this.plugin.userData.zipImportSettings={batchSize:batchSize(),maxDepth:maxDepth(),maxTotalMB:maxTotalMB(),maxFileMB:maxFileMB(),duplicateRule:duplicateRule(),logLevel:logLevel(),importNestedZip:importNested(),preserveNested:preserveNested(),saveReport:saveReport()};
+      const saved=await this.plugin.saveUserLibrary();
+      if(saved===false){new Notice('Настройки не сохранены.');return;}
+      this.close();new Notice('Настройки ZIP-импорта сохранены.');
+    });
+  }
+}
 class CategoryManagerModal extends Modal {
   constructor(app, studio, kind) {
     super(app);
