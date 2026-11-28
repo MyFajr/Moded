@@ -4720,7 +4720,7 @@ class DesignStudioModal extends Modal {
                 });
               }
               actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
-              actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
+              actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
               if((this.plugin.userData.zipImportSettings||{}).saveReport!==false){
                 const saveReportBtn=actions.createEl('button',{text:'Сохранить отчёт в хранилище',attr:{type:'button'}});
                 saveReportBtn.addEventListener('click',async()=>{
