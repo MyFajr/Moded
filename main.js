@@ -4371,6 +4371,9 @@ class DesignStudioModal extends Modal {
       const localExtraLength = view.getUint16(localOffset + 28, true);
       const dataStart = localOffset + 30 + localNameLength + localExtraLength;
       if (dataStart + compressedSize > bytes.length) throw new Error('ZIP содержит повреждённый или обрезанный файл.');
+      if (budget.files >= 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
+      if (uncompressedSize > 20 * 1024 * 1024) throw new Error('ZIP содержит файл больше лимита 20 МБ: ' + name);
+      if (budget.totalBytes + uncompressedSize > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
       const compressed = bytes.slice(dataStart, dataStart + compressedSize);
       let data;
       if (method === 0) data = compressed;
