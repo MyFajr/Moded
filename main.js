@@ -3325,6 +3325,8 @@ class DesignStudioModal extends Modal {
         const customMatching = matching.filter(p => (this.plugin.userData.palettes || []).some(item => item.id === p.id));
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-palette-bulk-bar' });
         const countLabel = bulkBar.createSpan({ cls: 'esds-bulk-count', text: `Выбрано: ${customMatching.filter(p => this.bulkPaletteSelection.has('palette:' + p.id)).length} из ${customMatching.length} пользовательских палитр · ${selectedCategory || 'вся библиотека'} (только текущий уровень)` });
+        const refreshPaletteBulkCount=()=>{countLabel.textContent=`Выбрано: ${customMatching.filter(p=>this.bulkPaletteSelection.has('palette:'+p.id)).length} из ${customMatching.length} пользовательских палитр · ${selectedCategory||'вся библиотека'} (только текущий уровень)`;};
+        this._bulkPaletteCounterRefresh=refreshPaletteBulkCount;
         const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
         selectAll.addEventListener('click', () => { customMatching.forEach(p => this.bulkPaletteSelection.add('palette:' + p.id)); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
         const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
@@ -3399,7 +3401,7 @@ class DesignStudioModal extends Modal {
       const selectionBox = selectionLabel.createEl('input', { attr: { type: 'checkbox' } });
       selectionBox.checked = this.bulkPaletteSelection.has('palette:' + p.id);
       selectionLabel.createSpan({ cls: 'esds-bulk-check-label', text: 'выбрать' });
-      selectionBox.addEventListener('change', () => { const key='palette:'+p.id; if(selectionBox.checked)this.bulkPaletteSelection.add(key);else this.bulkPaletteSelection.delete(key); this.render(); });
+      selectionBox.addEventListener('change', () => { const key='palette:'+p.id; if(selectionBox.checked)this.bulkPaletteSelection.add(key);else this.bulkPaletteSelection.delete(key); card.classList.toggle('is-bulk-selected',selectionBox.checked); if(this._bulkPaletteCounterRefresh)this._bulkPaletteCounterRefresh(); });
       selectionBox.addEventListener('click', event => event.stopPropagation());
       selectionLabel.addEventListener('click', event => event.stopPropagation());
     }
@@ -3690,6 +3692,8 @@ class DesignStudioModal extends Modal {
       if (this.bulkBackgroundMode) {
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-background-bulk-bar' });
         const countLabel = bulkBar.createSpan({ cls: 'esds-bulk-count', text: `Выбрано: ${customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id)).length} из ${customFiltered.length} пользовательских фонов · ${selected || 'вся библиотека'} (текущий уровень)` });
+        const refreshBackgroundBulkCount=()=>{countLabel.textContent=`Выбрано: ${customFiltered.filter(bg=>this.bulkBackgroundSelection.has('background:'+bg.id)).length} из ${customFiltered.length} пользовательских фонов · ${selected||'вся библиотека'} (текущий уровень)`;};
+        this._bulkBackgroundCounterRefresh=refreshBackgroundBulkCount;
         const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
         selectAll.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkBackgroundSelection.add('background:' + bg.id)); render(); });
         const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
@@ -3777,7 +3781,7 @@ class DesignStudioModal extends Modal {
             const bulkBox = bulkLabel.createEl('input', { attr: { type: 'checkbox' } });
             bulkBox.checked = this.bulkBackgroundSelection.has('background:' + bg.id);
             bulkLabel.createSpan({ cls: 'esds-bulk-check-label', text: 'выбрать' });
-            bulkBox.addEventListener('change', () => { const key = 'background:' + bg.id; if (bulkBox.checked) this.bulkBackgroundSelection.add(key); else this.bulkBackgroundSelection.delete(key); render(); });
+            bulkBox.addEventListener('change', () => { const key = 'background:' + bg.id; if (bulkBox.checked) this.bulkBackgroundSelection.add(key); else this.bulkBackgroundSelection.delete(key); card.classList.toggle('is-bulk-selected',bulkBox.checked); if(this._bulkBackgroundCounterRefresh)this._bulkBackgroundCounterRefresh(); });
             bulkBox.addEventListener('click', event => event.stopPropagation());
           }
           info.createEl('span', { text: bg.label || bg.name });
