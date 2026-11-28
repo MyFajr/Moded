@@ -4586,16 +4586,45 @@ class DesignStudioModal extends Modal {
         const durationText='';
         const reportModal=new class extends Modal {
           onOpen(){
-            this.contentEl.createEl('h2',{text:cancelled?'Импорт отменён':'Импорт завершён'});
-            this.contentEl.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
-            if(errors.length||invalid.length||unknownFiles.length){
-              const details=this.contentEl.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
-              [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
-              unknownFiles.slice(0,100).forEach(name=>details.createEl('p',{text:name+' · неизвестный формат, пропущен'}));
-            }
-            const actions=this.contentEl.createDiv();
-            actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
-            actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
+            const root=this.contentEl;
+            const renderReport=()=>{
+              root.empty();
+              root.createEl('h2',{text:cancelled?'Импорт отменён':'Импорт завершён'});
+              root.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
+              root.createEl('p',{text:'Длительность: '+Math.max(0,Math.round((report&&report.durationMs||Date.now()-importStartedAt)/1000))+' сек. · импортировано элементов: '+candidates.length});
+              if(errors.length||invalid.length||unknownFiles.length){
+                const details=root.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
+                [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
+                unknownFiles.slice(0,100).forEach(name=>details.createEl('p',{text:name+' · неизвестный формат, пропущен'}));
+              }
+              const actions=root.createDiv();
+              const retryCandidates=candidates.filter(item=>errors.some(error=>error.file===item.source&&error.stage==='Запись'));
+              if(retryCandidates.length){
+                const retry=actions.createEl('button',{text:'Повторить ошибки ('+retryCandidates.length+')',attr:{type:'button'}});
+                retry.addEventListener('click',async()=>{
+                  retry.disabled=true;retry.textContent='Повтор…';
+                  const retryBefore=clone(this.plugin.userData);let retried=0;
+                  for(const item of retryCandidates){
+                    try{
+                      const kind=item.kind||'palette',targetName=item.category||destination;
+                      const target=await this.ensureCategory(kind==='background'?'backgrounds':'palettes',targetName);
+                      const payload=clone(item.data),raw=payload.background||payload.palette||payload;
+                      if(kind==='background'){raw.group=target;raw.category=target;payload.background=raw;}else{raw.category=target;payload.palette=raw;}
+                      await this.importJson(kind,payload,{batch:true});retried++;
+                    }catch(error){console.warn('ZIP retry failed',item.source,error);}
+                  }
+                  if(retried){
+                    const saved=await this.plugin.saveUserLibrary();
+                    if(saved===false){this.plugin.userData=retryBefore;retried=0;new Notice('Повтор не сохранён; восстановлено прежнее состояние.');}
+                    else{this.plugin.refreshGeneratedStyles();this.render();errors.splice(0,errors.length,...errors.filter(error=>!retryCandidates.some(item=>item.source===error.file)));successes+=retried;report.successes=successes;report.errors=errors;report.durationMs=Date.now()-importStartedAt;new Notice('Повторно импортировано: '+retried);}
+                  }
+                  renderReport();
+                });
+              }
+              actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
+              actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
+            };
+            renderReport();
           }
         }(this.app);
         reportModal.open();
