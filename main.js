@@ -4738,7 +4738,7 @@ class DesignStudioModal extends Modal {
                   const retryBefore=clone(studio.plugin.userData);let retried=0;const retriedSources=[];
                   for(const item of retryCandidates){
                     try{
-                      const kind=item.kind||'palette',targetName=item.category||destination;
+                      const kind=item.kind||'palette',targetName=item.category||(kind==='background'?backgroundDestination:destination);
                       const target=await studio.ensureCategoryPath(kind==='background'?'backgrounds':'palettes',targetName);
                       const payload=clone(item.data),raw=payload.background||payload.palette||payload;
                       if(kind==='background'){raw.group=target;raw.category=target;payload.background=raw;}else{raw.category=target;payload.palette=raw;}
