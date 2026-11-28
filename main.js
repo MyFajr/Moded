@@ -2887,6 +2887,7 @@ class DesignStudioModal extends Modal {
         suggestedName: this.libraryCategory || ''
       });
       if (!choice) return;
+      if(!confirm('Переместить выбранные элементы ('+ids.length+') в «'+choice.name+'»?'))return;
       const before = clone(this.plugin.userData);
       try {
         const target = await this.ensureCategory(categoryKind, choice.name);
