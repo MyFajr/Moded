@@ -6260,7 +6260,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     this.addRibbonIcon('palette', 'English Study Design Studio', () => this.openStudio());
     this.addCommand({ id: 'open-design-studio', name: 'Open English Study Design Studio', callback: () => this.openStudio() });
     this.addCommand({ id: 'export-user-library', name: 'Export English Study Design Studio library', callback: () => this.exportLibrary() });
-    this.addCommand({ id: 'export-library-diagnostics', name: 'ESDS: Export library diagnostics', callback: () => this.exportLibraryDiagnostics() });
+    this.addCommand({ id: 'export-library-diagnostics', name: 'ESDS: экспорт диагностики', callback: () => this.exportLibraryDiagnostics() });
   }
   onunload() {
     if (this._externalSettingsTimer) { window.clearTimeout(this._externalSettingsTimer); this._externalSettingsTimer = null; }
