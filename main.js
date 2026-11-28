@@ -2090,7 +2090,7 @@ class DesignStudioModal extends Modal {
       outcome = LibraryModel.deleteCategory(data, categoryKind, categoryId, { items: itemPolicy, children: childPolicy });
     }, { render: false, checkFresh: true });
     if (!ok) return false;
-    if (categoryKind === 'palettes' && removed.has(this.paletteCategoryId))
+    if (categoryKind === 'palettes' && removed.has(this.paletteCategoryId)) {
       this.paletteCategoryId = category.parentId || null;
       this.paletteCategory = this.getCategoryById('palettes', this.paletteCategoryId)?.name || null;
     }
@@ -4829,6 +4829,20 @@ class DesignStudioModal extends Modal {
       createdAt: now, updatedAt: now
     };
 
+    const backgroundCategoryId = this.categoryIdForItem('backgrounds', { group: background.group, category: background.group });
+    const backgroundCategory = this.getCategoryById('backgrounds', backgroundCategoryId);
+    background.categoryId = backgroundCategoryId;
+    background.group = backgroundCategory?.name || 'Мои фоны';
+    background.category = background.group;
+    const blockCategoryId = this.categoryIdForItem('blockStyles', blockStyle);
+    const blockCategory = this.getCategoryById('blockStyles', blockCategoryId);
+    blockStyle.categoryId = blockCategoryId;
+    blockStyle.category = blockCategory?.name || 'Мои стили';
+    const paletteCategoryId = this.categoryIdForItem('palettes', palette);
+    const paletteCategory = this.getCategoryById('palettes', paletteCategoryId);
+    palette.categoryId = paletteCategoryId;
+    palette.category = paletteCategory?.name || 'Мои палитры';
+
     const previousLibrary = this.plugin.userData;
     this.plugin.userData = {
       ...previousLibrary,
@@ -6010,6 +6024,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     this._externalSettingsTimer = window.setTimeout(async () => {
       this._externalSettingsTimer = null;
       try {
+        if (this._libraryMutationQueue) await this._libraryMutationQueue;
         const raw = await this.loadData();
         if (!raw || typeof raw !== 'object') throw new Error('Внешний data.json недоступен.');
         if (JSON.stringify(raw) === this._libraryBaseline) return;
@@ -6017,7 +6032,6 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         const next = ensureLibraryShape(migrated.data);
         const validation = LibraryModel.validateLibraryV4(next);
         if (!validation.valid) throw new Error(validation.errors.slice(0, 5).join(' '));
-        if (this._libraryMutationQueue) await this._libraryMutationQueue;
         this.userData = next;
         this._libraryBaselineData = clone(next);
         this._libraryBaseline = JSON.stringify(raw);
