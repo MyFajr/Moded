@@ -308,6 +308,54 @@ test('aggregate counts include all descendants exactly once', () => {
   assert.equal(counts.aggregate.get(grand.id), 1);
 });
 
+
+test('migration does not guess when category IDs are duplicated', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [
+      { id: 'dup', name: 'First', parentId: '' },
+      { id: 'dup', name: 'Second', parentId: '' },
+      { id: 'child', name: 'Child', parentId: 'dup' }
+    ], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p-ambiguous', name: 'Ambiguous', categoryId: 'dup' }]
+  }, defaults);
+  assert.notEqual(result.data.palettes[0].categoryId, 'dup');
+  assert.equal(result.report.issues.some(issue => issue.type === 'ambiguous-item-category-id'), true);
+  assert.equal(result.report.issues.some(issue => issue.type === 'ambiguous-parent-id'), true);
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+});
+
+test('migration remaps a user category colliding with a system ID and keeps its item attached', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [
+      { id: 'mine-p', name: 'My custom folder', parentId: '' },
+      { id: 'child', name: 'Child', parentId: 'mine-p' }
+    ], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'custom-item', name: 'Custom', categoryId: 'mine-p', category: 'My custom folder' }]
+  }, defaults);
+  const customRoot = result.data.categories.palettes.find(node => node.name === 'My custom folder');
+  const customChild = result.data.categories.palettes.find(node => node.name === 'Child');
+  const systemRoot = result.data.categories.palettes.find(node => node.id === 'mine-p');
+  assert.ok(customRoot && customChild && systemRoot);
+  assert.notEqual(customRoot.id, 'mine-p');
+  assert.equal(customChild.parentId, customRoot.id);
+  assert.equal(result.data.palettes[0].categoryId, customRoot.id);
+});
+
+test('moving a category into a parent that already has the same child name is rejected', () => {
+  const data = library();
+  const first = Model.createCategory(data, 'palettes', 'First');
+  const second = Model.createCategory(data, 'palettes', 'Second');
+  const childA = Model.createCategory(data, 'palettes', 'Shared', first.id);
+  Model.createCategory(data, 'palettes', 'Shared', second.id);
+  assert.throws(() => Model.moveCategory(data, 'palettes', childA.id, second.id), error => {
+    assert.equal(error.code, 'CATEGORY_NAME_EXISTS');
+    assert.equal(error.suggestedName, 'Shared (2)');
+    return true;
+  });
+});
+
 test('validator rejects items with missing categoryId and categories with dangling parentId', () => {
   const data = library();
   data.palettes.push({ id: 'missing-link', name: 'Bad' });
