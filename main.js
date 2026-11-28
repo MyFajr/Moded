@@ -4401,6 +4401,7 @@ class DesignStudioModal extends Modal {
     const budget = options.budget || { totalBytes: 0, files: 0, zipCount: 0, maxTotalBytes };
     let offset = directoryOffset;
     for (let n = 0; n < count; n++) {
+      if(n%50===49)await new Promise(resolve=>setTimeout(resolve,0));
       if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Повреждён центральный каталог ZIP.');
       const method = view.getUint16(offset + 10, true);
       const compressedSize = view.getUint32(offset + 20, true);
@@ -4497,9 +4498,12 @@ class DesignStudioModal extends Modal {
         for(let hashIndex=0;hashIndex<archiveBytes.length;hashIndex+=1024){archiveHash=Math.imul(archiveHash^archiveBytes[hashIndex],16777619)>>>0;}
         if(archiveBytes.length)archiveHash=Math.imul(archiveHash^archiveBytes[archiveBytes.length-1],16777619)>>>0;
         const entries = await this.readPaletteZipEntries(archiveBuffer);
+        new Notice('Проверка файлов и дубликатов…');
         const candidates = [], invalid = [], unknownFiles = [], nestedCategoryNames = new Set();
-        let manifestName = '';
+        let manifestName = '', parsedEntries=0;
         for (const entry of entries) {
+          parsedEntries++;
+          if(parsedEntries%50===0)await new Promise(resolve=>setTimeout(resolve,0));
           if (entry.category) nestedCategoryNames.add(entry.category);
           if (entry.unknown) { unknownFiles.push(entry.name); continue; }
           if (entry.archiveError) { invalid.push({ file: entry.name, reason: entry.archiveError }); continue; }
