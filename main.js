@@ -1993,6 +1993,8 @@ class DesignStudioModal extends Modal {
       : (item.category || item.group || '')).trim().toLocaleLowerCase();
     const matches = categories.filter(category => category.name.toLocaleLowerCase() === legacy);
     if (matches.length === 1) return matches[0].id;
+    const rootMatches = matches.filter(category => !category.parentId);
+    if (rootMatches.length === 1) return rootMatches[0].id;
     const fallbackName = LibraryModel.fallbackNameFor(categoryKind);
     return categories.find(category => category.name === fallbackName && !category.parentId)?.id || '';
   }
@@ -2084,12 +2086,12 @@ class DesignStudioModal extends Modal {
     if (category.protected === true) { new Notice('Стандартная категория защищена и не удаляется.'); return false; }
     const itemPolicy = options.items || (options.withItems ? 'delete' : 'move');
     const childPolicy = options.children || (options.withItems ? 'cascade' : 'promote');
-    const removed = this.categoryDescendantIds(categoryKind, categoryId);
     let outcome = null;
     const ok = await this.plugin.mutateLibrary('Удаление категории', data => {
       outcome = LibraryModel.deleteCategory(data, categoryKind, categoryId, { items: itemPolicy, children: childPolicy });
     }, { render: false, checkFresh: true });
     if (!ok) return false;
+    const removed = new Set(outcome?.removedCategoryIds || [categoryId]);
     if (categoryKind === 'palettes' && removed.has(this.paletteCategoryId)) {
       this.paletteCategoryId = category.parentId || null;
       this.paletteCategory = this.getCategoryById('palettes', this.paletteCategoryId)?.name || null;
@@ -6036,6 +6038,18 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       const rollback = clone(rollbackInput || this._libraryBaselineData || this.userData);
       try {
         if (this._libraryWriteBlocked) throw new Error('Запись временно заблокирована до успешной синхронизации библиотеки.');
+        const latestRaw = await this.loadData();
+        if (latestRaw && typeof latestRaw === 'object') {
+          const latest = ensureLibraryShape(LibraryModel.migrateLibraryToV4(latestRaw, DEFAULT_CATEGORIES).data);
+          if (JSON.stringify(latest) !== JSON.stringify(this._libraryBaselineData || rollback)) {
+            this.userData = latest;
+            this._libraryBaselineData = clone(latest);
+            this._libraryBaseline = JSON.stringify(latest);
+            if (this.activeStudioModal) this.activeStudioModal.render();
+            new Notice('Обнаружены внешние изменения библиотеки. Они загружены; повторите действие, чтобы применить его поверх актуальных данных.');
+            return false;
+          }
+        }
         const expected = ensureLibraryShape(clone(expectedInput));
         expected.libraryRevision = Math.max(Number(expected.libraryRevision) || 0, Number(this.userData.libraryRevision) || 0) + 1;
         const validation = LibraryModel.validateLibraryV4(expected);
@@ -6081,7 +6095,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       let rollback = clone(this.userData);
       try {
         if (this._libraryWriteBlocked) throw new Error('Запись временно заблокирована до успешной синхронизации библиотеки.');
-        if (options.checkFresh === true) {
+        if (options.checkFresh !== false) {
           const fresh = await this.loadData();
           if (fresh && typeof fresh === 'object') {
             const migrated = LibraryModel.migrateLibraryToV4(fresh, DEFAULT_CATEGORIES);
