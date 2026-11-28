@@ -3477,6 +3477,9 @@ class DesignStudioModal extends Modal {
     createBtn.addEventListener('click', () => new BackgroundBuilderModal(this.app, this).open());
     const catBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button' } });
     catBtn.addEventListener('click', () => this.openCategoryManager('backgrounds'));
+    this.bulkBackgroundMode = !!this.bulkBackgroundMode;
+    const bulkToggle = toolbar.createEl('button', { cls: `esds-button esds-btn-quiet${this.bulkBackgroundMode ? ' is-active' : ''}`, text: this.bulkBackgroundMode ? '✕ Выйти из выделения' : '☑ Выделение фонов', attr: { type: 'button', 'aria-pressed': this.bulkBackgroundMode ? 'true' : 'false' } });
+    bulkToggle.addEventListener('click', () => { this.bulkBackgroundMode = !this.bulkBackgroundMode; this.bulkSelection.clear(); this.render(); });
     if (this.backgroundOverridden && this.selectedPalette && this.selectedPalette.defaultBackground) {
       const resetBg = toolbar.createEl('button', {
         cls: 'esds-button esds-btn-amber',
@@ -3564,6 +3567,44 @@ class DesignStudioModal extends Modal {
         const group = bg.group || bg.category || 'Мои фоны';
         return (!selected || !!query || group === selected) && (!query || `${name} ${group}`.toLocaleLowerCase().includes(query));
       });
+      const customFiltered = filtered.filter(bg => (this.plugin.userData.backgrounds || []).some(entry => entry.id === bg.id));
+      if (this.bulkBackgroundMode) {
+        const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-background-bulk-bar' });
+        const countLabel = bulkBar.createSpan({ cls: 'esds-bulk-count', text: `Выбрано: ${customFiltered.filter(bg => this.bulkSelection.has('background:' + bg.id)).length} из ${customFiltered.length} пользовательских фонов` });
+        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
+        selectAll.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkSelection.add('background:' + bg.id)); render(); });
+        const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
+        clear.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkSelection.delete('background:' + bg.id)); render(); });
+        const move = bulkBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить', attr: { type: 'button' } });
+        move.addEventListener('click', async () => {
+          const selectedIds = customFiltered.filter(bg => this.bulkSelection.has('background:' + bg.id)).map(bg => bg.id);
+          if (!selectedIds.length) { new Notice('Выберите пользовательские фоны.'); return; }
+          const choice = await this.chooseCategory('backgrounds', { title: 'Перемещение фонов', description: 'Выберите категорию назначения.', suggestedName: selected || '' });
+          if (!choice) return;
+          const before = clone(this.plugin.userData);
+          try {
+            const target = await this.ensureCategory('backgrounds', choice.name);
+            (this.plugin.userData.backgrounds || []).forEach(bg => { if (selectedIds.includes(bg.id)) { bg.group = target; bg.category = target; bg.updatedAt = new Date().toISOString(); } });
+            const saved = await this.plugin.saveUserLibrary();
+            if (!saved) throw new Error('Сохранение не удалось');
+            this.plugin.refreshGeneratedStyles(); this.bulkSelection.clear(); this.render(); new Notice('Перемещено фонов: ' + selectedIds.length);
+          } catch (error) { this.plugin.userData = before; this.render(); new Notice('Ошибка перемещения: ' + (error.message || 'неизвестно')); }
+        });
+        const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button' } });
+        remove.addEventListener('click', async () => {
+          const selectedIds = customFiltered.filter(bg => this.bulkSelection.has('background:' + bg.id)).map(bg => bg.id);
+          if (!selectedIds.length) { new Notice('Выберите пользовательские фоны.'); return; }
+          if (!confirm('Удалить выбранные пользовательские фоны (' + selectedIds.length + ')?')) return;
+          const before = clone(this.plugin.userData);
+          try {
+            this.plugin.userData.backgrounds = (this.plugin.userData.backgrounds || []).filter(bg => !selectedIds.includes(bg.id));
+            this.plugin.userData.favoriteItems = (this.plugin.userData.favoriteItems || []).filter(entry => !(entry.kind === 'background' && selectedIds.includes(entry.id)));
+            if (selectedIds.includes(this.selectedBackground.id)) this.selectedBackground = this.findBackground(this.selectedPalette.defaultBackground) || BACKGROUNDS[0];
+            const saved = await this.plugin.saveUserLibrary(); if (!saved) throw new Error('Сохранение не удалось');
+            this.plugin.refreshGeneratedStyles(); this.bulkSelection.clear(); this.render(); new Notice('Удалено фонов: ' + selectedIds.length);
+          } catch (error) { this.plugin.userData = before; this.render(); new Notice('Ошибка удаления: ' + (error.message || 'неизвестно')); }
+        });
+      }
       if (selected && !query) {
         const childNames = bgChildNames(selected);
         if (childNames.length) {
@@ -3612,6 +3653,14 @@ class DesignStudioModal extends Modal {
           this.setPreviewTheme(thumb, this.selectedPalette, bg, this.selectedBlocks);
           this.renderBackgroundSampleNote(thumb);
           const info = card.createDiv({ cls: 'esds-bg-template-info' });
+          if (this.bulkBackgroundMode && (this.plugin.userData.backgrounds || []).some(entry => entry.id === bg.id)) {
+            const bulkLabel = info.createEl('label', { cls: 'esds-bulk-check-wrap', attr: { 'aria-label': 'Выбрать фон ' + (bg.label || bg.name) } });
+            const bulkBox = bulkLabel.createEl('input', { attr: { type: 'checkbox' } });
+            bulkBox.checked = this.bulkSelection.has('background:' + bg.id);
+            bulkLabel.createSpan({ cls: 'esds-bulk-check-label', text: 'выбрать' });
+            bulkBox.addEventListener('change', () => { const key = 'background:' + bg.id; if (bulkBox.checked) this.bulkSelection.add(key); else this.bulkSelection.delete(key); render(); });
+            bulkBox.addEventListener('click', event => event.stopPropagation());
+          }
           info.createEl('span', { text: bg.label || bg.name });
           if (bg.group) info.createEl('small', { text: bg.group });
           if (isSelected) info.createSpan({ cls: 'esds-card-check esds-bg-check', text: '✓', attr: { 'aria-label': 'Выбранный фон' } });
