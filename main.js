@@ -4450,7 +4450,7 @@ class DesignStudioModal extends Modal {
           if(error&&String(error.message||'').includes('лимит распаковки'))throw error;
           throw new Error('WebView не поддерживает распаковку DEFLATE в ZIP.');
         }
-      } else continue;
+      } else { entries.push({name:safeParts.join('/'),category:entryCategory,unknown:true}); continue; }
       if (uncompressedSize && data.length !== uncompressedSize) throw new Error('Размер файла после распаковки не совпал: ' + name);
       if (data.length > maxFileBytes) throw new Error('ZIP-файл слишком большой (лимит ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ на распакованный файл).');
       budget.totalBytes += data.length;
