@@ -4655,7 +4655,7 @@ class DesignStudioModal extends Modal {
               }
               const items = target.kind === 'background' ? (persisted.backgrounds || []) : (persisted.palettes || []);
               const itemCategory = target.kind === 'background' ? (item => item.group || item.category || '') : (item => item.category || '');
-              if (!items.some(item => String(item.id || '') === target.id && String(item.name || item.label || '') === target.name && itemCategory(item) === pathParts[pathParts.length - 1])) missing.push('Элемент: ' + target.name + ' · категория ' + target.category + ' · ID ' + target.id);
+              if (!items.some(item => String(item.id || '') === target.id && String(item.name || item.label || '') === target.name && itemCategory(item) === pathParts[pathParts.length - 1] && (!target.categoryId || !item.categoryId || String(item.categoryId) === String(target.categoryId)))) missing.push('Элемент: ' + target.name + ' · категория ' + target.category + ' · ID ' + target.id);
             });
             if (missing.length) throw new Error('Проверка сохранения ZIP-импорта не пройдена: ' + missing.slice(0,8).join('; '));
             this.plugin.refreshGeneratedStyles();
