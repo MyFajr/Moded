@@ -4668,7 +4668,7 @@ class DesignStudioModal extends Modal {
           update(done,total,current) {
             if(!this.status)return;
             this.status.textContent=current||'Импорт…';
-            this.bar.value=done; this.count.textContent=done+' из '+total+' · успешно '+successes+' · пропущено '+skipped+' · ошибок '+errors.length;
+            this.bar.value=done; this.count.textContent=done+' из '+total+' · успешно '+successes+' · пропущено '+skipped+' · ошибок '+(errors.length+invalid.length);
           }
         }(this.app);
         progressModal.open();
