@@ -27,6 +27,15 @@ test('persisted verification checks full path and item ID',()=>{
  assert.match(source,/target\.categoryPath \|\| target\.category/);assert.match(source,/String\(item\.id \|\| ''\) === target\.id/);assert.match(source,/\(cat\.parentId \|\| ''\) === \(parentId \|\| ''\)/);
 });
 
+test('empty ZIP destination stages a default root category without saving it separately',async()=>{
+ const m=studio();
+ m.ensureCategory=async()=>{throw new Error('Persistent category helper must not be used by ZIP import');};
+ const fallback=await resolver(m)('palettes','');
+ assert.equal(fallback.name,'Мои палитры');
+ assert.equal(m.plugin.userData.categories.palettes.length,1);
+ assert.equal(m.plugin.userData.categories.palettes[0].id,fallback.id);
+});
+
 test('ZIP nested folders are created under the selected existing category ID',async()=>{
  const m=studio();m.plugin.userData.categories.palettes=[{id:'destination',name:'Chosen destination',parentId:''}];
  const resolve=resolver(m);const leaf=await resolve('palettes','Nested/Leaf','destination');
