@@ -1651,8 +1651,8 @@ class BackgroundBuilderModal extends Modal {
         id: finalId,
         createdAt: (this.existing && this.existing.createdAt) || now, updatedAt: now,
         name: finalLabel, label: finalLabel, group: category.name, category: category.name, categoryId: category.id,
-        light: \`linear-gradient(135deg, \${this.colors.light[0]} 0%, \${this.colors.light[1]} 100%)\`,
-        dark: \`linear-gradient(135deg, \${this.colors.dark[0]} 0%, \${this.colors.dark[1]} 100%)\`,
+        light: `linear-gradient(135deg, ${this.colors.light[0]} 0%, ${this.colors.light[1]} 100%)`,
+        dark: `linear-gradient(135deg, ${this.colors.dark[0]} 0%, ${this.colors.dark[1]} 100%)`,
         textColor: (this.existing && this.existing.textColor) || '#302d31',
         darkTextColor: (this.existing && this.existing.darkTextColor) || '#e9eaf0', source: 'user'
       };
