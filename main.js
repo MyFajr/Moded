@@ -4576,6 +4576,12 @@ class DesignStudioModal extends Modal {
           categories: this.getCategories(candidates.every(item=>item.kind==='background')?'backgrounds':'palettes')
         }) : { mode: 'existing', name: manifestName || fileBase || defaultCategory || 'Импорт ZIP' };
         if (!choice) return;
+        let backgroundDestination=choice.name;
+        if(candidates.some(item=>item.kind==='background')&&candidates.some(item=>item.kind==='palette')){
+          const bgChoice=await this.chooseCategory('backgrounds',{title:'Место импорта фонов',description:'Выбери отдельную категорию для фонов из этого архива.',suggestedName:fileBase,categories:this.getCategories('backgrounds')});
+          if(!bgChoice)return;
+          backgroundDestination=bgChoice.name;
+        }
         const duplicateRule = candidates.length ? await new Promise(resolve => {
           let done = false;
           const modal = new class extends Modal {
@@ -4651,7 +4657,7 @@ class DesignStudioModal extends Modal {
             const existing=itemArray(kind);
             const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
             if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
-            const targetName=item.category || destination;
+            const targetName=item.category || (kind==='background'?backgroundDestination:destination);
             const cacheKey=kind+':'+targetName;
             let target=categoryCache.get(cacheKey);
             try {
@@ -4698,10 +4704,10 @@ class DesignStudioModal extends Modal {
             if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
             this.plugin.refreshGeneratedStyles();
             this.activeView='studio'; this.activeSection=candidates.some(item=>item.kind==='palette')?'palette':'background';
-            if(candidates.some(item=>item.kind==='palette'))this.paletteCategory=destination;else this.backgroundCategory=destination;
+            if(candidates.some(item=>item.kind==='palette'))this.paletteCategory=destination;if(candidates.some(item=>item.kind==='background'))this.backgroundCategory=backgroundDestination;
             this.render();
           }
-          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,resumedCount,createdCategories,durationMs:Date.now()-importStartedAt};
+          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,destinations:{palettes:destination,backgrounds:backgroundDestination},resumedCount,createdCategories,durationMs:Date.now()-importStartedAt};
         } catch(error) {
           this.plugin.userData=before;
           try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
