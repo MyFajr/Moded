@@ -82,7 +82,11 @@ function makeStoredZip(name, text, overrides={}) {
   ev.setUint32(12,central.length,true);ev.setUint32(16,local.length,true);
   const joined=new Uint8Array(local.length+central.length+end.length);
   joined.set(local);joined.set(central,local.length);joined.set(end,local.length+central.length);
-  if(overrides.zip64){new DataView(joined.buffer).setUint16(local.length+central.length+10,0xffff,true);}
+  if(overrides.zip64){
+    const endView=new DataView(joined.buffer);
+    endView.setUint16(local.length+central.length+8,0xffff,true);
+    endView.setUint16(local.length+central.length+10,0xffff,true);
+  }
   if(overrides.disk){new DataView(joined.buffer).setUint16(local.length+central.length+4,1,true);}
   return joined.buffer;
 }
