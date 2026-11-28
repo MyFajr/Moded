@@ -4439,8 +4439,8 @@ class DesignStudioModal extends Modal {
       const dataStart = localOffset + 30 + localNameLength + localExtraLength;
       if (dataStart + compressedSize > bytes.length) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP содержит повреждённый или обрезанный файл'}); continue; }
       if (budget.files >= 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
-      if (uncompressedSize > maxFileBytes) throw new Error('ZIP содержит файл больше лимита ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ: ' + name);
-      if (budget.totalBytes + uncompressedSize > (budget.maxTotalBytes || maxTotalBytes)) throw new Error('Суммарный размер распакованных данных превышает лимит ' + Math.round((budget.maxTotalBytes || maxTotalBytes) / 1024 / 1024) + ' МБ.');
+      if (uncompressedSize > maxFileBytes) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP содержит файл больше лимита ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ'}); continue; }
+      if (budget.totalBytes + uncompressedSize > (budget.maxTotalBytes || maxTotalBytes)) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Превышен общий лимит распакованного архива'}); continue; }
       const compressed = bytes.slice(dataStart, dataStart + compressedSize);
       let data;
       if (method === 0) data = compressed;
