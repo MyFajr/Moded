@@ -4498,6 +4498,10 @@ class DesignStudioModal extends Modal {
             }
             const name = String(this.newName || '').trim().slice(0, 100);
             if (!name) { confirm.disabled = false; return; }
+            if (options.deferCreate === true) {
+              this.finish({ mode: 'new', name, parentId: options.parentId || '', path: name, pendingCreate: true });
+              return;
+            }
             const created = await studio.createCategoryIn(categoryKind, name, options.parentId || '');
             if (!created) { confirm.disabled = false; return; }
             this.finish({
@@ -4649,15 +4653,30 @@ class DesignStudioModal extends Modal {
       let data;
       if (method === 0) data = compressed;
       else {
-        if (typeof DecompressionStream === 'undefined' || typeof Blob === 'undefined' || typeof Response === 'undefined') {
-          throw new Error('Этот Android WebView не поддерживает распаковку DEFLATE. Обнови Android System WebView или пересоздай архив без сжатия (Store).');
+        if (typeof DecompressionStream === 'undefined' || typeof Blob === 'undefined'
+          || !Blob.prototype || typeof Blob.prototype.stream !== 'function') {
+          throw new Error('Этот Android WebView не поддерживает потоковую распаковку DEFLATE. Обнови Android System WebView или пересоздай архив без сжатия (Store).');
         }
-        try {
-          const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-          data = new Uint8Array(await new Response(stream).arrayBuffer());
-        } catch (error) {
-          throw new Error('Не удалось распаковать DEFLATE в WebView: ' + (error.message || 'неподдерживаемый формат потока.'));
+        let stream;
+        try { stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw')); }
+        catch (error) { throw new Error('WebView не может открыть DEFLATE-поток: ' + (error.message || 'неподдерживаемый формат.')); }
+        const reader = stream.getReader();
+        const chunks = [];
+        let actualSize = 0;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          const chunk = part.value instanceof Uint8Array ? part.value : new Uint8Array(part.value);
+          actualSize += chunk.byteLength;
+          if (actualSize > 20 * 1024 * 1024 || budget.totalBytes + actualSize > 50 * 1024 * 1024) {
+            try { await reader.cancel(); } catch (_) {}
+            throw new Error('Распакованные данные превышают установленный лимит ZIP.');
+          }
+          chunks.push(chunk);
         }
+        data = new Uint8Array(actualSize);
+        let writeOffset = 0;
+        for (const chunk of chunks) { data.set(chunk, writeOffset); writeOffset += chunk.byteLength; }
       }
       if (uncompressedSize !== data.length) throw new Error('Размер файла после распаковки не совпал: ' + name);
       if (crc32(data) !== expectedCrc) throw new Error('Проверка CRC32 не пройдена: ' + name);
@@ -4770,7 +4789,8 @@ class DesignStudioModal extends Modal {
           summary: 'Элементов: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length + ' · неизвестных: ' + unknownFiles.length,
           suggestedCategoryId: defaultCategoryNode?.id || '',
           suggestedName: manifestName || fileBase || defaultCategoryName || '',
-          categories: this.getCategories('palettes')
+          categories: this.getCategories('palettes'),
+          deferCreate: true
         });
         if (!choice) return;
         const duplicateRule = candidates.length ? await new Promise(resolve => {
@@ -4843,9 +4863,11 @@ class DesignStudioModal extends Modal {
                 const siblingNames = categories.filter(cat => (cat.parentId || '') === (parentId || '')).map(cat => cat.name);
                 const uniqueName = esdsUniqueName(segment, siblingNames, 100);
                 const id = esdsUniqueId(slugify(uniqueName), categories.map(cat => cat.id));
-                current = { id, name: uniqueName, order: categories.filter(cat => (cat.parentId || '') === (parentId || '')).length * 10 + 10, protected: false, parentId: parentId || '' };
+                const createdAt = new Date().toISOString();
+                current = { id, name: uniqueName, order: categories.filter(cat => (cat.parentId || '') === (parentId || '')).length * 10 + 10, protected: false, parentId: parentId || '', createdAt, updatedAt: createdAt };
                 this.plugin.userData.categories[categoryKind] = [...categories, current];
               }
+              if (!parentId && !destinationCategoryId && categoryKind === 'palettes' && segments[0] === segment) destinationCategoryId = current.id;
               parentId = current.id;
               leafName = current.name;
             }
@@ -4859,8 +4881,6 @@ class DesignStudioModal extends Modal {
             const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
             const oldId=String(item.palette.id || '');
             const existing=itemArray(kind);
-            const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
-            if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
             const targetSpec = kind === 'background'
               ? { path: item.category ? [destinationPath, item.category].filter(Boolean).join('/') : destinationPath, parentId: '' }
               : item.category
@@ -4877,6 +4897,18 @@ class DesignStudioModal extends Modal {
                   : await ensureCategoryPath(categoryKindOf(kind), targetSpec.path, targetSpec.parentId);
                 if (!target) throw new Error('Не найдена категория назначения для ' + kind + '.');
                 categoryCache.set(cacheKey, target);
+              }
+              const duplicate=itemArray(kind).find(entry =>
+                (oldId && entry.id === oldId) ||
+                (String(entry.categoryId || '') === String(target.id) &&
+                  String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase())
+              );
+              if (duplicate && duplicateRule==='skip') {
+                this.plugin.userData=itemBefore;
+                categoryCache.clear();
+                skipped++;
+                progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName);
+                continue;
               }
               const payload=clone(item.data), imported=payload.background || payload.palette || payload;
               if(kind==='background') { imported.group=target.name; imported.category=target.name; imported.categoryId=target.id; payload.background=imported; }
@@ -4925,6 +4957,7 @@ class DesignStudioModal extends Modal {
             this.plugin.userData = before;
             categoryCache.clear();
             verificationTargets.length = 0;
+            skipped += successes;
             successes = 0;
             replaced = 0;
             this.plugin.refreshGeneratedStyles();
@@ -4955,13 +4988,24 @@ class DesignStudioModal extends Modal {
             });
             if (missing.length) throw new Error('Проверка сохранения ZIP-импорта не пройдена: ' + missing.slice(0,8).join('; '));
             this.plugin.refreshGeneratedStyles();
-            this.activeView='studio'; this.activeSection='palette'; this.paletteCategoryId=destinationCategoryId; this.paletteCategory=this.getCategoryById('palettes',destinationCategoryId)?.name||destination; this.bulkPaletteSelection.clear();
+            const containsPalettes = candidates.some(item => item.kind === 'palette');
+            this.activeView='studio'; this.activeSection=containsPalettes ? 'palette' : 'backgrounds';
+            this.paletteCategoryId=containsPalettes ? destinationCategoryId : null;
+            this.paletteCategory=containsPalettes ? (this.getCategoryById('palettes',destinationCategoryId)?.name||destination) : null;
+            this.bulkPaletteSelection.clear();
             this.render();
           }
           report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
         } catch(error) {
           this.plugin.userData=before;
-          try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
+          try {
+            const restored = await this.plugin.saveUserLibrary();
+            if (restored === false) this.plugin._libraryWriteBlocked = true;
+            this.plugin.refreshGeneratedStyles();
+          } catch (rollbackError) {
+            this.plugin._libraryWriteBlocked = true;
+            console.error('ESDS ZIP import rollback could not be verified:', rollbackError);
+          }
           throw error;
         } finally { progressModal.close(); }
         const durationText='';
