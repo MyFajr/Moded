@@ -4452,6 +4452,25 @@ class DesignStudioModal extends Modal {
           const categoryCache = new Map();
           const itemArray = kind => kind === 'background' ? (this.plugin.userData.backgrounds || []) : (this.plugin.userData.palettes || []);
           const categoryKindOf = kind => kind === 'background' ? 'backgrounds' : 'palettes';
+          const ensureCategoryPath = async (categoryKind, path) => {
+            const segments=String(path||'').split('/').map(part=>part.trim()).filter(Boolean);
+            if(!segments.length)return await this.ensureCategory(categoryKind,path);
+            let parentId='', leafName='';
+            for(const segment of segments){
+              const categories=this.getCategories(categoryKind);
+              let current=categories.find(cat=>cat.name.toLocaleLowerCase()===segment.toLocaleLowerCase() && (parentId ? cat.parentId===parentId : !cat.parentId));
+              if(!current){
+                const uniqueName=esdsUniqueName(segment,categories.map(cat=>cat.name),100);
+                const id=esdsUniqueId(slugify(uniqueName),categories.map(cat=>cat.id));
+                current={id,name:uniqueName,order:categories.length*10+10,protected:false};
+                if(parentId)current.parentId=parentId;
+                this.plugin.userData.categories[categoryKind]=[...categories,current];
+                if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);
+              }
+              parentId=current.id; leafName=current.name;
+            }
+            return leafName;
+          };
           for (let i=0;i<candidates.length;i++) {
             if (cancelled) { skipped += candidates.length-i; break; }
             const item=candidates[i], kind=item.kind || 'palette';
@@ -4464,7 +4483,7 @@ class DesignStudioModal extends Modal {
             const cacheKey=kind+':'+targetName;
             let target=categoryCache.get(cacheKey);
             try {
-              if(!target){target=await this.ensureCategory(categoryKindOf(kind),targetName);categoryCache.set(cacheKey,target);}
+              if(!target){target=await ensureCategoryPath(categoryKindOf(kind),targetName);categoryCache.set(cacheKey,target);}
               const payload=clone(item.data), imported=payload.background || payload.palette || payload;
               if(kind==='background') { imported.group=target; imported.category=target; payload.background=imported; }
               else { imported.category=target; payload.palette=imported; }
