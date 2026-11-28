@@ -1378,7 +1378,7 @@ function esdsPlural(count, forms) {
 }
 
 class PaletteBuilderModal extends Modal {
-  constructor(app, studio, existing = null) { super(app); this.studio = studio; this.existing = existing; this.base = normalizeSingleModePalette(existing || studio.selectedPalette); this.inputs = {}; this.category = (existing && existing.category) || 'Мои палитры'; this.calloutType = 'important'; }
+  constructor(app, studio, existing = null) { super(app); this.studio = studio; this.existing = existing; this.base = normalizeSingleModePalette(existing || studio.selectedPalette); this.inputs = {}; this.categoryId = existing ? studio.categoryIdForItem('palettes', existing) : (studio.getCategories('palettes').find(category => category.name === 'Мои палитры' && !category.parentId)?.id || ''); this.calloutType = 'important'; }
   onOpen() { this.modalEl.addClass('esds-builder-modal'); this.contentEl.addClass('esds-builder-content'); this.render(); }
   onClose() { this.contentEl.empty(); }
   render() {
@@ -1394,10 +1394,11 @@ class PaletteBuilderModal extends Modal {
     body.createEl('label', { text: 'Категория' });
     const categorySelect = body.createEl('select', { cls: 'esds-select' });
     this.studio.getCategories('palettes').forEach(cat => {
-      const option = categorySelect.createEl('option', { text: cat.name, attr: { value: cat.name } });
-      if (cat.name === this.category) option.selected = true;
+      const option = categorySelect.createEl('option', { text: this.studio.categoryPath('palettes', cat.id).join(' / '), attr: { value: cat.id } });
+      if (cat.id === this.categoryId) option.selected = true;
     });
-    categorySelect.addEventListener('change', () => { this.category = categorySelect.value; });
+    categorySelect.value = this.categoryId;
+    categorySelect.addEventListener('change', () => { this.categoryId = categorySelect.value; });
 
     // The palette owns its complete default visual treatment: colours, background,
     // Callout frame geometry and its recommended base block preset. Advanced overrides remain optional.
@@ -1562,30 +1563,37 @@ class PaletteBuilderModal extends Modal {
       palette.createdAt = palette.createdAt || now;
       palette.updatedAt = now;
       palette.source = 'user';
-      palette.category = this.category || 'Мои палитры';
-      const list = this.studio.plugin.userData.palettes;
-      if (this.existing) {
-        const index = list.findIndex(item => item.id === this.existing.id);
-        if (index >= 0) list[index] = palette; else list.push(palette);
-      } else list.push(palette);
-      await this.studio.plugin.saveUserLibrary();
-      this.studio.plugin.refreshGeneratedStyles();
-      this.studio.selectedPalette = palette;
+      const categoryId = this.categoryId || this.studio.getCategories('palettes').find(category => category.name === 'Мои палитры' && !category.parentId)?.id;
+      if (!categoryId) { new Notice('Не найдена категория «Мои палитры». Создайте категорию и повторите сохранение.'); return; }
+      const category = this.studio.getCategoryById('palettes', categoryId);
+      if (!category) { new Notice('Выбранная категория уже отсутствует. Выберите другую категорию.'); return; }
+      palette.categoryId = category.id;
+      palette.category = category.name;
+      const saved = await this.studio.plugin.mutateLibrary('Сохранение палитры', data => {
+        if (this.existing) {
+          const index = (data.palettes || []).findIndex(item => item.id === this.existing.id);
+          if (index >= 0) data.palettes[index] = clone(palette);
+          else data.palettes.push(clone(palette));
+        } else data.palettes.push(clone(palette));
+      }, { render: false });
+      if (!saved) return;
+      this.studio.selectedPalette = this.studio.findPalette(palette.id) || palette;
       this.studio.selectedBackground = this.studio.findBackground(palette.defaultBackground) || BACKGROUNDS[0];
       this.studio.selectedBlocks = this.studio.getPreferredBlockStyle(palette);
-      // The palette's authored block preset is selected automatically with its colours and background.
       this.studio.backgroundOverridden = false;
       this.studio.activeView = 'studio';
       this.studio.activeSection = 'palette';
+      this.studio.paletteCategoryId = category.id;
+      this.studio.paletteCategory = category.name;
       this.studio.render();
       this.close();
-      new Notice(finalName !== name ? `Название занято. Палитра сохранена как «${finalName}».` : (this.existing ? `Палитра «${finalName}» обновлена.` : `Палитра «${finalName}» добавлена в «${palette.category}».`));
+      new Notice(finalName !== name ? 'Название занято. Палитра сохранена как «' + finalName + '».' : (this.existing ? 'Палитра «' + finalName + '» обновлена.' : 'Палитра «' + finalName + '» добавлена в «' + category.name + '».'));
     });
   }
 }
 
 class BackgroundBuilderModal extends Modal {
-  constructor(app, studio, existing = null) { super(app); this.studio = studio; this.existing = existing; this.category = (existing && (existing.group || existing.category)) || 'Мои фоны'; this.themeMode = 'light'; const stops = (value, a, b) => { const found = String(value || '').match(/#[0-9a-f]{6}/ig) || []; return [found[0] || a, found[1] || b]; }; this.colors = { light: stops(existing && existing.light, '#e8f1ed', '#d6e6df'), dark: stops(existing && existing.dark, '#292d35', '#20242d') }; }
+  constructor(app, studio, existing = null) { super(app); this.studio = studio; this.existing = existing; this.categoryId = existing ? studio.categoryIdForItem('backgrounds', existing) : (studio.getCategories('backgrounds').find(category => category.name === 'Мои фоны' && !category.parentId)?.id || ''); this.themeMode = 'light'; const stops = (value, a, b) => { const found = String(value || '').match(/#[0-9a-f]{6}/ig) || []; return [found[0] || a, found[1] || b]; }; this.colors = { light: stops(existing && existing.light, '#e8f1ed', '#d6e6df'), dark: stops(existing && existing.dark, '#292d35', '#20242d') }; }
   onOpen() { this.modalEl.addClass('esds-builder-modal'); this.contentEl.addClass('esds-builder-content'); this.render(); }
   onClose() { this.contentEl.empty(); }
   render() {
@@ -1602,10 +1610,11 @@ class BackgroundBuilderModal extends Modal {
     body.createEl('label', { text: 'Категория' });
     const categorySelect = body.createEl('select', { cls: 'esds-select' });
     this.studio.getCategories('backgrounds').forEach(cat => {
-      const option = categorySelect.createEl('option', { text: cat.name, attr: { value: cat.name } });
-      if (cat.name === this.category) option.selected = true;
+      const option = categorySelect.createEl('option', { text: this.studio.categoryPath('backgrounds', cat.id).join(' / '), attr: { value: cat.id } });
+      if (cat.id === this.categoryId) option.selected = true;
     });
-    categorySelect.addEventListener('change', () => { this.category = categorySelect.value; });
+    categorySelect.value = this.categoryId;
+    categorySelect.addEventListener('change', () => { this.categoryId = categorySelect.value; });
     const themeToggle = body.createDiv({ cls: 'esds-theme-toggle' });
     const lightBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'light' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Light', attr: { type: 'button' } });
     const darkBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'dark' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Dark', attr: { type: 'button' } });
@@ -1633,26 +1642,35 @@ class BackgroundBuilderModal extends Modal {
       const bgItems = this.studio.plugin.userData.backgrounds || [];
       const finalLabel = esdsUniqueName(label, bgItems.filter(item => !this.existing || item.id !== this.existing.id).map(item => item.name || item.label), 120);
       const finalId = this.existing ? this.existing.id : esdsUniqueId(`bg-custom-${slugify(finalLabel)}`, bgItems.map(item => item.id));
+      const categoryId = this.categoryId || this.studio.getCategories('backgrounds').find(category => category.name === 'Мои фоны' && !category.parentId)?.id;
+      if (!categoryId) { new Notice('Не найдена категория «Мои фоны». Создайте категорию и повторите сохранение.'); return; }
+      const category = this.studio.getCategoryById('backgrounds', categoryId);
+      if (!category) { new Notice('Выбранная категория уже отсутствует. Выберите другую категорию.'); return; }
       const background = {
         ...(this.existing || {}),
         id: finalId,
         createdAt: (this.existing && this.existing.createdAt) || now, updatedAt: now,
-        name: finalLabel, label: finalLabel, group: this.category || 'Мои фоны', category: this.category || 'Мои фоны',
-        light: `linear-gradient(135deg, ${this.colors.light[0]} 0%, ${this.colors.light[1]} 100%)`,
-        dark: `linear-gradient(135deg, ${this.colors.dark[0]} 0%, ${this.colors.dark[1]} 100%)`,
+        name: finalLabel, label: finalLabel, group: category.name, category: category.name, categoryId: category.id,
+        light: \`linear-gradient(135deg, \${this.colors.light[0]} 0%, \${this.colors.light[1]} 100%)\`,
+        dark: \`linear-gradient(135deg, \${this.colors.dark[0]} 0%, \${this.colors.dark[1]} 100%)\`,
         textColor: (this.existing && this.existing.textColor) || '#302d31',
         darkTextColor: (this.existing && this.existing.darkTextColor) || '#e9eaf0', source: 'user'
       };
-      const list = this.studio.plugin.userData.backgrounds;
-      if (this.existing) {
-        const index = list.findIndex(item => item.id === this.existing.id);
-        if (index >= 0) list[index] = background; else list.push(background);
-      } else list.push(background);
-      await this.studio.plugin.saveUserLibrary(); this.studio.plugin.refreshGeneratedStyles();
-      this.studio.selectedBackground = background; this.studio.backgroundOverridden = true;
+      const saved = await this.studio.plugin.mutateLibrary('Сохранение фона', data => {
+        if (this.existing) {
+          const index = (data.backgrounds || []).findIndex(item => item.id === this.existing.id);
+          if (index >= 0) data.backgrounds[index] = clone(background);
+          else data.backgrounds.push(clone(background));
+        } else data.backgrounds.push(clone(background));
+      }, { render: false });
+      if (!saved) return;
+      this.studio.selectedBackground = this.studio.findBackground(background.id) || background;
+      this.studio.backgroundOverridden = true;
+      this.studio.backgroundCategoryId = category.id;
+      this.studio.backgroundCategory = category.name;
       this.studio.activeView = 'studio'; this.studio.activeSection = 'background';
       this.studio.render(); this.close();
-      new Notice(finalLabel !== label ? `Название занято. Фон сохранён как «${finalLabel}».` : (this.existing ? `Фон «${finalLabel}» обновлён.` : `Фон «${finalLabel}» добавлен в «${background.group}».`));
+      new Notice(finalLabel !== label ? 'Название занято. Фон сохранён как «' + finalLabel + '».' : (this.existing ? 'Фон «' + finalLabel + '» обновлён.' : 'Фон «' + finalLabel + '» добавлен в «' + category.name + '».'));
     });
   }
 }
