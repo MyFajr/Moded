@@ -4639,7 +4639,7 @@ class DesignStudioModal extends Modal {
             finish(value) { if (done) return; done = true; this.close(); resolve(value); }
             onOpen() {
               this.contentEl.createEl('h2', { text: 'Правило дубликатов' });
-              this.contentEl.createEl('p', { text: 'Как поступить с элементами, совпадающими по имени или ID?' });
+              this.contentEl.createEl('p', { text: 'Как поступить с дубликатами по содержимому или ID? Конфликты только имени будут автоматически переименованы.' });
               const select = this.contentEl.createEl('select');
               [['skip','Пропустить совпадения'],['rename','Импортировать как копии (переименовать)'],['replace','Заменить существующие']].forEach(([value,label])=>select.createEl('option',{text:label,attr:{value}}));
               select.value=zipSettings.duplicateRule||'skip';
