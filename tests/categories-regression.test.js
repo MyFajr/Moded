@@ -3,6 +3,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Model = require('../library-model');
+const fs = require('node:fs');
+const path = require('node:path');
+const mainSource = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+const modelSource = fs.readFileSync(path.join(__dirname, '..', 'library-model.js'), 'utf8');
 
 const defaults = {
   palettes: [
@@ -323,4 +327,19 @@ test('fallback categories are created for orphan items and all items have catego
   assert.equal(result.data.backgrounds[0].categoryId, 'mine-b');
   assert.equal(result.data.blockStyles[0].categoryId, 'mine-s');
   assert.equal(Model.validateLibraryV4(result.data).valid, true);
+});
+
+test('production main.js embeds the exact tested category model', () => {
+  const prefix = 'const LibraryModel = (() => {';
+  const start = mainSource.indexOf(prefix);
+  assert.notEqual(start, -1);
+  const end = mainSource.indexOf('})();', start);
+  assert.notEqual(end, -1);
+  const embedded = mainSource.slice(start + prefix.length, end).trim();
+  const cleanModel = modelSource
+    .replace(/^'use strict';\\s*/, '')
+    .replace(/module\\.exports\\s*=\\s*\\{([\\s\\S]*?)\\};\\s*$/, 'return {$1};')
+    .trim();
+  assert.equal(embedded, cleanModel);
+  assert.equal(mainSource.includes("require('./library-model')"), false);
 });
