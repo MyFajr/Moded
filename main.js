@@ -3129,6 +3129,7 @@ class DesignStudioModal extends Modal {
   }
   renderPaletteSection(parent) {
     this.bulkPaletteSelection = this.bulkPaletteSelection || new Set();
+    this.bulkCategorySelection = this.bulkCategorySelection || new Set();
     const frameMode = parent.createDiv({ cls: 'esds-palette-frame-mode esds-palette-frame-mode-info' });
     frameMode.createEl('strong', { text: 'Каждая палитра — законченный дизайн всей заметки.' });
     frameMode.createEl('small', { text: 'Цвета, акценты, таблицы, фон и оформление блоков уже согласованы. Выбирай категорию, затем открывай предпросмотр.' });
@@ -3182,6 +3183,7 @@ class DesignStudioModal extends Modal {
     }));
     const palettesRootNames = () => this.sortedCategories('palettes', ordered.filter(name => !palettesEffectiveParentId(name)), palettesTotalCounts);
     const palettesChildNames = selected => this.sortedCategories('palettes', ordered.filter(name => palettesEffectiveParentId(name) === (palettesCategoryByName.get(selected)?.id || '__none__')), palettesTotalCounts);
+    const selectedCategoryNames = () => [...this.bulkCategorySelection].filter(name => categoryMeta.some(cat => cat.name === name));
     const renderDirectory = query => {
       directory.empty(); results.empty();
       const hasQuery = !!query;
@@ -3190,11 +3192,44 @@ class DesignStudioModal extends Modal {
         const heading = directory.createDiv({ cls: 'esds-catalog-directory-heading' });
         heading.createEl('strong', { text: 'Категории палитр' });
         heading.createEl('small', { text: `${all.length} палитр · ${ordered.length} категорий` });
+        const selectionToolbar = directory.createDiv({ cls: 'esds-category-select-toolbar' });
+        const selectedNames = selectedCategoryNames();
+        selectionToolbar.createSpan({ cls: 'esds-category-select-count', text: `Выбрано категорий: ${selectedNames.length} из ${categoryMeta.length}` });
+        const selectAllCategories = selectionToolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выделить всё', attr: { type: 'button' } });
+        selectAllCategories.addEventListener('click', () => { categoryMeta.forEach(cat => this.bulkCategorySelection.add(cat.name)); renderDirectory(''); });
+        const clearCategories = selectionToolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
+        clearCategories.addEventListener('click', () => { this.bulkCategorySelection.clear(); renderDirectory(''); });
+        const moveCategories = selectionToolbar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить палитры', attr: { type: 'button' } });
+        moveCategories.disabled = selectedNames.length === 0;
+        moveCategories.addEventListener('click', async () => {
+          const names = selectedCategoryNames();
+          if (!names.length) { new Notice('Сначала выделите категории палитр.'); return; }
+          const sourcePalettes = (this.plugin.userData.palettes || []).filter(p => names.includes(p.category || 'Мои палитры'));
+          if (!sourcePalettes.length) { new Notice('В выбранных категориях нет пользовательских палитр для перемещения.'); return; }
+          const choice = await this.chooseCategory('palettes', { title: 'Перемещение палитр из выбранных категорий', description: `Будет перемещено ${sourcePalettes.length} палитр из: ${names.join(', ')}. Выберите категорию назначения.`, suggestedName: this.paletteCategory || names[0] || '' });
+          if (!choice) return;
+          if (!confirm(`Переместить ${sourcePalettes.length} палитр из ${names.length} выбранных категорий в «${choice.name}»?`)) return;
+          const before = clone(this.plugin.userData);
+          try {
+            const destination = await this.ensureCategory('palettes', choice.name);
+            sourcePalettes.forEach(p => { p.category = destination; p.updatedAt = new Date().toISOString(); });
+            if (await this.plugin.saveUserLibrary() === false) throw new Error('Сохранение не удалось');
+            this.plugin.refreshGeneratedStyles(); this.bulkCategorySelection.clear(); renderDirectory(''); new Notice(`Перемещено палитр: ${sourcePalettes.length}`);
+          } catch (error) { this.plugin.userData = before; renderDirectory(''); new Notice('Ошибка перемещения: ' + (error.message || 'неизвестно')); }
+        });
         const grid = directory.createDiv({ cls: 'esds-catalog-folder-grid' });
         palettesRootNames().forEach(name => {
           const meta = categoryMeta.find(c => c.name === name) || {};
           const items = groups.get(name) || [];
-          const folder = grid.createDiv({ cls: 'esds-catalog-folder', attr: { role: 'button', tabindex: '0', 'aria-label': `Открыть категорию ${name}, ${items.length} элементов` } });
+          const categorySelected = this.bulkCategorySelection.has(name);
+          const folder = grid.createDiv({ cls: `esds-catalog-folder${categorySelected ? ' is-category-selected' : ''}`, attr: { role: 'button', tabindex: '0', 'aria-label': `Открыть категорию ${name}, ${items.length} элементов` } });
+          const categoryCheck = folder.createEl('label', { cls: 'esds-category-folder-check', attr: { title: 'Выделить категорию' } });
+          const categoryCheckbox = categoryCheck.createEl('input', { attr: { type: 'checkbox', 'aria-label': `Выделить категорию ${name}` } });
+          categoryCheckbox.checked = categorySelected;
+          categoryCheck.createSpan({ text: 'Выбрать категорию' });
+          categoryCheckbox.addEventListener('click', event => event.stopPropagation());
+          categoryCheck.addEventListener('click', event => event.stopPropagation());
+          categoryCheck.addEventListener('change', event => { event.stopPropagation(); if (categoryCheckbox.checked) this.bulkCategorySelection.add(name); else this.bulkCategorySelection.delete(name); renderDirectory(''); });
           const visual = folder.createDiv({ cls: 'esds-catalog-folder-visual' });
           const sample = items[0];
           const total = palettesTotalCounts.get(name) || items.length;
@@ -3226,12 +3261,27 @@ class DesignStudioModal extends Modal {
           const subHeading = directory.createDiv({ cls: 'esds-catalog-directory-heading' });
           subHeading.createEl('strong', { text: 'Подкатегории' });
           subHeading.createEl('small', { text: `${childNames.length}` });
+          const subSelectionToolbar = directory.createDiv({ cls: 'esds-category-select-toolbar' });
+          const selectedChildren = childNames.filter(name => this.bulkCategorySelection.has(name)).length;
+          subSelectionToolbar.createSpan({ cls: 'esds-category-select-count', text: `Выбрано подкатегорий: ${selectedChildren} из ${childNames.length}` });
+          const selectAllChildren = subSelectionToolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выделить все подкатегории', attr: { type: 'button' } });
+          selectAllChildren.addEventListener('click', () => { childNames.forEach(name => this.bulkCategorySelection.add(name)); renderDirectory(''); });
+          const clearChildren = subSelectionToolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
+          clearChildren.addEventListener('click', () => { childNames.forEach(name => this.bulkCategorySelection.delete(name)); renderDirectory(''); });
           const subGrid = directory.createDiv({ cls: 'esds-catalog-folder-grid' });
           childNames.forEach(name => {
             const meta = categoryMeta.find(c => c.name === name) || {};
             const items = groups.get(name) || [];
             const total = palettesTotalCounts.get(name) || items.length;
-            const folder = subGrid.createDiv({ cls: 'esds-catalog-folder', attr: { role: 'button', tabindex: '0', 'aria-label': `Открыть категорию ${name}, ${total} элементов` } });
+            const categorySelected = this.bulkCategorySelection.has(name);
+            const folder = subGrid.createDiv({ cls: `esds-catalog-folder${categorySelected ? ' is-category-selected' : ''}`, attr: { role: 'button', tabindex: '0', 'aria-label': `Открыть категорию ${name}, ${total} элементов` } });
+            const categoryCheck = folder.createEl('label', { cls: 'esds-category-folder-check', attr: { title: 'Выделить категорию' } });
+            const categoryCheckbox = categoryCheck.createEl('input', { attr: { type: 'checkbox', 'aria-label': `Выделить категорию ${name}` } });
+            categoryCheckbox.checked = categorySelected;
+            categoryCheck.createSpan({ text: 'Выбрать категорию' });
+            categoryCheckbox.addEventListener('click', event => event.stopPropagation());
+            categoryCheck.addEventListener('click', event => event.stopPropagation());
+            categoryCheck.addEventListener('change', event => { event.stopPropagation(); if (categoryCheckbox.checked) this.bulkCategorySelection.add(name); else this.bulkCategorySelection.delete(name); renderDirectory(''); });
             const visual = folder.createDiv({ cls: 'esds-catalog-folder-visual' });
             const sample = items[0];
             const swatches = sample && sample.roles ? [sample.roles.heading, sample.roles.term, sample.roles.focus, sample.roles.translation] : ['var(--interactive-accent)', 'var(--color-purple)', 'var(--color-green)', 'var(--color-orange)'];
@@ -4487,6 +4537,7 @@ class DesignStudioModal extends Modal {
         if (!duplicateRule) return;
         const before = clone(this.plugin.userData);
         let destination = null, successes = 0, skipped = 0, replaced = 0;
+        const verificationTargets = [];
         progressModal = new class extends Modal {
           onOpen() {
             this.modalEl.addClass('esds-zip-import-progress-modal');
@@ -4510,19 +4561,21 @@ class DesignStudioModal extends Modal {
           const itemArray = kind => kind === 'background' ? (this.plugin.userData.backgrounds || []) : (this.plugin.userData.palettes || []);
           const categoryKindOf = kind => kind === 'background' ? 'backgrounds' : 'palettes';
           const ensureCategoryPath = async (categoryKind, path) => {
+            if (!this.plugin.userData.categories || typeof this.plugin.userData.categories !== 'object') this.plugin.userData.categories = {};
+            if (!Array.isArray(this.plugin.userData.categories[categoryKind])) this.plugin.userData.categories[categoryKind] = [];
             const segments=String(path||'').split('/').map(part=>part.trim()).filter(Boolean);
             if(!segments.length)return await this.ensureCategory(categoryKind,path);
             let parentId='', leafName='';
             for(const segment of segments){
               const categories=this.getCategories(categoryKind);
-              let current=categories.find(cat=>cat.name.toLocaleLowerCase()===segment.toLocaleLowerCase() && (parentId ? cat.parentId===parentId : !cat.parentId));
+              let current=categories.find(cat=>cat.name.toLocaleLowerCase()===segment.toLocaleLowerCase() && (parentId ? cat.parentId===parentId : true));
               if(!current){
-                const uniqueName=esdsUniqueName(segment,categories.map(cat=>cat.name),100);
+                const siblingNames=categories.filter(cat=>parentId ? cat.parentId===parentId : !cat.parentId).map(cat=>cat.name);
+                const uniqueName=esdsUniqueName(segment,siblingNames,100);
                 const id=esdsUniqueId(slugify(uniqueName),categories.map(cat=>cat.id));
                 current={id,name:uniqueName,order:categories.length*10+10,protected:false};
                 if(parentId)current.parentId=parentId;
                 this.plugin.userData.categories[categoryKind]=[...categories,current];
-                if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);
               }
               parentId=current.id; leafName=current.name;
             }
@@ -4536,7 +4589,7 @@ class DesignStudioModal extends Modal {
             const existing=itemArray(kind);
             const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
             if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
-            const targetName=item.category || destination;
+            const targetName=item.category ? [destination, item.category].filter(Boolean).join('/') : destination;
             const cacheKey=kind+':'+targetName;
             let target=categoryCache.get(cacheKey);
             try {
@@ -4564,6 +4617,7 @@ class DesignStudioModal extends Modal {
                   imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
                 }
                 await this.importJson(kind,payload,{batch:true});
+                verificationTargets.push({kind, name:String(imported.name || imported.label || oldName), category:target});
                 if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
@@ -4573,8 +4627,27 @@ class DesignStudioModal extends Modal {
           if (successes > 0) {
             const saved = await this.plugin.saveUserLibrary();
             if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
+            // Read the persisted plugin data back before reporting success.
+            const persistedRaw = await this.plugin.loadData();
+            const persisted = ensureLibraryShape(persistedRaw);
+            const missing = [];
+            verificationTargets.forEach(target => {
+              const categoryKind = target.kind === 'background' ? 'backgrounds' : 'palettes';
+              const categories = persisted.categories && persisted.categories[categoryKind] || [];
+              const pathParts = String(target.category || '').split('/').map(part => part.trim()).filter(Boolean);
+              let parentId = '';
+              for (const part of pathParts) {
+                const node = categories.find(cat => cat.name === part && (parentId ? cat.parentId === parentId : true));
+                if (!node) { missing.push('Категория: ' + target.category); break; }
+                parentId = node.id;
+              }
+              const items = target.kind === 'background' ? (persisted.backgrounds || []) : (persisted.palettes || []);
+              const itemCategory = target.kind === 'background' ? (item => item.group || item.category || '') : (item => item.category || '');
+              if (!items.some(item => String(item.name || item.label || '') === target.name && itemCategory(item) === pathParts[pathParts.length - 1])) missing.push('Элемент: ' + target.name + ' · категория ' + target.category);
+            });
+            if (missing.length) throw new Error('Проверка сохранения ZIP-импорта не пройдена: ' + missing.slice(0,8).join('; '));
             this.plugin.refreshGeneratedStyles();
-            this.activeView='studio'; this.activeSection='palette';
+            this.activeView='studio'; this.activeSection='palette'; this.paletteCategory=destination; this.bulkPaletteSelection.clear();
             this.render();
           }
           report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
@@ -4607,8 +4680,8 @@ class DesignStudioModal extends Modal {
                   const retryBefore=clone(studio.plugin.userData);let retried=0;const retriedSources=[];
                   for(const item of retryCandidates){
                     try{
-                      const kind=item.kind||'palette',targetName=item.category||destination;
-                      const target=await studio.ensureCategory(kind==='background'?'backgrounds':'palettes',targetName);
+                      const kind=item.kind||'palette',targetName=item.category?[destination,item.category].filter(Boolean).join('/') : destination;
+                      const target=await ensureCategoryPath(kind==='background'?'backgrounds':'palettes',targetName);
                       const payload=clone(item.data),raw=payload.background||payload.palette||payload;
                       if(kind==='background'){raw.group=target;raw.category=target;payload.background=raw;}else{raw.category=target;payload.palette=raw;}
                       await studio.importJson(kind,payload,{batch:true});retried++;retriedSources.push(item.source);
