@@ -4568,13 +4568,12 @@ class DesignStudioModal extends Modal {
             let parentId='', leafName='';
             for(const segment of segments){
               const categories=this.getCategories(categoryKind);
-              let current=categories.find(cat=>cat.name.toLocaleLowerCase()===segment.toLocaleLowerCase() && (parentId ? cat.parentId===parentId : true));
+              let current=categories.find(cat=>cat.name.toLocaleLowerCase()===segment.toLocaleLowerCase() && (parentId ? cat.parentId===parentId : !(cat.parentId || '')));
               if(!current){
-                const siblingNames=categories.filter(cat=>parentId ? cat.parentId===parentId : !cat.parentId).map(cat=>cat.name);
+                const siblingNames=categories.map(cat=>cat.name);
                 const uniqueName=esdsUniqueName(segment,siblingNames,100);
                 const id=esdsUniqueId(slugify(uniqueName),categories.map(cat=>cat.id));
-                current={id,name:uniqueName,order:categories.length*10+10,protected:false};
-                if(parentId)current.parentId=parentId;
+                current={id,name:uniqueName,order:categories.length*10+10,protected:false,parentId:parentId || ''};
                 this.plugin.userData.categories[categoryKind]=[...categories,current];
               }
               parentId=current.id; leafName=current.name;
@@ -4617,7 +4616,13 @@ class DesignStudioModal extends Modal {
                   imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
                 }
                 await this.importJson(kind,payload,{batch:true});
-                verificationTargets.push({kind, name:String(imported.name || imported.label || oldName), category:target});
+                const verifiedItem=itemArray(kind).find(entry=>String(entry.name || entry.label || '')===String(imported.name || imported.label || oldName) && ((kind==='background' ? (entry.group || entry.category || '') : (entry.category || '')) === target));
+                if(!verifiedItem) throw new Error('Импорт не добавил элемент в целевую категорию: '+oldName);
+                if(duplicate && duplicateRule==='replace' && kind==='palette') verifiedItem.id=duplicate.id;
+                const verifiedCategory=this.getCategories(categoryKindOf(kind)).find(cat=>cat.name===target);
+                const verifiedPath=[];let pathNode=verifiedCategory;let pathGuard=0;
+                while(pathNode && pathGuard++<32){verifiedPath.unshift(pathNode.name);pathNode=pathNode.parentId?this.getCategoryById(categoryKindOf(kind),pathNode.parentId):null;}
+                verificationTargets.push({kind,id:String(verifiedItem.id || ''),name:String(verifiedItem.name || verifiedItem.label || oldName),category:target,categoryPath:verifiedPath.join('/')});
                 if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
@@ -4634,16 +4639,16 @@ class DesignStudioModal extends Modal {
             verificationTargets.forEach(target => {
               const categoryKind = target.kind === 'background' ? 'backgrounds' : 'palettes';
               const categories = persisted.categories && persisted.categories[categoryKind] || [];
-              const pathParts = String(target.category || '').split('/').map(part => part.trim()).filter(Boolean);
+              const pathParts = String(target.categoryPath || target.category || '').split('/').map(part => part.trim()).filter(Boolean);
               let parentId = '';
               for (const part of pathParts) {
-                const node = categories.find(cat => cat.name === part && (parentId ? cat.parentId === parentId : true));
+                const node = categories.find(cat => cat.name === part && (parentId ? cat.parentId === parentId : !(cat.parentId || '')));
                 if (!node) { missing.push('Категория: ' + target.category); break; }
                 parentId = node.id;
               }
               const items = target.kind === 'background' ? (persisted.backgrounds || []) : (persisted.palettes || []);
               const itemCategory = target.kind === 'background' ? (item => item.group || item.category || '') : (item => item.category || '');
-              if (!items.some(item => String(item.name || item.label || '') === target.name && itemCategory(item) === pathParts[pathParts.length - 1])) missing.push('Элемент: ' + target.name + ' · категория ' + target.category);
+              if (!items.some(item => String(item.id || '') === target.id && String(item.name || item.label || '') === target.name && itemCategory(item) === pathParts[pathParts.length - 1])) missing.push('Элемент: ' + target.name + ' · категория ' + target.category + ' · ID ' + target.id);
             });
             if (missing.length) throw new Error('Проверка сохранения ZIP-импорта не пройдена: ' + missing.slice(0,8).join('; '));
             this.plugin.refreshGeneratedStyles();
