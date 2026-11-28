@@ -4504,7 +4504,7 @@ class DesignStudioModal extends Modal {
         for (const entry of entries) {
           parsedEntries++;
           if(parsedEntries%50===0)await new Promise(resolve=>setTimeout(resolve,0));
-          if (entry.category) nestedCategoryNames.add(entry.category);
+          if (entry.category) { let prefix=''; entry.category.split('/').filter(Boolean).forEach(segment=>{prefix=prefix?prefix+'/'+segment:segment;nestedCategoryNames.add(prefix);}); }
           if (entry.unknown) { unknownFiles.push(entry.name); continue; }
           if (entry.archiveError) { invalid.push({ file: entry.name, reason: entry.archiveError }); continue; }
           try {
@@ -4522,7 +4522,7 @@ class DesignStudioModal extends Modal {
             const schema = Number(parsed.schemaVersion || 1);
             if (!Number.isInteger(schema) || schema < 1 || schema > 5) throw new Error('версия элемента не поддерживается');
             candidates.push({ data: parsed, palette: raw, kind, category: entry.category || null, source: entry.name });
-            if (entry.category) nestedCategoryNames.add(entry.category);
+
           } catch (error) { invalid.push({ file: entry.name, reason: error.message || 'Ошибка проверки JSON' }); }
         }
         if (!candidates.length && !invalid.length && !unknownFiles.length) throw new Error('В ZIP не найдено поддерживаемых элементов.');
