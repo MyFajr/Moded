@@ -3341,7 +3341,7 @@ class DesignStudioModal extends Modal {
             if(ids.includes(this.selectedPalette.id))this.selectPalette(PALETTES[0],false);
             if(await this.plugin.saveUserLibrary()===false)throw new Error('Сохранение не удалось');
             this.plugin.refreshGeneratedStyles();this.bulkPaletteSelection.clear();renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Удалено палитр: '+ids.length);
-          }catch(error){this.plugin.userData=before;this.selectedPalette=previousSelectedPalette;this.selectedBackground=previousSelectedBackground;this.selectedBlocks=previousSelectedBlocks;renderDirectory((search.value||'').trim().toLocaleLowerCase();new Notice('Ошибка удаления: '+(error.message||'неизвестно'));}
+          }catch(error){this.plugin.userData=before;this.selectedPalette=previousSelectedPalette;this.selectedBackground=previousSelectedBackground;this.selectedBlocks=previousSelectedBlocks;renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Ошибка удаления: '+(error.message||'неизвестно'));}
         });
       }
       if (!matching.length) { results.createEl('p', { cls: 'esds-empty', text: 'Палитры не найдены.' }); return; }
