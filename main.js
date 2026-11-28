@@ -4535,8 +4535,8 @@ class DesignStudioModal extends Modal {
           parsedEntries++;
           if(parsedEntries%50===0)await new Promise(resolve=>setTimeout(resolve,0));
           if (entry.category) { let prefix=''; entry.category.split('/').filter(Boolean).forEach(segment=>{prefix=prefix?prefix+'/'+segment:segment;nestedCategoryNames.add(prefix);}); }
-          if (entry.unknown) { unknownFiles.push(entry.name); continue; }
-          if (entry.archiveError) { invalid.push({ file: entry.name, reason: entry.archiveError }); continue; }
+          if (entry.unknown) { unknownFiles.push({file:entry.name,category:entry.category||null}); continue; }
+          if (entry.archiveError) { invalid.push({ file: entry.name, category:entry.category||null, stage:'Распаковка', reason: entry.archiveError }); continue; }
           try {
             const parsed = JSON.parse(entry.text);
             if (entry.name.split('/').pop().toLowerCase() === 'collection-manifest.json') {
@@ -4553,7 +4553,7 @@ class DesignStudioModal extends Modal {
             if (!Number.isInteger(schema) || schema < 1 || schema > 5) throw new Error('версия элемента не поддерживается');
             candidates.push({ data: parsed, palette: raw, kind, category: entry.category || null, source: entry.name });
 
-          } catch (error) { invalid.push({ file: entry.name, reason: error.message || 'Ошибка проверки JSON' }); }
+          } catch (error) { invalid.push({ file: entry.name, category:entry.category||null, stage:'Проверка', reason: error.message || 'Ошибка проверки JSON' }); }
         }
         if (!candidates.length && !invalid.length && !unknownFiles.length) throw new Error('В ZIP не найдено поддерживаемых элементов.');
         const seenArchive=new Map();
@@ -4727,7 +4727,7 @@ class DesignStudioModal extends Modal {
               }
               successes++;
               processedSourceSet.add(item.source); processedThisRun++;
-            } catch(error) { if(replacementSnapshot){this.plugin.userData.palettes=replacementSnapshot.palettes;this.plugin.userData.backgrounds=replacementSnapshot.backgrounds;this.plugin.userData.favoriteItems=replacementSnapshot.favoriteItems;this.selectedPalette=replacementSnapshot.selectedPalette;this.selectedBackground=replacementSnapshot.selectedBackground;this.selectedBlocks=replacementSnapshot.selectedBlocks;try{await this.plugin.saveUserLibrary();this.plugin.refreshGeneratedStyles();}catch(rollbackError){console.error('ZIP replacement rollback failed',rollbackError);} } errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
+            } catch(error) { if(replacementSnapshot){this.plugin.userData.palettes=replacementSnapshot.palettes;this.plugin.userData.backgrounds=replacementSnapshot.backgrounds;this.plugin.userData.favoriteItems=replacementSnapshot.favoriteItems;this.selectedPalette=replacementSnapshot.selectedPalette;this.selectedBackground=replacementSnapshot.selectedBackground;this.selectedBlocks=replacementSnapshot.selectedBlocks;try{await this.plugin.saveUserLibrary();this.plugin.refreshGeneratedStyles();}catch(rollbackError){console.error('ZIP replacement rollback failed',rollbackError);} } errors.push({file:item.source,category:targetName,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
             if(i%10===9)await new Promise(resolve=>setTimeout(resolve,0));
             if(processedThisRun>0&&processedThisRun%batchSize===0){
@@ -4765,8 +4765,8 @@ class DesignStudioModal extends Modal {
               if(createdCategories.length)root.createEl('p',{text:'Созданы категории: '+createdCategories.join(' / ')});
               if(errors.length||invalid.length||unknownFiles.length){
                 const details=root.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
-                [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
-                unknownFiles.slice(0,100).forEach(name=>details.createEl('p',{text:name+' · неизвестный формат, пропущен'}));
+                [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.category||'без категории')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
+                unknownFiles.slice(0,100).forEach(item=>details.createEl('p',{text:item.file+' · '+(item.category||'без категории')+' · неизвестный формат, пропущен'}));
               }
               const actions=root.createDiv();
               const retryCandidates=candidates.filter(item=>errors.some(error=>error.file===item.source&&error.stage==='Запись'));
