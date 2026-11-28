@@ -1681,8 +1681,8 @@ class ZipImportSettingsModal extends Modal {
     const makeNumber=(label,key,def,min,max,unit)=>{
       const row=root.createDiv({cls:'esds-zip-settings-row'});
       row.createEl('label',{text:label});
-      const input=row.createEl('input',{attr:{type:'number',min:String(min),max:String(max),step:'1'}});
-      input.value=String(settings[key]??def);
+      const id='zip-settings-'+key,input=row.createEl('input',{attr:{id,type:'number',min:String(min),max:String(max),step:'1'}});
+      const label=row.createEl('label',{attr:{for:id},text:label});input.value=String(settings[key]??def);
       row.createEl('small',{text:'Допустимо '+min+'–'+max+(unit?' '+unit:'')});
       return ()=>Math.max(min,Math.min(max,Number(input.value)||def));
     };
@@ -1691,14 +1691,14 @@ class ZipImportSettingsModal extends Modal {
     const maxTotalMB=makeNumber('Лимит распакованного архива','maxTotalMB',50,10,200,'МБ');
     const maxFileMB=makeNumber('Лимит одного файла','maxFileMB',20,5,50,'МБ');
     const makeSelect=(label,key,def,options)=>{
-      const row=root.createDiv({cls:'esds-zip-settings-row'});row.createEl('label',{text:label});
+      const row=root.createDiv({cls:'esds-zip-settings-row'});const id='zip-settings-'+key;row.createEl('label',{attr:{for:id,text:label}});
       const select=row.createEl('select');options.forEach(([value,text])=>select.createEl('option',{text,attr:{value}}));select.value=settings[key]||def;return ()=>select.value;
     };
     const duplicateRule=makeSelect('Правило дубликатов','duplicateRule','skip',[['skip','Пропускать совпадения'],['rename','Импортировать копии'],['replace','Заменять существующие']]);
     const logLevel=makeSelect('Уровень журнала','logLevel','summary',[['summary','Краткий'],['verbose','Подробный']]);
     const checkbox=(label,key,def)=>{
-      const row=root.createDiv({cls:'esds-zip-settings-row esds-zip-settings-checkbox'}),input=row.createEl('input',{attr:{type:'checkbox'}});
-      input.checked=settings[key]===undefined?def:!!settings[key];row.createEl('label',{text:label});return ()=>input.checked;
+      const row=root.createDiv({cls:'esds-zip-settings-row esds-zip-settings-checkbox'}),id='zip-settings-'+key,input=row.createEl('input',{attr:{id,type:'checkbox'}});
+      input.checked=settings[key]===undefined?def:!!settings[key];row.createEl('label',{attr:{for:id,text:label}});return ()=>input.checked;
     };
     const importNested=checkbox('Обрабатывать вложенные ZIP', 'importNestedZip',true);
     const preserveNested=checkbox('Сохранять структуру папок и вложенных архивов', 'preserveNested',true);
@@ -4308,7 +4308,7 @@ class DesignStudioModal extends Modal {
       const depth = new Map();
       const resolve = (name, guard) => {
         if (depth.has(name)) return depth.get(name);
-        if (guard > 24) return 0;
+        if (guard > stored.length + 1) return 0;
         const meta = stored.find(item => item.name === name);
         if (!meta || !meta.parentId || !byId.has(meta.parentId)) { depth.set(name, 0); return 0; }
         const value = resolve(byId.get(meta.parentId).name, guard + 1) + 1;
