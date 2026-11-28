@@ -4432,6 +4432,7 @@ class DesignStudioModal extends Modal {
       const directoryParts = safeParts.slice(0, -1);
       const inheritedCategory = String(options.category || '').split('/').filter(Boolean);
       const categoryParts = zipSettings.preserveNested === false ? inheritedCategory : [...inheritedCategory, ...directoryParts];
+      const entryCategory = categoryParts.join('/') || null;
       if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Неверный локальный ZIP-заголовок'}); continue; }
       const localNameLength = view.getUint16(localOffset + 26, true);
       const localExtraLength = view.getUint16(localOffset + 28, true);
@@ -4470,7 +4471,6 @@ class DesignStudioModal extends Modal {
       if (budget.totalBytes > (budget.maxTotalBytes || maxTotalBytes)) { budget.totalBytes-=data.length; entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Суммарный размер распакованных данных превышает лимит ' + Math.round((budget.maxTotalBytes || maxTotalBytes) / 1024 / 1024) + ' МБ'}); continue; }
       if (budget.files > 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
       const lower = fileName.toLowerCase();
-      const entryCategory = categoryParts.join('/') || null;
       if (lower.endsWith('.json')) entries.push({ name: safeParts.join('/'), text: new TextDecoder().decode(data), category: entryCategory });
       else if (lower.endsWith('.zip')) {
         budget.zipCount = (budget.zipCount || 0) + 1;
