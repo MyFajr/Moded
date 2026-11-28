@@ -74,12 +74,15 @@ function makeFallback(data, kind) {
   const existing = list.find(node => node.name === name && !node.parentId);
   if (existing) return existing;
   const ids = new Set(list.map(node => node.id));
+  const createdAt = new Date().toISOString();
   const node = {
     id: uniqueId(name, ids),
     name,
     order: list.length * 10,
     protected: false,
-    parentId: ''
+    parentId: '',
+    createdAt,
+    updatedAt: createdAt
   };
   list.push(node);
   return node;
@@ -160,11 +163,13 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
   }
   if (!data.categories || typeof data.categories !== 'object') data.categories = {};
   const categoryIdRemaps = {};
+  const categoryIdFrequencies = {};
   for (const kind of ['palettes', 'backgrounds', 'blockStyles']) {
     const raw = Array.isArray(data.categories[kind]) ? data.categories[kind] : [];
     const seenIds = new Set();
     const idFrequency = new Map();
     for (const node of raw) if (node && node.id) idFrequency.set(String(node.id), (idFrequency.get(String(node.id)) || 0) + 1);
+    categoryIdFrequencies[kind] = idFrequency;
     const normalized = [];
     raw.forEach((value, index) => {
       const node = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -174,23 +179,41 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
       if (originalId && idFrequency.get(originalId) === 1) categoryIdRemaps[kind + ':' + originalId] = id;
       if (originalId && id !== originalId) report.issues.push({ type: 'duplicate-category-id', kind, oldId: originalId, newId: id, name });
       normalized.push({ ...node, id, name, order: Number.isFinite(Number(node.order)) ? Number(node.order) : index * 10,
-        protected: node.protected === true, parentId: typeof node.parentId === 'string' ? node.parentId : '' });
+        protected: node.protected === true, parentId: typeof node.parentId === 'string' ? node.parentId : '',
+        createdAt: typeof node.createdAt === 'string' && node.createdAt ? node.createdAt : new Date().toISOString(),
+        updatedAt: typeof node.updatedAt === 'string' && node.updatedAt ? node.updatedAt
+          : (typeof node.createdAt === 'string' && node.createdAt ? node.createdAt : new Date().toISOString()) });
     });
-    const used = new Set(normalized.map(node => node.id));
     const defaults = Array.isArray(defaultCategories[kind]) ? defaultCategories[kind] : [];
     for (const def of defaults) {
-      const exists = normalized.some(node => node.id === def.id || (node.name.toLocaleLowerCase() === String(def.name).toLocaleLowerCase() && !node.parentId));
-      if (!exists) {
-        let id = String(def.id || uniqueId(def.name, used));
-        if (used.has(id)) id = uniqueId(id, used); else used.add(id);
-        normalized.push({ ...clone(def), id, parentId: '', protected: true });
+      const exactDefault = normalized.some(node => node.id === def.id && node.name === def.name && !node.parentId);
+      const sameNamedRoot = normalized.some(node => node.name.toLocaleLowerCase() === String(def.name).toLocaleLowerCase() && !node.parentId);
+      if (exactDefault || sameNamedRoot) continue;
+      const collision = normalized.find(node => node.id === def.id);
+      if (collision) {
+        const oldId = collision.id;
+        const occupied = new Set(normalized.filter(node => node !== collision).map(node => node.id));
+        const replacementId = uniqueId(String(collision.name || 'custom') + '-custom', occupied);
+        collision.id = replacementId;
+        if (idFrequency.get(oldId) === 1) categoryIdRemaps[kind + ':' + oldId] = replacementId;
+        else report.issues.push({ type: 'ambiguous-default-id-collision', kind, oldId, replacementId, name: collision.name });
       }
+      const usedIds = new Set(normalized.map(node => node.id));
+      let id = String(def.id || uniqueId(def.name, usedIds));
+      if (usedIds.has(id)) id = uniqueId(id, usedIds); else usedIds.add(id);
+      const createdAt = new Date().toISOString();
+      normalized.push({ ...clone(def), id, parentId: '', protected: true, createdAt, updatedAt: createdAt });
     }
     const ids = new Set(normalized.map(node => node.id));
     const byId = new Map(normalized.map(node => [node.id, node]));
     for (const node of normalized) {
       const originalParent = node.parentId;
-      if (originalParent && categoryIdRemaps[kind + ':' + originalParent]) node.parentId = categoryIdRemaps[kind + ':' + originalParent];
+      if (originalParent && idFrequency.get(originalParent) > 1) {
+        report.issues.push({ type: 'ambiguous-parent-id', kind, id: node.id, parentId: originalParent });
+        node.parentId = '';
+      } else if (originalParent && categoryIdRemaps[kind + ':' + originalParent]) {
+        node.parentId = categoryIdRemaps[kind + ':' + originalParent];
+      }
       if (node.parentId && (!ids.has(node.parentId) || node.parentId === node.id)) {
         report.issues.push({ type: 'orphan-parent', kind, id: node.id, parentId: node.parentId });
         node.parentId = '';
@@ -221,14 +244,17 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
     const byId = new Map(categories.map(node => [node.id, node]));
     const fallback = makeFallback(data, kind);
     const items = Array.isArray(data[itemKeyFor(kind)]) ? data[itemKeyFor(kind)] : [];
+    const idFrequency = categoryIdFrequencies[kind] || new Map();
     for (const item of items) {
       const oldId = typeof item.categoryId === 'string' ? item.categoryId : '';
-      let target = oldId ? byId.get(oldId) : null;
+      const ambiguousOldId = !!oldId && idFrequency.get(oldId) > 1;
+      let target = oldId && !ambiguousOldId && !categoryIdRemaps[kind + ':' + oldId] ? byId.get(oldId) : null;
       if (target) report.assignedById++;
-      if (!target && oldId) {
+      if (!target && oldId && !ambiguousOldId) {
         const remapped = categoryIdRemaps[kind + ':' + oldId];
         if (remapped) target = byId.get(remapped);
       }
+      if (ambiguousOldId) report.issues.push({ type: 'ambiguous-item-category-id', kind, itemId: String(item.id || ''), categoryId: oldId });
       if (!target) {
         const path = Array.isArray(item.categoryPath) || typeof item.categoryPath === 'string' || typeof item.categoryPathText === 'string';
         target = resolveLegacyCategory(data, kind, item);
@@ -248,6 +274,8 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
       } else {
         item.category = target.name;
       }
+      if (typeof item.createdAt !== 'string' || !item.createdAt) item.createdAt = new Date().toISOString();
+      if (typeof item.updatedAt !== 'string' || !item.updatedAt) item.updatedAt = item.createdAt;
       delete item.categoryPath;
       delete item.categoryPathText;
     }
@@ -278,7 +306,8 @@ function createCategory(data, kind, requestedName, parentId = '') {
     throw error;
   }
   const ids = new Set(list.map(node => node.id));
-  const category = { id: uniqueId(name, ids), name, order: list.filter(node => (node.parentId || '') === (parentId || '')).length * 10, protected: false, parentId: parentId || '' };
+  const createdAt = new Date().toISOString();
+  const category = { id: uniqueId(name, ids), name, order: list.filter(node => (node.parentId || '') === (parentId || '')).length * 10, protected: false, parentId: parentId || '', createdAt, updatedAt: createdAt };
   list.push(category);
   return clone(category);
 }
@@ -306,6 +335,7 @@ function renameCategory(data, kind, id, requestedName) {
     throw error;
   }
   node.name = name;
+  node.updatedAt = new Date().toISOString();
   const key = displayFieldFor(kind);
   for (const item of data[itemKeyFor(kind)] || []) {
     if (item.categoryId !== id) continue;
@@ -322,7 +352,16 @@ function moveCategory(data, kind, id, newParentId = '') {
   if (node.protected) throw new Error('Стандартная категория защищена от перемещения.');
   if (newParentId && !list.some(item => item.id === newParentId)) throw new Error('Целевая родительская категория не найдена.');
   if (newParentId && descendantIds(data, kind, id).has(newParentId)) throw new Error('Нельзя переместить категорию внутрь собственного поддерева.');
+  const sibling = list.find(item => item.id !== id && (item.parentId || '') === (newParentId || '')
+    && item.name.toLocaleLowerCase() === node.name.toLocaleLowerCase());
+  if (sibling) {
+    const error = new Error('В целевой папке уже есть категория с таким именем.');
+    error.code = 'CATEGORY_NAME_EXISTS';
+    error.suggestedName = suggestUniqueName(node.name, list.filter(item => (item.parentId || '') === (newParentId || '')).map(item => item.name));
+    throw error;
+  }
   node.parentId = newParentId || '';
+  node.updatedAt = new Date().toISOString();
   return clone(node);
 }
 
@@ -2291,7 +2330,7 @@ class DesignStudioModal extends Modal {
     if (mode === 'name') return copy.sort((a, b) => String(a.name || a.label || '').localeCompare(String(b.name || b.label || ''), 'ru'));
     if (mode === 'nameDesc') return copy.sort((a, b) => String(b.name || b.label || '').localeCompare(String(a.name || a.label || ''), 'ru'));
     if (mode === 'category') return copy.sort((a, b) => {
-      const catCompare = String(a.category || a.group || '').localeCompare(String(b.category || b.group || ''), 'ru');
+      const catCompare = String(a.categoryId || '').localeCompare(String(b.categoryId || ''), 'ru');
       if (catCompare !== 0) return catCompare;
       const order = item => Number.isFinite(Number(item.order)) ? Number(item.order) : 0;
       if (order(a) !== order(b)) return order(a) - order(b);
@@ -2378,6 +2417,10 @@ class DesignStudioModal extends Modal {
     if (!item) return '';
     const categories = this.getCategories(categoryKind);
     if (typeof item.categoryId === 'string' && categories.some(category => category.id === item.categoryId)) return item.categoryId;
+    const collection = categoryKind === 'palettes' ? (this.plugin.userData.palettes || [])
+      : categoryKind === 'backgrounds' ? (this.plugin.userData.backgrounds || [])
+        : (this.plugin.userData.blockStyles || []);
+    if (collection.some(entry => entry && entry.id === item.id)) return '';
     const legacy = String(categoryKind === 'backgrounds'
       ? (item.group || item.category || '')
       : (item.category || item.group || '')).trim().toLocaleLowerCase();
@@ -3355,14 +3398,8 @@ class DesignStudioModal extends Modal {
     const count = controls.createEl('small', { cls: 'esds-library-catalog-count', text: '' });
     const directory = parent.createDiv({ cls: 'esds-catalog-directory' });
     const grid = parent.createDiv({ cls: 'esds-library-catalog-grid' });
-    const getSelectedId = () => {
-      if (this.libraryCategoryId && byId.has(this.libraryCategoryId)) return this.libraryCategoryId;
-      if (this.libraryCategory) {
-        const matches = categories.filter(category => category.name === this.libraryCategory);
-        if (matches.length === 1) return matches[0].id;
-      }
-      return null;
-    };
+    const getSelectedId = () => this.libraryCategoryId && byId.has(this.libraryCategoryId)
+      ? this.libraryCategoryId : null;
     const drawFolder = (target, id) => {
       const category = byId.get(id);
       if (!category) return;
@@ -3416,7 +3453,7 @@ class DesignStudioModal extends Modal {
         const itemName = String(item.name || item.label || '').toLocaleLowerCase();
         const description = String(item.description || item.mood || '').toLocaleLowerCase();
         const categoryId = this.categoryIdForItem(categoryKind, item);
-        const categoryName = byId.get(categoryId)?.name || this.libraryCategoryName(kind, item);
+        const categoryName = byId.get(categoryId)?.name || '';
         const matchesQuery = !query || (itemName + ' ' + description + ' ' + categoryName.toLocaleLowerCase()).includes(query);
         const matchesCategory = !selectedId || !!query || categoryId === selectedId;
         return matchesQuery && matchesCategory;
@@ -3581,14 +3618,8 @@ class DesignStudioModal extends Modal {
     }));
     const roots = () => this.sortedCategories('palettes', categories.filter(category => !category.parentId).map(category => category.id), totalCounts);
     const childrenOf = id => this.sortedCategories('palettes', categories.filter(category => category.parentId === id).map(category => category.id), totalCounts);
-    const getSelected = () => {
-      if (this.paletteCategoryId && byId.has(this.paletteCategoryId)) return this.paletteCategoryId;
-      if (this.paletteCategory) {
-        const matches = categories.filter(category => category.name === this.paletteCategory);
-        if (matches.length === 1) return matches[0].id;
-      }
-      return null;
-    };
+    const getSelected = () => this.paletteCategoryId && byId.has(this.paletteCategoryId)
+      ? this.paletteCategoryId : null;
     const drawFolder = (target, id) => {
       const meta = byId.get(id); if (!meta) return;
       const items = groups.get(id) || [], total = totalCounts.get(id) || items.length;
@@ -3783,14 +3814,8 @@ class DesignStudioModal extends Modal {
     }));
     const roots = () => this.sortedCategories('backgrounds', categories.filter(category => !category.parentId).map(category => category.id), totals);
     const childrenOf = id => this.sortedCategories('backgrounds', categories.filter(category => category.parentId === id).map(category => category.id), totals);
-    const selectedId = () => {
-      if (this.backgroundCategoryId && byId.has(this.backgroundCategoryId)) return this.backgroundCategoryId;
-      if (this.backgroundCategory) {
-        const matches = categories.filter(category => category.name === this.backgroundCategory);
-        if (matches.length === 1) return matches[0].id;
-      }
-      return null;
-    };
+    const selectedId = () => this.backgroundCategoryId && byId.has(this.backgroundCategoryId)
+      ? this.backgroundCategoryId : null;
     const drawFolder = (target, id) => {
       const category = byId.get(id); if (!category) return;
       const items = groups.get(id) || [], total = totals.get(id) || items.length;
@@ -6417,13 +6442,26 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         const backupPath = folder + '/esds-library-before-schema4-' + stamp + '.json';
         await adapter.write(backupPath, JSON.stringify(raw, null, 2));
-        await this.saveData(prepared);
-        const persistedRaw = await this.loadData();
-        if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('Не удалось перечитать библиотеку после миграции.');
-        const persisted = ensureLibraryShape(persistedRaw);
-        const persistedValidation = LibraryModel.validateLibraryV4(persisted);
-        if (!persistedValidation.valid || JSON.stringify(persisted) !== JSON.stringify(prepared)) {
-          throw new Error('Проверка data.json после миграции не пройдена: ' + (persistedValidation.errors || []).slice(0, 8).join(' '));
+        let persisted;
+        try {
+          await this.saveData(prepared);
+          const persistedRaw = await this.loadData();
+          if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('Не удалось перечитать библиотеку после миграции.');
+          persisted = ensureLibraryShape(persistedRaw);
+          const persistedValidation = LibraryModel.validateLibraryV4(persisted);
+          if (!persistedValidation.valid || JSON.stringify(persisted) !== JSON.stringify(prepared)) {
+            throw new Error('Проверка data.json после миграции не пройдена: ' + (persistedValidation.errors || []).slice(0, 8).join(' '));
+          }
+        } catch (migrationWriteError) {
+          try {
+            await this.saveData(raw);
+            const restored = await this.loadData();
+            if (!restored || JSON.stringify(restored) !== JSON.stringify(raw)) throw new Error('Исходные данные не подтверждены после rollback.');
+          } catch (rollbackError) {
+            this._libraryWriteBlocked = true;
+            console.error('ESDS schema migration rollback failed:', rollbackError);
+          }
+          throw new Error('Миграция не зафиксирована. Исходная резервная копия сохранена: ' + backupPath + '. ' + (migrationWriteError.message || 'Ошибка сохранения.'));
         }
         this.userData = persisted;
         new Notice('Библиотека обновлена до схемы 4. Резервная копия: ' + backupPath);
@@ -6452,6 +6490,29 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
   }
 
 
+  async preserveLibraryConflictSnapshot(reason, localSnapshot, remoteSnapshot, baseSnapshot) {
+    const local = clone(localSnapshot || this.userData || {});
+    const base = clone(baseSnapshot || this._libraryBaselineData || {});
+    const remote = clone(remoteSnapshot || {});
+    if (JSON.stringify(local) === JSON.stringify(base)) return null;
+    const adapter = this.app.vault.adapter;
+    const folder = 'ESDS Exports';
+    if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const path = folder + '/esds-sync-conflict-' + stamp + '.json';
+    const conflict = {
+      plugin: 'English Study Design Studio',
+      generatedAt: new Date().toISOString(),
+      reason: String(reason || 'external-data-conflict'),
+      note: 'Local unsaved state, last synchronized baseline, and external state are kept separately. No automatic merge was attempted.',
+      local,
+      baseline: base,
+      remote
+    };
+    await adapter.write(path, JSON.stringify(conflict, null, 2));
+    return path;
+  }
+
   async _enqueueLibraryCommit(label, expectedInput, rollbackInput) {
     const previous = this._libraryMutationQueue || Promise.resolve();
     const task = previous.catch(() => {}).then(async () => {
@@ -6470,11 +6531,14 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         if (latestRaw && typeof latestRaw === 'object') {
           const latest = ensureLibraryShape(LibraryModel.migrateLibraryToV4(latestRaw, DEFAULT_CATEGORIES).data);
           if (JSON.stringify(latest) !== JSON.stringify(this._libraryBaselineData || rollback)) {
+            const localPending = clone(expectedInput || this.userData);
+            const baseSnapshot = clone(this._libraryBaselineData || rollback);
+            const conflictPath = await this.preserveLibraryConflictSnapshot('save-detected-external-change', localPending, latest, baseSnapshot);
             this.userData = latest;
             this._libraryBaselineData = clone(latest);
             this._libraryBaseline = JSON.stringify(latest);
             if (this.activeStudioModal) this.activeStudioModal.render();
-            new Notice('Обнаружены внешние изменения библиотеки. Они загружены; повторите действие, чтобы применить его поверх актуальных данных.');
+            new Notice('Обнаружены внешние изменения библиотеки. Локальная версия сохранена: ' + (conflictPath || 'ESDS Exports') + '. Повторите действие поверх актуальных данных.');
             return false;
           }
         }
@@ -6549,10 +6613,13 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           const migrated = LibraryModel.migrateLibraryToV4(fresh, DEFAULT_CATEGORIES);
           const canonical = ensureLibraryShape(migrated.data);
           if (JSON.stringify(canonical) !== JSON.stringify(this._libraryBaselineData || this.userData)) {
+            const localPending = clone(this.userData);
+            const baseSnapshot = clone(this._libraryBaselineData || this.userData);
+            const conflictPath = await this.preserveLibraryConflictSnapshot('mutation-detected-external-change', localPending, canonical, baseSnapshot);
             this.userData = canonical;
             this._libraryBaselineData = clone(canonical);
             if (this.activeStudioModal) this.activeStudioModal.render();
-            new Notice('Обнаружены внешние изменения библиотеки. Они загружены; повторите действие, чтобы применить его поверх актуальных данных.');
+            new Notice('Обнаружены внешние изменения библиотеки. Локальная версия сохранена: ' + (conflictPath || 'ESDS Exports') + '. Повторите действие поверх актуальных данных.');
             return false;
           }
           this._libraryBaseline = JSON.stringify(canonical);
@@ -6620,11 +6687,14 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       if (!validation.valid) throw new Error(validation.errors.slice(0, 8).join(' '));
       const changed = JSON.stringify(next) !== JSON.stringify(this._libraryBaselineData || this.userData);
       if (changed) {
+        const conflictPath = await this.preserveLibraryConflictSnapshot('refreshLibraryFromDisk', this.userData, next, this._libraryBaselineData || this.userData);
         this.userData = next;
         this._libraryBaselineData = clone(next);
         this._libraryBaseline = JSON.stringify(next);
         if (this.activeStudioModal) this.activeStudioModal.render();
-        new Notice('Перед операцией загружены актуальные изменения библиотеки из data.json / Sync.');
+        new Notice(conflictPath
+          ? 'Перед операцией загружены актуальные данные. Локальная версия сохранена: ' + conflictPath
+          : 'Перед операцией загружены актуальные изменения библиотеки из data.json / Sync.');
       }
       return true;
     } catch (error) {
@@ -6647,12 +6717,17 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         const validation = LibraryModel.validateLibraryV4(next);
         if (!validation.valid) throw new Error(validation.errors.slice(0, 5).join(' '));
         if (JSON.stringify(next) === JSON.stringify(this._libraryBaselineData || this.userData)) return;
+        const localSnapshot = clone(this.userData);
+        const baseSnapshot = clone(this._libraryBaselineData || this.userData);
+        const conflictPath = await this.preserveLibraryConflictSnapshot('onExternalSettingsChange', localSnapshot, next, baseSnapshot);
         this.userData = next;
         this._libraryBaselineData = clone(next);
         this._libraryBaseline = JSON.stringify(next);
         this._libraryWriteBlocked = false;
         if (this.activeStudioModal) this.activeStudioModal.render();
-        new Notice('Библиотека обновлена из внешних изменений / Obsidian Sync.');
+        new Notice(conflictPath
+          ? 'Библиотека обновлена из Sync. Локальная несинхронизированная версия сохранена отдельно: ' + conflictPath
+          : 'Библиотека обновлена из внешних изменений / Obsidian Sync.');
       } catch (error) {
         this._libraryWriteBlocked = true;
         console.error('ESDS external settings reload failed:', error);
