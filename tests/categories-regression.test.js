@@ -1,0 +1,351 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Model = require('../library-model');
+const fs = require('node:fs');
+const path = require('node:path');
+const mainSource = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+const modelSource = fs.readFileSync(path.join(__dirname, '..', 'library-model.js'), 'utf8');
+
+const defaults = {
+  palettes: [
+    { id: 'mine-p', name: 'Мои палитры', protected: true, order: 99 },
+    { id: 'system-p', name: 'Стандарт', protected: true, order: 0 }
+  ],
+  backgrounds: [
+    { id: 'mine-b', name: 'Мои фоны', protected: true, order: 99 },
+    { id: 'system-b', name: 'Стандартные фоны', protected: true, order: 0 }
+  ],
+  blockStyles: [
+    { id: 'mine-s', name: 'Мои стили', protected: true, order: 99 }
+  ]
+};
+
+function library(overrides = {}) {
+  const data = {
+    schemaVersion: 4,
+    categories: { palettes: [], backgrounds: [], blockStyles: [] },
+    palettes: [], backgrounds: [], blockStyles: [],
+    favoriteItems: [], favorites: [], recent: [],
+    ...overrides
+  };
+  return Model.migrateLibraryToV4(data, defaults).data;
+}
+
+function category(data, kind, id) {
+  return data.categories[kind].find(entry => entry.id === id);
+}
+
+test('migration assigns explicit root parentId and preserves an empty category', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [{ id: 'empty', name: 'Empty' }], backgrounds: [], blockStyles: [] },
+    palettes: [], backgrounds: [], blockStyles: []
+  }, defaults);
+  assert.equal(category(result.data, 'palettes', 'empty').parentId, '');
+  assert.ok(category(result.data, 'palettes', 'empty'));
+  assert.equal(Model.categoryCounts(result.data, 'palettes').aggregate.get('empty'), 0);
+  assert.equal(result.data.schemaVersion, 4);
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+});
+
+test('migration assigns items by valid categoryId before legacy display name', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [{ id: 'target', name: 'Correct' }, { id: 'other', name: 'Legacy' }], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p1', name: 'Palette', category: 'Legacy', categoryId: 'target' }],
+    backgrounds: [], blockStyles: []
+  }, defaults);
+  assert.equal(result.data.palettes[0].categoryId, 'target');
+  assert.equal(result.data.palettes[0].category, 'Correct');
+  assert.equal(result.report.assignedById, 1);
+});
+
+test('migration uses a unique legacy name when there is exactly one match', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [{ id: 'unique', name: 'Unique' }], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p1', name: 'Palette', category: 'Unique' }],
+    backgrounds: [], blockStyles: []
+  }, defaults);
+  assert.equal(result.data.palettes[0].categoryId, 'unique');
+  assert.equal(result.report.assignedByName, 1);
+});
+
+test('migration does not guess when a legacy category name is duplicated in separate branches', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [
+      { id: 'a', name: 'A' }, { id: 'b', name: 'B' },
+      { id: 'a-shared', name: 'Shared', parentId: 'a' },
+      { id: 'b-shared', name: 'Shared', parentId: 'b' }
+    ], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p1', name: 'Legacy palette', category: 'Shared' }],
+    backgrounds: [], blockStyles: []
+  }, defaults);
+  const target = category(result.data, 'palettes', result.data.palettes[0].categoryId);
+  assert.equal(target.name, 'Мои палитры');
+  assert.equal(result.report.fallbackItems, 1);
+  assert.ok(result.report.issues.some(issue => issue.type === 'orphan-item'));
+  assert.equal(category(result.data, 'palettes', 'a-shared').name, 'Shared');
+  assert.equal(category(result.data, 'palettes', 'b-shared').name, 'Shared');
+});
+
+test('migration resolves a legacy full category path', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [
+      { id: 'a', name: 'A' }, { id: 'b', name: 'B' },
+      { id: 'shared-a', name: 'Shared', parentId: 'a' },
+      { id: 'shared-b', name: 'Shared', parentId: 'b' }
+    ], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p1', name: 'P', category: 'Shared', categoryPath: ['B', 'Shared'] }],
+    backgrounds: [], blockStyles: []
+  }, defaults);
+  assert.equal(result.data.palettes[0].categoryId, 'shared-b');
+  assert.equal(result.report.assignedByPath, 1);
+});
+
+test('migration repairs dangling parents, self-parent and cycles without dropping nodes', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [
+      { id: 'orphan', name: 'Orphan', parentId: 'missing' },
+      { id: 'self', name: 'Self', parentId: 'self' },
+      { id: 'cycle-a', name: 'Cycle A', parentId: 'cycle-b' },
+      { id: 'cycle-b', name: 'Cycle B', parentId: 'cycle-a' }
+    ], backgrounds: [], blockStyles: [] },
+    palettes: [], backgrounds: [], blockStyles: []
+  }, defaults);
+  for (const id of ['orphan', 'self', 'cycle-a', 'cycle-b']) assert.ok(category(result.data, 'palettes', id));
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+  assert.ok(result.report.repairedParents >= 2);
+});
+
+test('migration is idempotent and keeps valid IDs', () => {
+  const first = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [{ id: 'stable', name: 'Stable' }], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p1', name: 'P', category: 'Stable' }],
+    backgrounds: [], blockStyles: []
+  }, defaults).data;
+  const second = Model.migrateLibraryToV4(first, defaults).data;
+  assert.equal(second.categories.palettes.find(node => node.name === 'Stable').id, 'stable');
+  assert.equal(second.palettes[0].categoryId, first.palettes[0].categoryId);
+  assert.deepEqual(second, first);
+});
+
+test('createCategory makes a root node with parentId empty and an ID', () => {
+  const data = library();
+  const created = Model.createCategory(data, 'palettes', 'New root', '');
+  assert.equal(created.parentId, '');
+  assert.ok(created.id);
+  assert.equal(category(data, 'palettes', created.id).name, 'New root');
+});
+
+test('createCategory validates parent and prevents duplicate siblings with a suggested name', () => {
+  const data = library();
+  const parent = Model.createCategory(data, 'palettes', 'Parent', '');
+  Model.createCategory(data, 'palettes', 'Same', parent.id);
+  assert.throws(() => Model.createCategory(data, 'palettes', 'Same', parent.id), error => {
+    assert.equal(error.code, 'CATEGORY_NAME_EXISTS');
+    assert.equal(error.suggestedName, 'Same (2)');
+    return true;
+  });
+  assert.throws(() => Model.createCategory(data, 'palettes', 'No parent', 'missing'));
+});
+
+test('equal category names in different branches remain independent by ID', () => {
+  const data = library();
+  const a = Model.createCategory(data, 'palettes', 'Branch A');
+  const b = Model.createCategory(data, 'palettes', 'Branch B');
+  const aChild = Model.createCategory(data, 'palettes', 'Shared', a.id);
+  const bChild = Model.createCategory(data, 'palettes', 'Shared', b.id);
+  data.palettes.push(
+    { id: 'p-a', name: 'A palette', categoryId: aChild.id, category: 'Shared' },
+    { id: 'p-b', name: 'B palette', categoryId: bChild.id, category: 'Shared' }
+  );
+  assert.notEqual(aChild.id, bChild.id);
+  assert.deepEqual(Model.pathOf(data, 'palettes', aChild.id), ['Branch A', 'Shared']);
+  assert.deepEqual(Model.pathOf(data, 'palettes', bChild.id), ['Branch B', 'Shared']);
+});
+
+test('renaming a category changes only items assigned to its ID', () => {
+  const data = library();
+  const a = Model.createCategory(data, 'palettes', 'A');
+  const b = Model.createCategory(data, 'palettes', 'B');
+  const ac = Model.createCategory(data, 'palettes', 'Shared', a.id);
+  const bc = Model.createCategory(data, 'palettes', 'Shared', b.id);
+  data.palettes.push(
+    { id: 'p1', name: 'one', categoryId: ac.id, category: 'Shared' },
+    { id: 'p2', name: 'two', categoryId: bc.id, category: 'Shared' }
+  );
+  Model.renameCategory(data, 'palettes', ac.id, 'Renamed');
+  assert.equal(data.palettes.find(item => item.id === 'p1').category, 'Renamed');
+  assert.equal(data.palettes.find(item => item.id === 'p2').category, 'Shared');
+  assert.equal(data.palettes.find(item => item.id === 'p2').categoryId, bc.id);
+});
+
+test('moving category rejects cycles and preserves child item IDs', () => {
+  const data = library();
+  const root = Model.createCategory(data, 'palettes', 'Root');
+  const child = Model.createCategory(data, 'palettes', 'Child', root.id);
+  const grandchild = Model.createCategory(data, 'palettes', 'Grandchild', child.id);
+  assert.throws(() => Model.moveCategory(data, 'palettes', root.id, grandchild.id), /собственного поддерева/);
+  const moved = Model.moveCategory(data, 'palettes', grandchild.id, '');
+  assert.equal(moved.parentId, '');
+});
+
+test('deleting an empty category removes it and does not recreate it', () => {
+  const data = library();
+  const node = Model.createCategory(data, 'palettes', 'Empty');
+  const result = Model.deleteCategory(data, 'palettes', node.id, { items: 'move', children: 'promote' });
+  assert.ok(result.removedCategoryIds.includes(node.id));
+  assert.equal(category(data, 'palettes', node.id), undefined);
+  const normalizedAgain = Model.migrateLibraryToV4(data, defaults).data;
+  assert.equal(category(normalizedAgain, 'palettes', node.id), undefined);
+});
+
+test('deleting a category with move policy moves only direct items to fallback and promotes children', () => {
+  const data = library();
+  const parent = Model.createCategory(data, 'palettes', 'Parent');
+  const child = Model.createCategory(data, 'palettes', 'Child', parent.id);
+  data.palettes.push(
+    { id: 'direct', name: 'Direct', categoryId: parent.id, category: 'Parent' },
+    { id: 'nested', name: 'Nested', categoryId: child.id, category: 'Child' }
+  );
+  const result = Model.deleteCategory(data, 'palettes', parent.id, { items: 'move', children: 'promote' });
+  assert.equal(category(data, 'palettes', parent.id), undefined);
+  assert.equal(category(data, 'palettes', child.id).parentId, '');
+  assert.equal(data.palettes.find(item => item.id === 'direct').categoryId, result.fallbackCategoryId);
+  assert.equal(data.palettes.find(item => item.id === 'nested').categoryId, child.id);
+});
+
+test('cascading deletion removes category subtree and its items, favorites and recents by ID', () => {
+  const data = library({ favoriteItems: [
+    { kind: 'palette', id: 'inside' }, { kind: 'palette', id: 'outside' }
+  ], favorites: [{ id: 'inside' }, { id: 'outside' }], recent: [{ id: 'inside' }, { id: 'outside' }] });
+  const parent = Model.createCategory(data, 'palettes', 'Parent');
+  const child = Model.createCategory(data, 'palettes', 'Child', parent.id);
+  const other = Model.createCategory(data, 'palettes', 'Other');
+  data.palettes.push(
+    { id: 'inside', name: 'Inside', categoryId: child.id, category: 'Child' },
+    { id: 'outside', name: 'Outside', categoryId: other.id, category: 'Other' }
+  );
+  const result = Model.deleteCategory(data, 'palettes', parent.id, { items: 'delete', children: 'cascade' });
+  assert.equal(result.deletedItems, 1);
+  assert.deepEqual(data.palettes.map(item => item.id), ['outside']);
+  assert.deepEqual(data.favoriteItems.map(item => item.id), ['outside']);
+  assert.deepEqual(data.favorites.map(item => item.id), ['outside']);
+  assert.deepEqual(data.recent.map(item => item.id), ['outside']);
+  assert.equal(category(data, 'palettes', child.id), undefined);
+});
+
+test('deleting a category by ID never touches same-name items in another branch', () => {
+  const data = library();
+  const a = Model.createCategory(data, 'palettes', 'A');
+  const b = Model.createCategory(data, 'palettes', 'B');
+  const ac = Model.createCategory(data, 'palettes', 'Same', a.id);
+  const bc = Model.createCategory(data, 'palettes', 'Same', b.id);
+  data.palettes.push(
+    { id: 'keep', name: 'Keep', categoryId: bc.id, category: 'Same' },
+    { id: 'move', name: 'Move', categoryId: ac.id, category: 'Same' }
+  );
+  Model.deleteCategory(data, 'palettes', ac.id, { items: 'delete', children: 'cascade' });
+  assert.deepEqual(data.palettes.map(item => item.id), ['keep']);
+  assert.ok(category(data, 'palettes', bc.id));
+});
+
+test('protected category cannot be deleted by direct model call', () => {
+  const data = library();
+  assert.throws(() => Model.deleteCategory(data, 'palettes', 'mine-p', { items: 'delete', children: 'cascade' }), /защищена/);
+});
+
+test('protected category cannot be renamed or moved', () => {
+  const data = library();
+  assert.throws(() => Model.renameCategory(data, 'palettes', 'mine-p', 'Renamed'), /защищена/);
+  assert.throws(() => Model.moveCategory(data, 'palettes', 'mine-p', ''), /защищена/);
+});
+
+test('background delete cleans references and keeps unrelated backgrounds', () => {
+  const data = library({ favoriteItems: [
+    { kind: 'background', id: 'gone' }, { kind: 'background', id: 'keep' }
+  ] });
+  const category = Model.createCategory(data, 'backgrounds', 'Custom backgrounds');
+  data.backgrounds.push(
+    { id: 'gone', label: 'Gone', group: category.name, category: category.name, categoryId: category.id },
+    { id: 'keep', label: 'Keep', group: 'Мои фоны', category: 'Мои фоны', categoryId: 'mine-b' }
+  );
+  Model.deleteCategory(data, 'backgrounds', category.id, { items: 'delete', children: 'cascade' });
+  assert.deepEqual(data.backgrounds.map(item => item.id), ['keep']);
+  assert.deepEqual(data.favoriteItems.map(item => item.id), ['keep']);
+});
+
+test('individual element deletion is independent from categories', () => {
+  const data = library();
+  const cat = Model.createCategory(data, 'backgrounds', 'Images');
+  data.backgrounds.push({ id: 'bg-a', categoryId: cat.id, group: cat.name, category: cat.name });
+  data.backgrounds = data.backgrounds.filter(item => item.id !== 'bg-a');
+  assert.ok(category(data, 'backgrounds', cat.id));
+  assert.equal(Model.categoryCounts(data, 'backgrounds').aggregate.get(cat.id), 0);
+});
+
+test('aggregate counts include all descendants exactly once', () => {
+  const data = library();
+  const root = Model.createCategory(data, 'palettes', 'Root');
+  const child = Model.createCategory(data, 'palettes', 'Child', root.id);
+  const grand = Model.createCategory(data, 'palettes', 'Grandchild', child.id);
+  data.palettes.push(
+    { id: 'a', categoryId: root.id },
+    { id: 'b', categoryId: child.id },
+    { id: 'c', categoryId: grand.id }
+  );
+  const counts = Model.categoryCounts(data, 'palettes');
+  assert.equal(counts.direct.get(root.id), 1);
+  assert.equal(counts.aggregate.get(root.id), 3);
+  assert.equal(counts.aggregate.get(child.id), 2);
+  assert.equal(counts.aggregate.get(grand.id), 1);
+});
+
+test('validator rejects items with missing categoryId and categories with dangling parentId', () => {
+  const data = library();
+  data.palettes.push({ id: 'missing-link', name: 'Bad' });
+  const result = Model.validateLibraryV4(data);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes('categoryId')));
+});
+
+test('fallback categories are created for orphan items and all items have categoryId', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3, categories: { palettes: [], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p', name: 'P' }],
+    backgrounds: [{ id: 'b', label: 'B' }],
+    blockStyles: [{ id: 's', name: 'S' }]
+  }, defaults);
+  assert.equal(result.data.palettes[0].categoryId, 'mine-p');
+  assert.equal(result.data.backgrounds[0].categoryId, 'mine-b');
+  assert.equal(result.data.blockStyles[0].categoryId, 'mine-s');
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+});
+
+test('production main.js embeds the exact tested category model', () => {
+  const prefix = 'const LibraryModel = (() => {';
+  const start = mainSource.indexOf(prefix);
+  assert.notEqual(start, -1);
+  const end = mainSource.indexOf('})();', start);
+  assert.notEqual(end, -1);
+  const embedded = mainSource.slice(start + prefix.length, end).trim();
+  let cleanModel = modelSource;
+  const strictDirective = "'use strict';";
+  if (cleanModel.startsWith(strictDirective)) cleanModel = cleanModel.slice(strictDirective.length).trimStart();
+  const exportMarker = 'module.exports = ';
+  const exportStart = cleanModel.lastIndexOf(exportMarker);
+  assert.notEqual(exportStart, -1);
+  const objectStart = cleanModel.indexOf('{', exportStart);
+  const objectEnd = cleanModel.lastIndexOf('};');
+  assert.ok(objectStart > exportStart && objectEnd > objectStart);
+  cleanModel = cleanModel.slice(0, exportStart) + 'return ' + cleanModel.slice(objectStart, objectEnd + 1) + ';';
+  assert.equal(embedded, cleanModel.trim());
+  assert.equal(mainSource.includes("require('./library-model')"), false);
+});;

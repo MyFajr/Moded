@@ -15,16 +15,16 @@ function resolver(mock) {
 function studio(){return {plugin:{userData:{categories:{palettes:[]}}},getCategories(k){return this.plugin.userData.categories[k].slice();},ensureCategory:async(k,p)=>p};}
 test('root destination does not reuse a nested category with the same label',async()=>{
  const m=studio();m.plugin.userData.categories.palettes=[{id:'child',name:'Collection',parentId:'parent'},{id:'parent',name:'Old root',parentId:''}];
- const n=await resolver(m)('palettes','Collection');const node=m.plugin.userData.categories.palettes.find(x=>x.name===n.name);
+ const n=await resolver(m)('palettes','Collection');const node=m.plugin.userData.categories.palettes.find(x=>x.id===n.id);
  assert.ok(node);assert.equal(node.parentId||'','');assert.notEqual(node.id,'child');
 });
 test('same leaf names in separate branches are disambiguated',async()=>{
  const m=studio(),resolve=resolver(m);await resolve('palettes','Branch A/Shared');await resolve('palettes','Branch B/Shared');
  const cats=m.plugin.userData.categories.palettes,a=cats.find(x=>x.name==='Branch A'),b=cats.find(x=>x.name==='Branch B');
- assert.ok(a&&b);assert.ok(cats.find(x=>x.parentId===a.id&&x.name==='Shared'));assert.ok(cats.find(x=>x.parentId===b.id&&x.name==='Shared (2)'));
+ assert.ok(a&&b);assert.ok(cats.find(x=>x.parentId===a.id&&x.name==='Shared'));assert.ok(cats.find(x=>x.parentId===b.id&&x.name==='Shared'));
 });
 test('persisted verification checks full path and item ID',()=>{
- assert.match(source,/target\.categoryPath \|\| target\.category/);assert.match(source,/String\(item\.id \|\| ''\) === target\.id/);assert.match(source,/parentId \? cat\.parentId === parentId : !\(cat\.parentId \|\| ''\)/);
+ assert.match(source,/target\.categoryPath \|\| target\.category/);assert.match(source,/String\(item\.id \|\| ''\) === target\.id/);assert.match(source,/\(cat\.parentId \|\| ''\) === \(parentId \|\| ''\)/);
 });
 
 test('ZIP nested folders are created under the selected existing category ID',async()=>{
@@ -36,11 +36,25 @@ test('ZIP nested folders are created under the selected existing category ID',as
  assert.equal(leaf.name,'Leaf');assert.equal(leaf.id,cats.find(x=>x.name==='Leaf').id);
 });
 test('existing category chooser preserves ID and full path for ZIP import',()=>{
- assert.match(source,/this\.selected = match \? \(match\.id \|\| match\.name\)/);
- assert.match(source,/categoryId: selectedCategory\.id \|\| null, path: pathParts\.join\('\/'\)/);
+ assert.match(source,/this\.selected = match \? match\.id : ''/);
+ assert.match(source,/categoryId: selectedCategory\.id, id: selectedCategory\.id/);
  assert.match(source,/destinationCategoryId = choice\.categoryId \|\| null/);
- assert.match(source,/destinationCategoryId \? \(item\.category \? await ensureCategoryPath\(categoryKindOf\(kind\),targetName,destinationCategoryId\) : \{name:destination,id:destinationCategoryId\}/);
+ assert.match(source,/targetSpec = kind === 'background'/);
+ assert.match(source,/targetSpec\.directId\s*\?\s*this\.getCategoryById\(categoryKindOf\(kind\), targetSpec\.directId\)/);
+  assert.match(source,/destinationCategoryId\s*\?\s*\{\s*directId: destinationCategoryId, path: destinationPath, parentId: '' \}/);
 });
 test('ZIP background replacement is included in persistence verification',()=>{
  assert.match(source,/verificationTargets\.push\(\{kind,id:String\(replacement\.id\),name:String\(replacement\.name\|\|replacement\.label\|\|oldName\),category:target\.name,categoryId:target\.id,categoryPath:categoryPath\.join\('\/'\)\}\)/);
+});
+
+test('ZIP item verification requires exact categoryId',()=>{
+ assert.match(source,/String\(entry\.categoryId \|\| ''\) === String\(target\.id\)/);
+ assert.match(source,/String\(item\.categoryId \|\| ''\) === String\(target\.categoryId \|\| ''\)/);
+});
+test('ZIP import refreshes plugin data before taking rollback snapshot',()=>{
+ assert.match(source,/if \(!\(await this\.plugin\.refreshLibraryFromDisk\(\)\)\) return;[\s\S]{0,300}const before = clone\(this\.plugin\.userData\)/);
+});
+
+test('ZIP backgrounds use their own category tree rather than palette category IDs',()=>{
+ assert.match(source,/kind === 'background'\s*\? \{ path: item\.category \? \[destinationPath, item\.category\].filter\(Boolean\).join\('\/'\) : destinationPath, parentId: '' \}/);
 });
