@@ -9,7 +9,7 @@ function resolver(mock) {
  const end=source.indexOf('\n          };',start);
  assert.notEqual(end,-1);
  const snippet=source.slice(start,end+13);
- const factory=new Function('slugify','esdsUniqueName','esdsUniqueId',snippet+'\nreturn ensureCategoryPath;');
+ const factory=new Function('slugify','esdsUniqueName','esdsUniqueId','let destinationCategoryId = null;\n'+snippet+'\nreturn ensureCategoryPath;');
  return factory.call(mock,x=>String(x).toLowerCase().replace(/[^a-z0-9]+/g,'-'),(base,names)=>names.includes(base)?base+' (2)':base,(base,ids)=>base+'-'+ids.length);
 }
 function studio(){return {plugin:{userData:{categories:{palettes:[]}}},getCategories(k){return this.plugin.userData.categories[k].slice();},ensureCategory:async(k,p)=>p};}
@@ -89,7 +89,7 @@ function makeStoredZip(name, text, overrides={}) {
 function extractZipParser() {
   const start=source.indexOf('async readPaletteZipEntries(buffer, options = {}) {');
   assert.notEqual(start,-1);
-  const end=source.indexOf('\\n  async pickPaletteZip',start);
+  const end=source.indexOf('async pickPaletteZip',start);
   assert.notEqual(end,-1);
   const method=source.slice(start,end).trim();
   return new Function('return ({'+method+'}).readPaletteZipEntries')();

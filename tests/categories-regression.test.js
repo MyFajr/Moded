@@ -379,8 +379,13 @@ test('fallback categories are created for orphan items and all items have catego
 
 
 test('diagnostic command exports raw categories, environment, mismatch and tree statistics', () => {
+  const start = mainSource.indexOf('async exportLibraryDiagnostics()');
+  const end = mainSource.indexOf('\n  async exportLibrary()', start);
+  const diagnosticSource = mainSource.slice(start, end);
+  assert.notEqual(start, -1);
   assert.match(mainSource, /ESDS: экспорт диагностики/);
-  assert.match(mainSource, /loadData\(\)[\s\S]{0,300}includesRealNames/);
+  assert.match(diagnosticSource, /const raw = await this\.loadData\(\)/);
+  assert.match(diagnosticSource, /includesRealNames/);
   assert.match(mainSource, /duplicateNamesAcrossBranches/);
   assert.match(mainSource, /displayNameMismatches/);
   assert.match(mainSource, /descendantOnlyCategories/);
@@ -388,6 +393,27 @@ test('diagnostic command exports raw categories, environment, mismatch and tree 
   assert.match(mainSource, /obsidianVersion/);
   assert.match(mainSource, /webView/);
   assert.match(mainSource, /order: Number\.isFinite\(Number\(node\?\.order\)\)/);
+});
+
+
+test('all user-facing favorites and application actions use verified library mutation results', () => {
+  const actionBlocks = [
+    mainSource.slice(mainSource.indexOf('async activateBlockStyle('), mainSource.indexOf('allPalettes()', mainSource.indexOf('async activateBlockStyle('))),
+    mainSource.slice(mainSource.indexOf('async toggleItemFavorite('), mainSource.indexOf('renderFavoriteItems(parent)', mainSource.indexOf('async toggleItemFavorite('))),
+    mainSource.slice(mainSource.indexOf('async applySelected()'), mainSource.indexOf('\n  async recordRecent()', mainSource.indexOf('async applySelected()')))
+  ];
+  for (const block of actionBlocks) {
+    assert.match(block, /mutateLibrary\(/);
+    assert.doesNotMatch(block, /saveUserLibrary\(/);
+  }
+  assert.match(mainSource, /Удаление из избранного[\s\S]{0,400}if \(!saved\) return;/);
+  assert.match(mainSource, /Удаление сочетания из избранного[\s\S]{0,400}if \(saved\) this\.render\(\)/);
+});
+
+test('ZIP creation of a new destination is deferred and cancellation restores the pre-import snapshot', () => {
+  assert.match(mainSource, /deferCreate: true/);
+  assert.match(mainSource, /options\.deferCreate === true/);
+  assert.match(mainSource, /if \(cancelled\) \{[\s\S]{0,500}this\.plugin\.userData = before/);
 });
 
 test('production main.js embeds the exact tested category model', () => {
