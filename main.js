@@ -4571,10 +4571,15 @@ class DesignStudioModal extends Modal {
           seen.signatures.add(signature);if(id)seen.ids.add(id);seen.names.add(String(item.palette.name||item.palette.label||'').toLocaleLowerCase());seenArchive.set(item.kind,seen);
           return duplicate;
         }).length;
+        const seenNamesByKind=new Map();
         const nameConflictCount=candidates.filter(item=>{
           const existing=item.kind==='background'?this.allBackgrounds():this.allPalettes();
           const name=String(item.palette.name||item.palette.label||'').toLocaleLowerCase(),signature=signatureFor(item.kind,item.palette),id=item.palette.id||'';
-          return existing.some(entry=>String(entry.name||entry.label||'').toLocaleLowerCase()===name&&signatureFor(item.kind,entry)!==signature&&(!id||entry.id!==id));
+          const seenNames=seenNamesByKind.get(item.kind)||new Map();
+          const internalConflict=seenNames.has(name)&&seenNames.get(name)!==signature;
+          seenNames.set(name,signature);seenNamesByKind.set(item.kind,seenNames);
+          const libraryConflict=existing.some(entry=>String(entry.name||entry.label||'').toLocaleLowerCase()===name&&signatureFor(item.kind,entry)!==signature&&(!id||entry.id!==id));
+          return internalConflict||libraryConflict;
         }).length;
         const archiveSignature=file.name+':'+file.size+':'+file.lastModified+':'+archiveHash;
         const savedCheckpoint=this.plugin.userData.zipImportCheckpoint;
