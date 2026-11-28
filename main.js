@@ -1776,9 +1776,14 @@ class CategoryManagerModal extends Modal {
         ? `Удалить ${candidates.length} выбранных категорий вместе с подкатегориями и элементами (примерно ${itemCount})? Это действие нельзя отменить.`
         : `Удалить ${candidates.length} выбранных категорий? Элементы будут сохранены и перенесены в оставшиеся категории.`;
       if (!confirm(message)) return;
+      const before=clone(studio.plugin.userData),previousPalette=studio.selectedPalette,previousBackground=studio.selectedBackground,previousBlocks=studio.selectedBlocks;
       for (const cat of candidates) {
         const ok = await studio.deleteCategoryById(this.kind, cat.id, { withItems });
-        if (!ok) return;
+        if (!ok) {
+          studio.plugin.userData=before;await studio.plugin.saveUserLibrary();
+          studio.selectedPalette=previousPalette;studio.selectedBackground=previousBackground;studio.selectedBlocks=previousBlocks;
+          studio.render();new Notice('Массовое удаление отменено: изменения восстановлены.');return;
+        }
       }
       this.selectedCategoryIds.clear();
       this.render();
@@ -1802,8 +1807,13 @@ class CategoryManagerModal extends Modal {
       for (const cat of roots) {
         if (choice.id && studio.categoryDescendantIds(this.kind, cat.id).has(choice.id)) { new Notice('Нельзя переместить категорию внутрь её собственной подкатегории.'); return; }
       }
+      const before=clone(studio.plugin.userData),previousPalette=studio.selectedPalette,previousBackground=studio.selectedBackground,previousBlocks=studio.selectedBlocks;
       for (const cat of roots) {
-        if (!await studio.moveCategoryInto(this.kind, cat.id, choice.id)) return;
+        if (!await studio.moveCategoryInto(this.kind, cat.id, choice.id)) {
+          studio.plugin.userData=before;await studio.plugin.saveUserLibrary();
+          studio.selectedPalette=previousPalette;studio.selectedBackground=previousBackground;studio.selectedBlocks=previousBlocks;
+          studio.render();new Notice('Массовое перемещение отменено: изменения восстановлены.');return;
+        }
       }
       this.selectedCategoryIds.clear();
       this.render();
