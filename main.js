@@ -2987,7 +2987,7 @@ class DesignStudioModal extends Modal {
       const query = (search.value || '').trim().toLocaleLowerCase();
       this.librarySearchText = search.value;
       const selected = this.libraryCategory;
-      if (!query && !selected) {
+      if (!query && !selected && !this.bulkBackgroundMode) {
         const heading = directory.createDiv({ cls: 'esds-catalog-directory-heading' });
         heading.createEl('strong', { text: kind === 'palette' ? 'Категории палитр' : kind === 'background' ? 'Категории фонов' : 'Категории стилей блоков' });
         heading.createEl('small', { text: `${allItems.length} элементов · ${categories.length} категорий` });
@@ -3235,7 +3235,7 @@ class DesignStudioModal extends Modal {
       directory.empty(); results.empty();
       const hasQuery = !!query;
       const selectedCategory = this.paletteCategory;
-      if (!hasQuery && !selectedCategory) {
+      if (!hasQuery && !selectedCategory && !this.bulkMode) {
         const heading = directory.createDiv({ cls: 'esds-catalog-directory-heading' });
         heading.createEl('strong', { text: 'Категории палитр' });
         heading.createEl('small', { text: `${all.length} палитр · ${ordered.length} категорий` });
