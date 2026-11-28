@@ -3189,6 +3189,7 @@ class DesignStudioModal extends Modal {
   }
   renderPaletteSection(parent) {
     this.bulkPaletteSelection = this.bulkPaletteSelection || new Set();
+    this.bulkPaletteMode = !!this.bulkPaletteMode;
     const frameMode = parent.createDiv({ cls: 'esds-palette-frame-mode esds-palette-frame-mode-info' });
     frameMode.createEl('strong', { text: 'Каждая палитра — законченный дизайн всей заметки.' });
     frameMode.createEl('small', { text: 'Цвета, акценты, таблицы, фон и оформление блоков уже согласованы. Выбирай категорию, затем открывай предпросмотр.' });
@@ -3204,8 +3205,8 @@ class DesignStudioModal extends Modal {
     zipExportBtn.addEventListener('click', () => this.exportPaletteCategoryZip(this.paletteCategory || null));
     const catBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button' } });
     catBtn.addEventListener('click', () => this.openCategoryManager('palettes'));
-    const bulkToggle = toolbar.createEl('button', { cls: `esds-button esds-btn-quiet${this.bulkMode ? ' is-active' : ''}`, text: this.bulkMode ? '✕ Выйти из выделения' : '☑ Выделение палитр', attr: { type: 'button', 'aria-pressed': this.bulkMode ? 'true' : 'false' } });
-    bulkToggle.addEventListener('click', () => { this.bulkMode = !this.bulkMode; this.bulkPaletteSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
+    const bulkToggle = toolbar.createEl('button', { cls: `esds-button esds-btn-quiet${this.bulkPaletteMode ? ' is-active' : ''}`, text: this.bulkPaletteMode ? '✕ Выйти из выделения' : '☑ Выделение палитр', attr: { type: 'button', 'aria-pressed': this.bulkPaletteMode ? 'true' : 'false' } });
+    bulkToggle.addEventListener('click', () => { this.bulkPaletteMode = !this.bulkPaletteMode; this.bulkPaletteSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
     const search = parent.createEl('input', { cls: 'esds-text-input esds-palette-search', attr: { type: 'search', placeholder: 'Поиск по всем палитрам…' } });
     search.value = this.paletteSearchText || '';
     this.addSortSelect(parent, 'palettes');
@@ -3248,7 +3249,7 @@ class DesignStudioModal extends Modal {
       directory.empty(); results.empty();
       const hasQuery = !!query;
       const selectedCategory = this.paletteCategory;
-      if (!hasQuery && !selectedCategory && !this.bulkMode) {
+      if (!hasQuery && !selectedCategory && !this.bulkPaletteMode) {
         const heading = directory.createDiv({ cls: 'esds-catalog-directory-heading' });
         heading.createEl('strong', { text: 'Категории палитр' });
         heading.createEl('small', { text: `${all.length} палитр · ${ordered.length} категорий` });
@@ -3320,7 +3321,7 @@ class DesignStudioModal extends Modal {
         header.createEl('strong', { text: selectedCategory });
       } else header.createEl('strong', { text: 'Результаты поиска по всем категориям' });
       header.createEl('small', { text: `${matching.length} элементов` });
-      if (this.bulkMode) {
+      if (this.bulkPaletteMode) {
         const customMatching = matching.filter(p => (this.plugin.userData.palettes || []).some(item => item.id === p.id));
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-palette-bulk-bar' });
         const countLabel = bulkBar.createSpan({ cls: 'esds-bulk-count', text: `Выбрано: ${customMatching.filter(p => this.bulkPaletteSelection.has('palette:' + p.id)).length} из ${customMatching.length} пользовательских палитр` });
@@ -3393,7 +3394,7 @@ class DesignStudioModal extends Modal {
     });
     const heading = card.createDiv({ cls: 'esds-template-card-heading' });
     heading.createEl('strong', { text: p.name });
-    if (this.bulkMode && (this.plugin.userData.palettes || []).some(item => item.id === p.id)) {
+    if (this.bulkPaletteMode && (this.plugin.userData.palettes || []).some(item => item.id === p.id)) {
       const selectionLabel = heading.createEl('label', { cls: 'esds-bulk-check-wrap', attr: { 'aria-label': 'Выбрать палитру ' + p.name } });
       const selectionBox = selectionLabel.createEl('input', { attr: { type: 'checkbox' } });
       selectionBox.checked = this.bulkPaletteSelection.has('palette:' + p.id);
