@@ -4593,7 +4593,8 @@ class DesignStudioModal extends Modal {
             const saved = await this.plugin.saveUserLibrary();
             if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
             this.plugin.refreshGeneratedStyles();
-            this.activeView='studio'; this.activeSection='palette';
+            this.activeView='studio'; this.activeSection=candidates.some(item=>item.kind==='palette')?'palette':'background';
+            if(candidates.some(item=>item.kind==='palette'))this.paletteCategory=destination;else this.backgroundCategory=destination;
             this.render();
           }
           report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
@@ -4648,7 +4649,7 @@ class DesignStudioModal extends Modal {
           }
         }(this.app);
         reportModal.open();
-        this.paletteCategory=destination;this.activeView='studio';this.activeSection='palette';this.render();
+        if(successes>0){this.activeView='studio';this.activeSection=candidates.some(item=>item.kind==='palette')?'palette':'background';if(candidates.some(item=>item.kind==='palette'))this.paletteCategory=destination;else this.backgroundCategory=destination;this.render();}
       } catch(error) {
         console.error('ESDS ZIP import failed:',error);
         new Notice('ZIP импорт не выполнен: '+(error.message||'неизвестная ошибка'));
