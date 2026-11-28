@@ -74,12 +74,15 @@ function makeFallback(data, kind) {
   const existing = list.find(node => node.name === name && !node.parentId);
   if (existing) return existing;
   const ids = new Set(list.map(node => node.id));
+  const createdAt = new Date().toISOString();
   const node = {
     id: uniqueId(name, ids),
     name,
     order: list.length * 10,
     protected: false,
-    parentId: ''
+    parentId: '',
+    createdAt,
+    updatedAt: createdAt
   };
   list.push(node);
   return node;
@@ -141,8 +144,13 @@ function validateLibraryV4(data) {
         cursor = categories.find(entry => entry && entry.id === cursor.parentId);
       }
     }
+    const itemIds = new Set();
     for (const item of items) {
-      if (!item || typeof item !== 'object') { errors.push(kind + ': invalid item.'); continue; }
+      if (!item || typeof item !== 'object' || Array.isArray(item)) { errors.push(kind + ': invalid item.'); continue; }
+      const itemId = typeof item.id === 'string' ? item.id.trim() : '';
+      if (!itemId) errors.push(kind + ': item without ID.');
+      else if (itemIds.has(itemId)) errors.push(kind + ': duplicate item ID ' + itemId + '.');
+      else itemIds.add(itemId);
       if (typeof item.categoryId !== 'string' || !ids.has(item.categoryId)) {
         errors.push(kind + ': item ' + String(item.id || item.name || '?') + ' has missing or dangling categoryId.');
       }
@@ -160,37 +168,61 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
   }
   if (!data.categories || typeof data.categories !== 'object') data.categories = {};
   const categoryIdRemaps = {};
+  const categoryIdFrequencies = {};
   for (const kind of ['palettes', 'backgrounds', 'blockStyles']) {
     const raw = Array.isArray(data.categories[kind]) ? data.categories[kind] : [];
     const seenIds = new Set();
     const idFrequency = new Map();
     for (const node of raw) if (node && node.id) idFrequency.set(String(node.id), (idFrequency.get(String(node.id)) || 0) + 1);
+    categoryIdFrequencies[kind] = idFrequency;
     const normalized = [];
     raw.forEach((value, index) => {
       const node = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
       const name = String(node.name || ('Категория ' + (index + 1))).trim();
       const originalId = String(node.id || '');
       const id = originalId && !seenIds.has(originalId) ? originalId : uniqueId(originalId || name, seenIds);
-      if (originalId && idFrequency.get(originalId) === 1) categoryIdRemaps[kind + ':' + originalId] = id;
+      seenIds.add(id);
+      if (originalId && id !== originalId && idFrequency.get(originalId) === 1) categoryIdRemaps[kind + ':' + originalId] = id;
       if (originalId && id !== originalId) report.issues.push({ type: 'duplicate-category-id', kind, oldId: originalId, newId: id, name });
       normalized.push({ ...node, id, name, order: Number.isFinite(Number(node.order)) ? Number(node.order) : index * 10,
-        protected: node.protected === true, parentId: typeof node.parentId === 'string' ? node.parentId : '' });
+        protected: node.protected === true, parentId: typeof node.parentId === 'string' ? node.parentId : '',
+        createdAt: typeof node.createdAt === 'string' && node.createdAt ? node.createdAt : new Date().toISOString(),
+        updatedAt: typeof node.updatedAt === 'string' && node.updatedAt ? node.updatedAt
+          : (typeof node.createdAt === 'string' && node.createdAt ? node.createdAt : new Date().toISOString()) });
     });
-    const used = new Set(normalized.map(node => node.id));
     const defaults = Array.isArray(defaultCategories[kind]) ? defaultCategories[kind] : [];
     for (const def of defaults) {
-      const exists = normalized.some(node => node.id === def.id || (node.name.toLocaleLowerCase() === String(def.name).toLocaleLowerCase() && !node.parentId));
-      if (!exists) {
-        let id = String(def.id || uniqueId(def.name, used));
-        if (used.has(id)) id = uniqueId(id, used); else used.add(id);
-        normalized.push({ ...clone(def), id, parentId: '', protected: true });
+      const exactDefault = normalized.some(node => node.id === def.id && node.name === def.name && !node.parentId);
+      const sameNamedRoot = normalized.find(node => node.name.toLocaleLowerCase() === String(def.name).toLocaleLowerCase() && !node.parentId);
+      if (exactDefault || sameNamedRoot) {
+        if (sameNamedRoot) sameNamedRoot.protected = true;
+        continue;
       }
+      const collision = normalized.find(node => node.id === def.id);
+      if (collision) {
+        const oldId = collision.id;
+        const occupied = new Set(normalized.filter(node => node !== collision).map(node => node.id));
+        const replacementId = uniqueId(String(collision.name || 'custom') + '-custom', occupied);
+        collision.id = replacementId;
+        if (idFrequency.get(oldId) === 1) categoryIdRemaps[kind + ':' + oldId] = replacementId;
+        else report.issues.push({ type: 'ambiguous-default-id-collision', kind, oldId, replacementId, name: collision.name });
+      }
+      const usedIds = new Set(normalized.map(node => node.id));
+      let id = String(def.id || uniqueId(def.name, usedIds));
+      if (usedIds.has(id)) id = uniqueId(id, usedIds); else usedIds.add(id);
+      const createdAt = new Date().toISOString();
+      normalized.push({ ...clone(def), id, parentId: '', protected: true, createdAt, updatedAt: createdAt });
     }
     const ids = new Set(normalized.map(node => node.id));
     const byId = new Map(normalized.map(node => [node.id, node]));
     for (const node of normalized) {
       const originalParent = node.parentId;
-      if (originalParent && categoryIdRemaps[kind + ':' + originalParent]) node.parentId = categoryIdRemaps[kind + ':' + originalParent];
+      if (originalParent && idFrequency.get(originalParent) > 1) {
+        report.issues.push({ type: 'ambiguous-parent-id', kind, id: node.id, parentId: originalParent });
+        node.parentId = '';
+      } else if (originalParent && categoryIdRemaps[kind + ':' + originalParent]) {
+        node.parentId = categoryIdRemaps[kind + ':' + originalParent];
+      }
       if (node.parentId && (!ids.has(node.parentId) || node.parentId === node.id)) {
         report.issues.push({ type: 'orphan-parent', kind, id: node.id, parentId: node.parentId });
         node.parentId = '';
@@ -221,14 +253,32 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
     const byId = new Map(categories.map(node => [node.id, node]));
     const fallback = makeFallback(data, kind);
     const items = Array.isArray(data[itemKeyFor(kind)]) ? data[itemKeyFor(kind)] : [];
+    const idFrequency = categoryIdFrequencies[kind] || new Map();
+    const seenItemIds = new Set();
     for (const item of items) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const originalItemId = typeof item.id === 'string' || typeof item.id === 'number' ? String(item.id).trim() : '';
+      const duplicateItemId = !!originalItemId && seenItemIds.has(originalItemId);
+      const itemLabel = String(item.name || item.label || kind + '-item');
+      const generatedIdBase = kind === 'palettes' ? 'user-' + slug(itemLabel)
+        : kind === 'backgrounds' ? 'bg-custom-' + slug(itemLabel)
+          : 'user-blocks-' + slug(itemLabel);
+      const itemId = originalItemId && !duplicateItemId
+        ? originalItemId
+        : uniqueId(originalItemId || generatedIdBase, seenItemIds);
+      seenItemIds.add(itemId);
+      item.id = itemId;
+      if (!originalItemId) report.issues.push({ type: 'missing-item-id', kind, itemId, name: String(item.name || item.label || '') });
+      else if (duplicateItemId) report.issues.push({ type: 'duplicate-item-id', kind, oldId: originalItemId, newId: itemId, name: String(item.name || item.label || '') });
       const oldId = typeof item.categoryId === 'string' ? item.categoryId : '';
-      let target = oldId ? byId.get(oldId) : null;
+      const ambiguousOldId = !!oldId && idFrequency.get(oldId) > 1;
+      let target = oldId && !ambiguousOldId && !categoryIdRemaps[kind + ':' + oldId] ? byId.get(oldId) : null;
       if (target) report.assignedById++;
-      if (!target && oldId) {
+      if (!target && oldId && !ambiguousOldId) {
         const remapped = categoryIdRemaps[kind + ':' + oldId];
         if (remapped) target = byId.get(remapped);
       }
+      if (ambiguousOldId) report.issues.push({ type: 'ambiguous-item-category-id', kind, itemId: String(item.id || ''), categoryId: oldId });
       if (!target) {
         const path = Array.isArray(item.categoryPath) || typeof item.categoryPath === 'string' || typeof item.categoryPathText === 'string';
         target = resolveLegacyCategory(data, kind, item);
@@ -248,6 +298,8 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
       } else {
         item.category = target.name;
       }
+      if (typeof item.createdAt !== 'string' || !item.createdAt) item.createdAt = new Date().toISOString();
+      if (typeof item.updatedAt !== 'string' || !item.updatedAt) item.updatedAt = item.createdAt;
       delete item.categoryPath;
       delete item.categoryPathText;
     }
@@ -278,7 +330,8 @@ function createCategory(data, kind, requestedName, parentId = '') {
     throw error;
   }
   const ids = new Set(list.map(node => node.id));
-  const category = { id: uniqueId(name, ids), name, order: list.filter(node => (node.parentId || '') === (parentId || '')).length * 10, protected: false, parentId: parentId || '' };
+  const createdAt = new Date().toISOString();
+  const category = { id: uniqueId(name, ids), name, order: list.filter(node => (node.parentId || '') === (parentId || '')).length * 10, protected: false, parentId: parentId || '', createdAt, updatedAt: createdAt };
   list.push(category);
   return clone(category);
 }
@@ -306,6 +359,7 @@ function renameCategory(data, kind, id, requestedName) {
     throw error;
   }
   node.name = name;
+  node.updatedAt = new Date().toISOString();
   const key = displayFieldFor(kind);
   for (const item of data[itemKeyFor(kind)] || []) {
     if (item.categoryId !== id) continue;
@@ -322,7 +376,16 @@ function moveCategory(data, kind, id, newParentId = '') {
   if (node.protected) throw new Error('Стандартная категория защищена от перемещения.');
   if (newParentId && !list.some(item => item.id === newParentId)) throw new Error('Целевая родительская категория не найдена.');
   if (newParentId && descendantIds(data, kind, id).has(newParentId)) throw new Error('Нельзя переместить категорию внутрь собственного поддерева.');
+  const sibling = list.find(item => item.id !== id && (item.parentId || '') === (newParentId || '')
+    && item.name.toLocaleLowerCase() === node.name.toLocaleLowerCase());
+  if (sibling) {
+    const error = new Error('В целевой папке уже есть категория с таким именем.');
+    error.code = 'CATEGORY_NAME_EXISTS';
+    error.suggestedName = suggestUniqueName(node.name, list.filter(item => (item.parentId || '') === (newParentId || '')).map(item => item.name));
+    throw error;
+  }
   node.parentId = newParentId || '';
+  node.updatedAt = new Date().toISOString();
   return clone(node);
 }
 

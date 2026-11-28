@@ -74,12 +74,15 @@ function makeFallback(data, kind) {
   const existing = list.find(node => node.name === name && !node.parentId);
   if (existing) return existing;
   const ids = new Set(list.map(node => node.id));
+  const createdAt = new Date().toISOString();
   const node = {
     id: uniqueId(name, ids),
     name,
     order: list.length * 10,
     protected: false,
-    parentId: ''
+    parentId: '',
+    createdAt,
+    updatedAt: createdAt
   };
   list.push(node);
   return node;
@@ -141,8 +144,13 @@ function validateLibraryV4(data) {
         cursor = categories.find(entry => entry && entry.id === cursor.parentId);
       }
     }
+    const itemIds = new Set();
     for (const item of items) {
-      if (!item || typeof item !== 'object') { errors.push(kind + ': invalid item.'); continue; }
+      if (!item || typeof item !== 'object' || Array.isArray(item)) { errors.push(kind + ': invalid item.'); continue; }
+      const itemId = typeof item.id === 'string' ? item.id.trim() : '';
+      if (!itemId) errors.push(kind + ': item without ID.');
+      else if (itemIds.has(itemId)) errors.push(kind + ': duplicate item ID ' + itemId + '.');
+      else itemIds.add(itemId);
       if (typeof item.categoryId !== 'string' || !ids.has(item.categoryId)) {
         errors.push(kind + ': item ' + String(item.id || item.name || '?') + ' has missing or dangling categoryId.');
       }
@@ -160,37 +168,61 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
   }
   if (!data.categories || typeof data.categories !== 'object') data.categories = {};
   const categoryIdRemaps = {};
+  const categoryIdFrequencies = {};
   for (const kind of ['palettes', 'backgrounds', 'blockStyles']) {
     const raw = Array.isArray(data.categories[kind]) ? data.categories[kind] : [];
     const seenIds = new Set();
     const idFrequency = new Map();
     for (const node of raw) if (node && node.id) idFrequency.set(String(node.id), (idFrequency.get(String(node.id)) || 0) + 1);
+    categoryIdFrequencies[kind] = idFrequency;
     const normalized = [];
     raw.forEach((value, index) => {
       const node = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
       const name = String(node.name || ('Категория ' + (index + 1))).trim();
       const originalId = String(node.id || '');
       const id = originalId && !seenIds.has(originalId) ? originalId : uniqueId(originalId || name, seenIds);
-      if (originalId && idFrequency.get(originalId) === 1) categoryIdRemaps[kind + ':' + originalId] = id;
+      seenIds.add(id);
+      if (originalId && id !== originalId && idFrequency.get(originalId) === 1) categoryIdRemaps[kind + ':' + originalId] = id;
       if (originalId && id !== originalId) report.issues.push({ type: 'duplicate-category-id', kind, oldId: originalId, newId: id, name });
       normalized.push({ ...node, id, name, order: Number.isFinite(Number(node.order)) ? Number(node.order) : index * 10,
-        protected: node.protected === true, parentId: typeof node.parentId === 'string' ? node.parentId : '' });
+        protected: node.protected === true, parentId: typeof node.parentId === 'string' ? node.parentId : '',
+        createdAt: typeof node.createdAt === 'string' && node.createdAt ? node.createdAt : new Date().toISOString(),
+        updatedAt: typeof node.updatedAt === 'string' && node.updatedAt ? node.updatedAt
+          : (typeof node.createdAt === 'string' && node.createdAt ? node.createdAt : new Date().toISOString()) });
     });
-    const used = new Set(normalized.map(node => node.id));
     const defaults = Array.isArray(defaultCategories[kind]) ? defaultCategories[kind] : [];
     for (const def of defaults) {
-      const exists = normalized.some(node => node.id === def.id || (node.name.toLocaleLowerCase() === String(def.name).toLocaleLowerCase() && !node.parentId));
-      if (!exists) {
-        let id = String(def.id || uniqueId(def.name, used));
-        if (used.has(id)) id = uniqueId(id, used); else used.add(id);
-        normalized.push({ ...clone(def), id, parentId: '', protected: true });
+      const exactDefault = normalized.some(node => node.id === def.id && node.name === def.name && !node.parentId);
+      const sameNamedRoot = normalized.find(node => node.name.toLocaleLowerCase() === String(def.name).toLocaleLowerCase() && !node.parentId);
+      if (exactDefault || sameNamedRoot) {
+        if (sameNamedRoot) sameNamedRoot.protected = true;
+        continue;
       }
+      const collision = normalized.find(node => node.id === def.id);
+      if (collision) {
+        const oldId = collision.id;
+        const occupied = new Set(normalized.filter(node => node !== collision).map(node => node.id));
+        const replacementId = uniqueId(String(collision.name || 'custom') + '-custom', occupied);
+        collision.id = replacementId;
+        if (idFrequency.get(oldId) === 1) categoryIdRemaps[kind + ':' + oldId] = replacementId;
+        else report.issues.push({ type: 'ambiguous-default-id-collision', kind, oldId, replacementId, name: collision.name });
+      }
+      const usedIds = new Set(normalized.map(node => node.id));
+      let id = String(def.id || uniqueId(def.name, usedIds));
+      if (usedIds.has(id)) id = uniqueId(id, usedIds); else usedIds.add(id);
+      const createdAt = new Date().toISOString();
+      normalized.push({ ...clone(def), id, parentId: '', protected: true, createdAt, updatedAt: createdAt });
     }
     const ids = new Set(normalized.map(node => node.id));
     const byId = new Map(normalized.map(node => [node.id, node]));
     for (const node of normalized) {
       const originalParent = node.parentId;
-      if (originalParent && categoryIdRemaps[kind + ':' + originalParent]) node.parentId = categoryIdRemaps[kind + ':' + originalParent];
+      if (originalParent && idFrequency.get(originalParent) > 1) {
+        report.issues.push({ type: 'ambiguous-parent-id', kind, id: node.id, parentId: originalParent });
+        node.parentId = '';
+      } else if (originalParent && categoryIdRemaps[kind + ':' + originalParent]) {
+        node.parentId = categoryIdRemaps[kind + ':' + originalParent];
+      }
       if (node.parentId && (!ids.has(node.parentId) || node.parentId === node.id)) {
         report.issues.push({ type: 'orphan-parent', kind, id: node.id, parentId: node.parentId });
         node.parentId = '';
@@ -221,14 +253,32 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
     const byId = new Map(categories.map(node => [node.id, node]));
     const fallback = makeFallback(data, kind);
     const items = Array.isArray(data[itemKeyFor(kind)]) ? data[itemKeyFor(kind)] : [];
+    const idFrequency = categoryIdFrequencies[kind] || new Map();
+    const seenItemIds = new Set();
     for (const item of items) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const originalItemId = typeof item.id === 'string' || typeof item.id === 'number' ? String(item.id).trim() : '';
+      const duplicateItemId = !!originalItemId && seenItemIds.has(originalItemId);
+      const itemLabel = String(item.name || item.label || kind + '-item');
+      const generatedIdBase = kind === 'palettes' ? 'user-' + slug(itemLabel)
+        : kind === 'backgrounds' ? 'bg-custom-' + slug(itemLabel)
+          : 'user-blocks-' + slug(itemLabel);
+      const itemId = originalItemId && !duplicateItemId
+        ? originalItemId
+        : uniqueId(originalItemId || generatedIdBase, seenItemIds);
+      seenItemIds.add(itemId);
+      item.id = itemId;
+      if (!originalItemId) report.issues.push({ type: 'missing-item-id', kind, itemId, name: String(item.name || item.label || '') });
+      else if (duplicateItemId) report.issues.push({ type: 'duplicate-item-id', kind, oldId: originalItemId, newId: itemId, name: String(item.name || item.label || '') });
       const oldId = typeof item.categoryId === 'string' ? item.categoryId : '';
-      let target = oldId ? byId.get(oldId) : null;
+      const ambiguousOldId = !!oldId && idFrequency.get(oldId) > 1;
+      let target = oldId && !ambiguousOldId && !categoryIdRemaps[kind + ':' + oldId] ? byId.get(oldId) : null;
       if (target) report.assignedById++;
-      if (!target && oldId) {
+      if (!target && oldId && !ambiguousOldId) {
         const remapped = categoryIdRemaps[kind + ':' + oldId];
         if (remapped) target = byId.get(remapped);
       }
+      if (ambiguousOldId) report.issues.push({ type: 'ambiguous-item-category-id', kind, itemId: String(item.id || ''), categoryId: oldId });
       if (!target) {
         const path = Array.isArray(item.categoryPath) || typeof item.categoryPath === 'string' || typeof item.categoryPathText === 'string';
         target = resolveLegacyCategory(data, kind, item);
@@ -248,6 +298,8 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
       } else {
         item.category = target.name;
       }
+      if (typeof item.createdAt !== 'string' || !item.createdAt) item.createdAt = new Date().toISOString();
+      if (typeof item.updatedAt !== 'string' || !item.updatedAt) item.updatedAt = item.createdAt;
       delete item.categoryPath;
       delete item.categoryPathText;
     }
@@ -278,7 +330,8 @@ function createCategory(data, kind, requestedName, parentId = '') {
     throw error;
   }
   const ids = new Set(list.map(node => node.id));
-  const category = { id: uniqueId(name, ids), name, order: list.filter(node => (node.parentId || '') === (parentId || '')).length * 10, protected: false, parentId: parentId || '' };
+  const createdAt = new Date().toISOString();
+  const category = { id: uniqueId(name, ids), name, order: list.filter(node => (node.parentId || '') === (parentId || '')).length * 10, protected: false, parentId: parentId || '', createdAt, updatedAt: createdAt };
   list.push(category);
   return clone(category);
 }
@@ -306,6 +359,7 @@ function renameCategory(data, kind, id, requestedName) {
     throw error;
   }
   node.name = name;
+  node.updatedAt = new Date().toISOString();
   const key = displayFieldFor(kind);
   for (const item of data[itemKeyFor(kind)] || []) {
     if (item.categoryId !== id) continue;
@@ -322,7 +376,16 @@ function moveCategory(data, kind, id, newParentId = '') {
   if (node.protected) throw new Error('Стандартная категория защищена от перемещения.');
   if (newParentId && !list.some(item => item.id === newParentId)) throw new Error('Целевая родительская категория не найдена.');
   if (newParentId && descendantIds(data, kind, id).has(newParentId)) throw new Error('Нельзя переместить категорию внутрь собственного поддерева.');
+  const sibling = list.find(item => item.id !== id && (item.parentId || '') === (newParentId || '')
+    && item.name.toLocaleLowerCase() === node.name.toLocaleLowerCase());
+  if (sibling) {
+    const error = new Error('В целевой папке уже есть категория с таким именем.');
+    error.code = 'CATEGORY_NAME_EXISTS';
+    error.suggestedName = suggestUniqueName(node.name, list.filter(item => (item.parentId || '') === (newParentId || '')).map(item => item.name));
+    throw error;
+  }
   node.parentId = newParentId || '';
+  node.updatedAt = new Date().toISOString();
   return clone(node);
 }
 
@@ -2291,7 +2354,7 @@ class DesignStudioModal extends Modal {
     if (mode === 'name') return copy.sort((a, b) => String(a.name || a.label || '').localeCompare(String(b.name || b.label || ''), 'ru'));
     if (mode === 'nameDesc') return copy.sort((a, b) => String(b.name || b.label || '').localeCompare(String(a.name || a.label || ''), 'ru'));
     if (mode === 'category') return copy.sort((a, b) => {
-      const catCompare = String(a.category || a.group || '').localeCompare(String(b.category || b.group || ''), 'ru');
+      const catCompare = String(a.categoryId || '').localeCompare(String(b.categoryId || ''), 'ru');
       if (catCompare !== 0) return catCompare;
       const order = item => Number.isFinite(Number(item.order)) ? Number(item.order) : 0;
       if (order(a) !== order(b)) return order(a) - order(b);
@@ -2333,14 +2396,20 @@ class DesignStudioModal extends Modal {
   }
   async activateBlockStyle(block, rerender = true) {
     const chosen = block && this.findBlockStyle(block.id) || BUILTIN_BLOCK_STYLES[0];
+    const saved = await this.plugin.mutateLibrary('Выбор стиля блоков', data => {
+      data.activeBlockStyleId = chosen.id;
+    }, { render: false });
+    if (!saved) {
+      new Notice('Стиль блоков не изменён: сохранение библиотеки не подтверждено.');
+      return false;
+    }
     this.selectedBlocks = chosen;
-    this.plugin.userData.activeBlockStyleId = chosen.id;
-    await this.plugin.saveUserLibrary();
     if (rerender) {
       this.activeView = 'studio';
       this.activeSection = 'blocks';
       this.render();
     }
+    return true;
   }
   allPalettes() { return [...PALETTES, ...(this.plugin.userData.palettes || [])]; }
   allBackgrounds() { return [...BACKGROUNDS, ...(this.plugin.userData.backgrounds || [])]; }
@@ -2378,6 +2447,10 @@ class DesignStudioModal extends Modal {
     if (!item) return '';
     const categories = this.getCategories(categoryKind);
     if (typeof item.categoryId === 'string' && categories.some(category => category.id === item.categoryId)) return item.categoryId;
+    const collection = categoryKind === 'palettes' ? (this.plugin.userData.palettes || [])
+      : categoryKind === 'backgrounds' ? (this.plugin.userData.backgrounds || [])
+        : (this.plugin.userData.blockStyles || []);
+    if (item.id && collection.some(entry => entry && entry.id === item.id)) return '';
     const legacy = String(categoryKind === 'backgrounds'
       ? (item.group || item.category || '')
       : (item.category || item.group || '')).trim().toLocaleLowerCase();
@@ -2900,14 +2973,17 @@ class DesignStudioModal extends Modal {
     return (this.plugin.userData.favoriteItems || []).some(item => item.kind === kind && item.id === id);
   }
   async toggleItemFavorite(kind, item) {
-    if (!Array.isArray(this.plugin.userData.favoriteItems)) this.plugin.userData.favoriteItems = [];
-    const list = this.plugin.userData.favoriteItems;
-    const index = list.findIndex(entry => entry.kind === kind && entry.id === item.id);
-    if (index >= 0) list.splice(index, 1);
-    else list.unshift({ kind, id: item.id, name: item.name || item.label || item.id, addedAt: new Date().toISOString() });
-    await this.plugin.saveUserLibrary();
-    new Notice(index >= 0 ? 'Удалено из избранных элементов.' : 'Добавлено в избранные элементы.');
+    const exists = (this.plugin.userData.favoriteItems || []).some(entry => entry.kind === kind && entry.id === item.id);
+    const saved = await this.plugin.mutateLibrary(exists ? 'Удаление из избранного' : 'Добавление в избранное', data => {
+      if (!Array.isArray(data.favoriteItems)) data.favoriteItems = [];
+      const index = data.favoriteItems.findIndex(entry => entry.kind === kind && entry.id === item.id);
+      if (index >= 0) data.favoriteItems.splice(index, 1);
+      else data.favoriteItems.unshift({ kind, id: item.id, name: item.name || item.label || item.id, addedAt: new Date().toISOString() });
+    }, { render: false });
+    if (!saved) return false;
+    new Notice(exists ? 'Удалено из избранного.' : 'Добавлено в избранное.');
     this.render();
+    return true;
   }
   renderFavoriteItems(parent) {
     const saved = (this.plugin.userData.favoriteItems || []).filter(entry =>
@@ -2972,8 +3048,10 @@ class DesignStudioModal extends Modal {
         open.addEventListener('click', () => group.open(item, group.items.map(row => row.item)));
         const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral esds-favorite-remove-button', text: 'Убрать', attr: { type: 'button', title: 'Убрать из избранного', 'aria-label': 'Убрать из избранного' } });
         remove.addEventListener('click', async () => {
-          this.plugin.userData.favoriteItems = (this.plugin.userData.favoriteItems || []).filter(savedItem => !(savedItem.kind === entry.kind && savedItem.id === entry.id));
-          await this.plugin.saveUserLibrary();
+          const saved = await this.plugin.mutateLibrary('Удаление из избранного', data => {
+            data.favoriteItems = (data.favoriteItems || []).filter(savedItem => !(savedItem.kind === entry.kind && savedItem.id === entry.id));
+          }, { render: false });
+          if (!saved) return;
           card.remove();
           const remaining = list.querySelectorAll('.esds-favorite-card').length;
           groupCount.setText(String(remaining));
@@ -3061,9 +3139,10 @@ class DesignStudioModal extends Modal {
         const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Убрать', attr: { type: 'button' } });
         remove.addEventListener('click', async event => {
           event.stopPropagation();
-          this.plugin.userData.favorites.splice(index, 1);
-          await this.plugin.saveUserLibrary();
-          this.render();
+          const saved = await this.plugin.mutateLibrary('Удаление сочетания из избранного', data => {
+            data.favorites = (data.favorites || []).filter(entry => entry.key !== combo.key);
+          }, { render: false });
+          if (saved) this.render();
         });
       }
     });
@@ -3355,14 +3434,8 @@ class DesignStudioModal extends Modal {
     const count = controls.createEl('small', { cls: 'esds-library-catalog-count', text: '' });
     const directory = parent.createDiv({ cls: 'esds-catalog-directory' });
     const grid = parent.createDiv({ cls: 'esds-library-catalog-grid' });
-    const getSelectedId = () => {
-      if (this.libraryCategoryId && byId.has(this.libraryCategoryId)) return this.libraryCategoryId;
-      if (this.libraryCategory) {
-        const matches = categories.filter(category => category.name === this.libraryCategory);
-        if (matches.length === 1) return matches[0].id;
-      }
-      return null;
-    };
+    const getSelectedId = () => this.libraryCategoryId && byId.has(this.libraryCategoryId)
+      ? this.libraryCategoryId : null;
     const drawFolder = (target, id) => {
       const category = byId.get(id);
       if (!category) return;
@@ -3416,7 +3489,7 @@ class DesignStudioModal extends Modal {
         const itemName = String(item.name || item.label || '').toLocaleLowerCase();
         const description = String(item.description || item.mood || '').toLocaleLowerCase();
         const categoryId = this.categoryIdForItem(categoryKind, item);
-        const categoryName = byId.get(categoryId)?.name || this.libraryCategoryName(kind, item);
+        const categoryName = byId.get(categoryId)?.name || '';
         const matchesQuery = !query || (itemName + ' ' + description + ' ' + categoryName.toLocaleLowerCase()).includes(query);
         const matchesCategory = !selectedId || !!query || categoryId === selectedId;
         return matchesQuery && matchesCategory;
@@ -3581,14 +3654,8 @@ class DesignStudioModal extends Modal {
     }));
     const roots = () => this.sortedCategories('palettes', categories.filter(category => !category.parentId).map(category => category.id), totalCounts);
     const childrenOf = id => this.sortedCategories('palettes', categories.filter(category => category.parentId === id).map(category => category.id), totalCounts);
-    const getSelected = () => {
-      if (this.paletteCategoryId && byId.has(this.paletteCategoryId)) return this.paletteCategoryId;
-      if (this.paletteCategory) {
-        const matches = categories.filter(category => category.name === this.paletteCategory);
-        if (matches.length === 1) return matches[0].id;
-      }
-      return null;
-    };
+    const getSelected = () => this.paletteCategoryId && byId.has(this.paletteCategoryId)
+      ? this.paletteCategoryId : null;
     const drawFolder = (target, id) => {
       const meta = byId.get(id); if (!meta) return;
       const items = groups.get(id) || [], total = totalCounts.get(id) || items.length;
@@ -3783,14 +3850,8 @@ class DesignStudioModal extends Modal {
     }));
     const roots = () => this.sortedCategories('backgrounds', categories.filter(category => !category.parentId).map(category => category.id), totals);
     const childrenOf = id => this.sortedCategories('backgrounds', categories.filter(category => category.parentId === id).map(category => category.id), totals);
-    const selectedId = () => {
-      if (this.backgroundCategoryId && byId.has(this.backgroundCategoryId)) return this.backgroundCategoryId;
-      if (this.backgroundCategory) {
-        const matches = categories.filter(category => category.name === this.backgroundCategory);
-        if (matches.length === 1) return matches[0].id;
-      }
-      return null;
-    };
+    const selectedId = () => this.backgroundCategoryId && byId.has(this.backgroundCategoryId)
+      ? this.backgroundCategoryId : null;
     const drawFolder = (target, id) => {
       const category = byId.get(id); if (!category) return;
       const items = groups.get(id) || [], total = totals.get(id) || items.length;
@@ -4282,25 +4343,36 @@ class DesignStudioModal extends Modal {
         const retained = currentClasses.filter(name => !this.isOwnedClass(name));
         fm.cssclasses = [...new Set([...retained, ...selected])];
       });
+      const combo = this.currentCombo();
+      const saved = await this.plugin.mutateLibrary('Применение оформления', data => {
+        data.activeBlockStyleId = this.selectedBlocks.id;
+        data.frameSource = 'palette';
+        const recent = Array.isArray(data.recent) ? data.recent : [];
+        data.recent = [combo, ...recent.filter(item => item && item.key !== combo.key)].slice(0, 10);
+      }, { render: false });
+      if (!saved) {
+        new Notice('Оформление заметки применено, но сохранение библиотеки не подтверждено. Повтори действие после проверки Sync.');
+        return false;
+      }
       this.plugin.setCalloutStylesDisabledForFile(file, false);
-      this.plugin.userData.activeBlockStyleId = this.selectedBlocks.id;
-      this.plugin.userData.frameSource = 'palette';
       this.frameSource = 'palette';
-      await this.plugin.saveUserLibrary();
-      await this.recordRecent();
       new Notice('Палитра применена: ' + this.selectedPalette.name + '. Геометрия рамок взята из палитры.');
       return true;
     } catch (error) {
       console.error('English Study Design Studio:', error);
-      new Notice('Не удалось изменить cssclasses. Проверь доступ к заметке.');
+      new Notice(error && error.message
+        ? 'Не удалось полностью сохранить применение оформления: ' + error.message
+        : 'Не удалось изменить cssclasses. Проверь доступ к заметке.');
       return false;
     }
   }
 
   async recordRecent() {
     const combo = this.currentCombo();
-    this.plugin.userData.recent = [combo, ...this.plugin.userData.recent.filter(x => x.key !== combo.key)].slice(0, 10);
-    await this.plugin.saveUserLibrary();
+    return this.plugin.mutateLibrary('Запись недавнего оформления', data => {
+      const recent = Array.isArray(data.recent) ? data.recent : [];
+      data.recent = [combo, ...recent.filter(item => item && item.key !== combo.key)].slice(0, 10);
+    }, { render: false });
   }
   currentCombo() {
     const bgName = this.selectedBackground.label || this.selectedBackground.name;
@@ -4312,9 +4384,11 @@ class DesignStudioModal extends Modal {
   }
   async addFavorite() {
     const combo = this.currentCombo();
-    if (this.isFavorite()) return false;
-    this.plugin.userData.favorites.unshift(combo);
-    await this.plugin.saveUserLibrary();
+    const saved = await this.plugin.mutateLibrary('Добавление сочетания в избранное', data => {
+      if (!Array.isArray(data.favorites)) data.favorites = [];
+      if (!data.favorites.some(item => item.key === combo.key)) data.favorites.unshift(combo);
+    }, { render: false });
+    if (!saved) return false;
     new Notice('Сочетание добавлено в избранное.');
     return true;
   }
@@ -4473,6 +4547,10 @@ class DesignStudioModal extends Modal {
             }
             const name = String(this.newName || '').trim().slice(0, 100);
             if (!name) { confirm.disabled = false; return; }
+            if (options.deferCreate === true) {
+              this.finish({ mode: 'new', name, parentId: options.parentId || '', path: name, pendingCreate: true });
+              return;
+            }
             const created = await studio.createCategoryIn(categoryKind, name, options.parentId || '');
             if (!created) { confirm.disabled = false; return; }
             this.finish({
@@ -4490,62 +4568,181 @@ class DesignStudioModal extends Modal {
   async readPaletteZipEntries(buffer, options = {}) {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
+    const crc32 = data => {
+      let crc = -1;
+      for (const byte of data) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+      return (crc ^ -1) >>> 0;
+    };
+    const decodeName = (rawBytes, flags) => {
+      if (flags & 0x0800) {
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(rawBytes); }
+        catch (_) { throw new Error('В ZIP указана некорректная UTF-8-кодировка имени файла.'); }
+      }
+      for (const label of ['ibm437', 'ibm866', 'windows-1252']) {
+        try { return new TextDecoder(label, { fatal: true }).decode(rawBytes); } catch (_) {}
+      }
+      return new TextDecoder().decode(rawBytes);
+    };
+    const validateExtraFields = (start, length, label) => {
+      const end = start + length;
+      if (start < 0 || end > bytes.length) throw new Error('Повреждены дополнительные поля ZIP (' + label + ').');
+      let cursor = start;
+      while (cursor < end) {
+        if (cursor + 4 > end) throw new Error('Повреждены дополнительные поля ZIP (' + label + ').');
+        const tag = view.getUint16(cursor, true);
+        const size = view.getUint16(cursor + 2, true);
+        cursor += 4;
+        if (cursor + size > end) throw new Error('Повреждены дополнительные поля ZIP (' + label + ').');
+        if (tag === 0x0001) throw new Error('ZIP64 не поддерживается этим импортёром. Пересоздай архив в обычном ZIP-формате.');
+        cursor += size;
+      }
+    };
     let eocd = -1;
     for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
       if (i + 4 <= bytes.length && view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     }
     if (eocd < 0) throw new Error('ZIP-архив не распознан: отсутствует каталог ZIP.');
+    if (eocd + 22 > bytes.length) throw new Error('Повреждён заголовок конца ZIP-архива.');
+    const diskNumber = view.getUint16(eocd + 4, true);
+    const centralDisk = view.getUint16(eocd + 6, true);
+    const entriesOnDisk = view.getUint16(eocd + 8, true);
     const count = view.getUint16(eocd + 10, true);
+    const directorySize = view.getUint32(eocd + 12, true);
     const directoryOffset = view.getUint32(eocd + 16, true);
+    const commentLength = view.getUint16(eocd + 20, true);
+    if (eocd + 22 + commentLength > bytes.length) throw new Error('Повреждён комментарий конца ZIP-архива.');
+    if (diskNumber !== 0 || centralDisk !== 0 || entriesOnDisk !== count) {
+      throw new Error('Многотомные ZIP-архивы не поддерживаются.');
+    }
+    if (count === 0xffff || entriesOnDisk === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
+      throw new Error('ZIP64 не поддерживается этим импортёром. Пересоздай архив в обычном ZIP-формате.');
+    }
+    if (directoryOffset + directorySize > eocd || directoryOffset > bytes.length) {
+      throw new Error('Центральный каталог ZIP выходит за границы архива.');
+    }
     const entries = [];
-    const budget = options.budget || { totalBytes: 0, files: 0, zipCount: 0 };
+    const budget = options.budget || { totalBytes: 0, files: 0, entries: 0, zipCount: 0 };
+    budget.totalBytes = Number(budget.totalBytes) || 0;
+    budget.files = Number(budget.files) || 0;
+    budget.entries = Number(budget.entries) || 0;
+    budget.zipCount = Number(budget.zipCount) || 0;
+    budget.entries += count;
+    if (budget.entries > 5000) throw new Error('В ZIP слишком много записей (лимит 5000, включая вложенные архивы).');
     let offset = directoryOffset;
     for (let n = 0; n < count; n++) {
-      if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Повреждён центральный каталог ZIP.');
+      if (offset + 46 > directoryOffset + directorySize || view.getUint32(offset, true) !== 0x02014b50) {
+        throw new Error('Повреждён центральный каталог ZIP.');
+      }
+      const flags = view.getUint16(offset + 8, true);
       const method = view.getUint16(offset + 10, true);
+      const expectedCrc = view.getUint32(offset + 16, true);
       const compressedSize = view.getUint32(offset + 20, true);
       const uncompressedSize = view.getUint32(offset + 24, true);
       const nameLength = view.getUint16(offset + 28, true);
       const extraLength = view.getUint16(offset + 30, true);
-      const commentLength = view.getUint16(offset + 32, true);
+      const commentSize = view.getUint16(offset + 32, true);
+      const diskStart = view.getUint16(offset + 34, true);
       const localOffset = view.getUint32(offset + 42, true);
-      const rawName = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLength));
-      const name = rawName.replace(/\\/g, '/');
-      offset += 46 + nameLength + extraLength + commentLength;
+      const nameStart = offset + 46;
+      const extraStart = nameStart + nameLength;
+      const commentStart = extraStart + extraLength;
+      if (commentStart + commentSize > directoryOffset + directorySize) throw new Error('Повреждена запись центрального каталога ZIP.');
+      validateExtraFields(extraStart, extraLength, 'central directory');
+      const rawName = bytes.slice(nameStart, extraStart);
+      const decodedName = decodeName(rawName, flags);
+      const name = decodedName.replace(/\\/g, '/');
+      offset = commentStart + commentSize;
+      if (diskStart !== 0) throw new Error('Многотомные ZIP-архивы не поддерживаются.');
+      if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localOffset === 0xffffffff) {
+        throw new Error('ZIP64 не поддерживается этим импортёром. Пересоздай архив в обычном ZIP-формате.');
+      }
+      if (flags & (0x0001 | 0x0040 | 0x2000)) throw new Error('Зашифрованные ZIP-файлы не поддерживаются.');
+      if (method !== 0 && method !== 8) throw new Error('Метод сжатия ZIP (' + method + ') не поддерживается.');
       const pathParts = name.split('/').filter(part => part && part !== '.');
-      if (name.endsWith('/') || name.startsWith('/') || pathParts.some(part => part === '..')) continue;
-      const safeParts = pathParts.map(part => String(part).replace(/[<>:"|?*\\x00-\\x1f]/g, '_').trim()).filter(Boolean);
+      if (name.startsWith('/') || /^[a-zA-Z]:\//.test(name) || pathParts.some(part => part === '..')) continue;
+      const safeParts = pathParts.map(part => String(part).replace(/[<>:"|?*\x00-\x1f]/g, '_').trim()).filter(Boolean);
       if (!safeParts.length) continue;
+      const isDirectory = name.endsWith('/');
       const fileName = safeParts[safeParts.length - 1];
-      const directoryParts = safeParts.slice(0, -1);
+      const directoryParts = isDirectory ? safeParts : safeParts.slice(0, -1);
       const inheritedCategory = String(options.category || '').split('/').filter(Boolean);
       const categoryParts = [...inheritedCategory, ...directoryParts];
-      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
+
+      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) {
+        throw new Error('ZIP содержит повреждённый локальный заголовок: ' + name);
+      }
+      const localFlags = view.getUint16(localOffset + 6, true);
+      const localMethod = view.getUint16(localOffset + 8, true);
+      const localCrc = view.getUint32(localOffset + 14, true);
+      const localCompressedSize = view.getUint32(localOffset + 18, true);
+      const localUncompressedSize = view.getUint32(localOffset + 22, true);
       const localNameLength = view.getUint16(localOffset + 26, true);
       const localExtraLength = view.getUint16(localOffset + 28, true);
-      const dataStart = localOffset + 30 + localNameLength + localExtraLength;
-      if (dataStart + compressedSize > bytes.length) throw new Error('ZIP содержит повреждённый или обрезанный файл.');
+      const localNameStart = localOffset + 30;
+      const localExtraStart = localNameStart + localNameLength;
+      const dataStart = localExtraStart + localExtraLength;
+      if (dataStart > bytes.length || dataStart + compressedSize > bytes.length) throw new Error('ZIP содержит повреждённый или обрезанный файл: ' + name);
+      validateExtraFields(localExtraStart, localExtraLength, 'local header');
+      if (localFlags !== flags || localMethod !== method) throw new Error('Локальный заголовок не совпадает с центральным каталогом: ' + name);
+      if (localNameLength !== rawName.length) throw new Error('Имя файла в локальном заголовке не совпадает: ' + name);
+      for (let j = 0; j < rawName.length; j++) {
+        if (bytes[localNameStart + j] !== rawName[j]) throw new Error('Имя файла в локальном заголовке не совпадает: ' + name);
+      }
+      if (!(flags & 0x0008) && (localCrc !== expectedCrc || localCompressedSize !== compressedSize || localUncompressedSize !== uncompressedSize)) {
+        throw new Error('Размер или CRC локального заголовка не совпадает с каталогом ZIP: ' + name);
+      }
+      if (!isDirectory) {
+        if (uncompressedSize > 20 * 1024 * 1024) throw new Error('ZIP-файл слишком большой (лимит 20 МБ на распакованный файл): ' + name);
+        if (budget.totalBytes + uncompressedSize > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
+      }
       const compressed = bytes.slice(dataStart, dataStart + compressedSize);
       let data;
       if (method === 0) data = compressed;
-      else if (method === 8) {
-        if (typeof DecompressionStream === 'undefined') throw new Error('На этом WebView нет ZIP-дефлятора. Обнови Android System WebView и повтори импорт.');
-        try {
-          const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-          data = new Uint8Array(await new Response(stream).arrayBuffer());
-        } catch (error) { throw new Error('WebView не поддерживает распаковку DEFLATE в ZIP.'); }
-      } else continue;
-      if (uncompressedSize && data.length !== uncompressedSize) throw new Error('Размер файла после распаковки не совпал: ' + name);
-      if (data.length > 20 * 1024 * 1024) throw new Error('ZIP-файл слишком большой (лимит 20 МБ на распакованный файл).');
+      else {
+        if (typeof DecompressionStream === 'undefined' || typeof Blob === 'undefined'
+          || !Blob.prototype || typeof Blob.prototype.stream !== 'function') {
+          throw new Error('Этот Android WebView не поддерживает потоковую распаковку DEFLATE. Обнови Android System WebView или пересоздай архив без сжатия (Store).');
+        }
+        let stream;
+        try { stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw')); }
+        catch (error) { throw new Error('WebView не может открыть DEFLATE-поток: ' + (error.message || 'неподдерживаемый формат.')); }
+        const reader = stream.getReader();
+        const chunks = [];
+        let actualSize = 0;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          const chunk = part.value instanceof Uint8Array ? part.value : new Uint8Array(part.value);
+          actualSize += chunk.byteLength;
+          if (actualSize > 20 * 1024 * 1024 || budget.totalBytes + actualSize > 50 * 1024 * 1024) {
+            try { await reader.cancel(); } catch (_) {}
+            throw new Error('Распакованные данные превышают установленный лимит ZIP.');
+          }
+          chunks.push(chunk);
+        }
+        data = new Uint8Array(actualSize);
+        let writeOffset = 0;
+        for (const chunk of chunks) { data.set(chunk, writeOffset); writeOffset += chunk.byteLength; }
+      }
+      if (uncompressedSize !== data.length) throw new Error('Размер файла после распаковки не совпал: ' + name);
+      if (crc32(data) !== expectedCrc) throw new Error('Проверка CRC32 не пройдена: ' + name);
+      if (isDirectory) continue;
       budget.totalBytes += data.length;
       budget.files++;
       if (budget.totalBytes > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
       if (budget.files > 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
       const lower = fileName.toLowerCase();
       const entryCategory = categoryParts.join('/') || null;
-      if (lower.endsWith('.json')) entries.push({ name: safeParts.join('/'), text: new TextDecoder().decode(data), category: entryCategory });
-      else if (lower.endsWith('.zip')) {
-        budget.zipCount = (budget.zipCount || 0) + 1;
+      if (lower.endsWith('.json')) {
+        let text;
+        try { text = new TextDecoder('utf-8', { fatal: true }).decode(data); }
+        catch (_) { throw new Error('JSON-файл не является корректным UTF-8: ' + name); }
+        entries.push({ name: safeParts.join('/'), text, category: entryCategory });
+      } else if (lower.endsWith('.zip')) {
+        budget.zipCount++;
         const depth = Number(options.depth || 0);
         if (depth >= 3) throw new Error('Слишком глубокая вложенность ZIP (максимум 3 уровня).');
         const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
@@ -4558,6 +4755,7 @@ class DesignStudioModal extends Modal {
         }
       } else entries.push({ name: safeParts.join('/'), category: entryCategory, unknown: true });
     }
+    if (offset !== directoryOffset + directorySize) throw new Error('Размер центрального каталога ZIP не совпадает с фактическим.');
     if (entries.length > 2000) throw new Error('В ZIP слишком много файлов (лимит 2000 JSON).');
     entries.zipCount = budget.zipCount || 0;
     return entries;
@@ -4640,7 +4838,8 @@ class DesignStudioModal extends Modal {
           summary: 'Элементов: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length + ' · неизвестных: ' + unknownFiles.length,
           suggestedCategoryId: defaultCategoryNode?.id || '',
           suggestedName: manifestName || fileBase || defaultCategoryName || '',
-          categories: this.getCategories('palettes')
+          categories: this.getCategories('palettes'),
+          deferCreate: true
         });
         if (!choice) return;
         const duplicateRule = candidates.length ? await new Promise(resolve => {
@@ -4699,7 +4898,22 @@ class DesignStudioModal extends Modal {
             if (!segments.length) {
               const base = baseParentId ? this.getCategoryById(categoryKind, baseParentId) : null;
               if (base) return { name: base.name, id: base.id };
-              const fallback = await this.ensureCategory(categoryKind, path || LibraryModel.fallbackNameFor(categoryKind), '');
+              const fallbackName = categoryKind === 'backgrounds' ? 'Мои фоны'
+                : categoryKind === 'palettes' ? 'Мои палитры' : 'Мои стили';
+              const categories = this.plugin.userData.categories[categoryKind];
+              let fallback = categories.find(category => !category.parentId
+                && category.name.toLocaleLowerCase() === fallbackName.toLocaleLowerCase())
+                || categories.find(category => !category.parentId && category.protected === true)
+                || categories.find(category => !category.parentId);
+              if (!fallback) {
+                const uniqueName = esdsUniqueName(fallbackName, categories.filter(category => !category.parentId).map(category => category.name), 100);
+                const id = esdsUniqueId(slugify(uniqueName), categories.map(category => category.id));
+                const createdAt = new Date().toISOString();
+                fallback = { id, name: uniqueName, order: categories.filter(category => !category.parentId).length * 10,
+                  protected: false, parentId: '', createdAt, updatedAt: createdAt };
+                this.plugin.userData.categories[categoryKind] = [...categories, fallback];
+              }
+              if (categoryKind === 'palettes' && !destinationCategoryId) destinationCategoryId = fallback.id;
               return { name: fallback.name, id: fallback.id };
             }
             let parentId = baseParentId || '', leafName = '';
@@ -4713,9 +4927,11 @@ class DesignStudioModal extends Modal {
                 const siblingNames = categories.filter(cat => (cat.parentId || '') === (parentId || '')).map(cat => cat.name);
                 const uniqueName = esdsUniqueName(segment, siblingNames, 100);
                 const id = esdsUniqueId(slugify(uniqueName), categories.map(cat => cat.id));
-                current = { id, name: uniqueName, order: categories.filter(cat => (cat.parentId || '') === (parentId || '')).length * 10 + 10, protected: false, parentId: parentId || '' };
+                const createdAt = new Date().toISOString();
+                current = { id, name: uniqueName, order: categories.filter(cat => (cat.parentId || '') === (parentId || '')).length * 10 + 10, protected: false, parentId: parentId || '', createdAt, updatedAt: createdAt };
                 this.plugin.userData.categories[categoryKind] = [...categories, current];
               }
+              if (!parentId && !destinationCategoryId && categoryKind === 'palettes' && segments[0] === segment) destinationCategoryId = current.id;
               parentId = current.id;
               leafName = current.name;
             }
@@ -4729,8 +4945,6 @@ class DesignStudioModal extends Modal {
             const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
             const oldId=String(item.palette.id || '');
             const existing=itemArray(kind);
-            const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
-            if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
             const targetSpec = kind === 'background'
               ? { path: item.category ? [destinationPath, item.category].filter(Boolean).join('/') : destinationPath, parentId: '' }
               : item.category
@@ -4747,6 +4961,18 @@ class DesignStudioModal extends Modal {
                   : await ensureCategoryPath(categoryKindOf(kind), targetSpec.path, targetSpec.parentId);
                 if (!target) throw new Error('Не найдена категория назначения для ' + kind + '.');
                 categoryCache.set(cacheKey, target);
+              }
+              const duplicate=itemArray(kind).find(entry =>
+                (oldId && entry.id === oldId) ||
+                (String(entry.categoryId || '') === String(target.id) &&
+                  String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase())
+              );
+              if (duplicate && duplicateRule==='skip') {
+                this.plugin.userData=itemBefore;
+                categoryCache.clear();
+                skipped++;
+                progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName);
+                continue;
               }
               const payload=clone(item.data), imported=payload.background || payload.palette || payload;
               if(kind==='background') { imported.group=target.name; imported.category=target.name; imported.categoryId=target.id; payload.background=imported; }
@@ -4786,11 +5012,20 @@ class DesignStudioModal extends Modal {
               successes++;
             } catch(error) {
               this.plugin.userData=itemBefore;
+              categoryCache.clear();
               errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'});
             }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
           }
-          if (successes > 0) {
+          if (cancelled) {
+            this.plugin.userData = before;
+            categoryCache.clear();
+            verificationTargets.length = 0;
+            skipped += successes;
+            successes = 0;
+            replaced = 0;
+            this.plugin.refreshGeneratedStyles();
+          } else if (successes > 0) {
             const saved = await this.plugin.saveUserLibrary();
             if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
             // Read the persisted plugin data back before reporting success.
@@ -4817,13 +5052,24 @@ class DesignStudioModal extends Modal {
             });
             if (missing.length) throw new Error('Проверка сохранения ZIP-импорта не пройдена: ' + missing.slice(0,8).join('; '));
             this.plugin.refreshGeneratedStyles();
-            this.activeView='studio'; this.activeSection='palette'; this.paletteCategoryId=destinationCategoryId; this.paletteCategory=this.getCategoryById('palettes',destinationCategoryId)?.name||destination; this.bulkPaletteSelection.clear();
+            const containsPalettes = candidates.some(item => item.kind === 'palette');
+            this.activeView='studio'; this.activeSection=containsPalettes ? 'palette' : 'backgrounds';
+            this.paletteCategoryId=containsPalettes ? destinationCategoryId : null;
+            this.paletteCategory=containsPalettes ? (this.getCategoryById('palettes',destinationCategoryId)?.name||destination) : null;
+            this.bulkPaletteSelection.clear();
             this.render();
           }
           report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
         } catch(error) {
           this.plugin.userData=before;
-          try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
+          try {
+            const restored = await this.plugin.saveUserLibrary();
+            if (restored === false) this.plugin._libraryWriteBlocked = true;
+            this.plugin.refreshGeneratedStyles();
+          } catch (rollbackError) {
+            this.plugin._libraryWriteBlocked = true;
+            console.error('ESDS ZIP import rollback could not be verified:', rollbackError);
+          }
           throw error;
         } finally { progressModal.close(); }
         const durationText='';
@@ -6417,13 +6663,26 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         const stamp = new Date().toISOString().replace(/[:.]/g, '-');
         const backupPath = folder + '/esds-library-before-schema4-' + stamp + '.json';
         await adapter.write(backupPath, JSON.stringify(raw, null, 2));
-        await this.saveData(prepared);
-        const persistedRaw = await this.loadData();
-        if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('Не удалось перечитать библиотеку после миграции.');
-        const persisted = ensureLibraryShape(persistedRaw);
-        const persistedValidation = LibraryModel.validateLibraryV4(persisted);
-        if (!persistedValidation.valid || JSON.stringify(persisted) !== JSON.stringify(prepared)) {
-          throw new Error('Проверка data.json после миграции не пройдена: ' + (persistedValidation.errors || []).slice(0, 8).join(' '));
+        let persisted;
+        try {
+          await this.saveData(prepared);
+          const persistedRaw = await this.loadData();
+          if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('Не удалось перечитать библиотеку после миграции.');
+          persisted = ensureLibraryShape(persistedRaw);
+          const persistedValidation = LibraryModel.validateLibraryV4(persisted);
+          if (!persistedValidation.valid || JSON.stringify(persisted) !== JSON.stringify(prepared)) {
+            throw new Error('Проверка data.json после миграции не пройдена: ' + (persistedValidation.errors || []).slice(0, 8).join(' '));
+          }
+        } catch (migrationWriteError) {
+          try {
+            await this.saveData(raw);
+            const restored = await this.loadData();
+            if (!restored || JSON.stringify(restored) !== JSON.stringify(raw)) throw new Error('Исходные данные не подтверждены после rollback.');
+          } catch (rollbackError) {
+            this._libraryWriteBlocked = true;
+            console.error('ESDS schema migration rollback failed:', rollbackError);
+          }
+          throw new Error('Миграция не зафиксирована. Исходная резервная копия сохранена: ' + backupPath + '. ' + (migrationWriteError.message || 'Ошибка сохранения.'));
         }
         this.userData = persisted;
         new Notice('Библиотека обновлена до схемы 4. Резервная копия: ' + backupPath);
@@ -6452,6 +6711,29 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
   }
 
 
+  async preserveLibraryConflictSnapshot(reason, localSnapshot, remoteSnapshot, baseSnapshot) {
+    const local = clone(localSnapshot || this.userData || {});
+    const base = clone(baseSnapshot || this._libraryBaselineData || {});
+    const remote = clone(remoteSnapshot || {});
+    if (JSON.stringify(local) === JSON.stringify(base)) return null;
+    const adapter = this.app.vault.adapter;
+    const folder = 'ESDS Exports';
+    if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const path = folder + '/esds-sync-conflict-' + stamp + '.json';
+    const conflict = {
+      plugin: 'English Study Design Studio',
+      generatedAt: new Date().toISOString(),
+      reason: String(reason || 'external-data-conflict'),
+      note: 'Local unsaved state, last synchronized baseline, and external state are kept separately. No automatic merge was attempted.',
+      local,
+      baseline: base,
+      remote
+    };
+    await adapter.write(path, JSON.stringify(conflict, null, 2));
+    return path;
+  }
+
   async _enqueueLibraryCommit(label, expectedInput, rollbackInput) {
     const previous = this._libraryMutationQueue || Promise.resolve();
     const task = previous.catch(() => {}).then(async () => {
@@ -6470,11 +6752,14 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         if (latestRaw && typeof latestRaw === 'object') {
           const latest = ensureLibraryShape(LibraryModel.migrateLibraryToV4(latestRaw, DEFAULT_CATEGORIES).data);
           if (JSON.stringify(latest) !== JSON.stringify(this._libraryBaselineData || rollback)) {
+            const localPending = clone(expectedInput || this.userData);
+            const baseSnapshot = clone(this._libraryBaselineData || rollback);
+            const conflictPath = await this.preserveLibraryConflictSnapshot('save-detected-external-change', localPending, latest, baseSnapshot);
             this.userData = latest;
             this._libraryBaselineData = clone(latest);
             this._libraryBaseline = JSON.stringify(latest);
             if (this.activeStudioModal) this.activeStudioModal.render();
-            new Notice('Обнаружены внешние изменения библиотеки. Они загружены; повторите действие, чтобы применить его поверх актуальных данных.');
+            new Notice('Обнаружены внешние изменения библиотеки. Локальная версия сохранена: ' + (conflictPath || 'ESDS Exports') + '. Повторите действие поверх актуальных данных.');
             return false;
           }
         }
@@ -6549,10 +6834,13 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           const migrated = LibraryModel.migrateLibraryToV4(fresh, DEFAULT_CATEGORIES);
           const canonical = ensureLibraryShape(migrated.data);
           if (JSON.stringify(canonical) !== JSON.stringify(this._libraryBaselineData || this.userData)) {
+            const localPending = clone(this.userData);
+            const baseSnapshot = clone(this._libraryBaselineData || this.userData);
+            const conflictPath = await this.preserveLibraryConflictSnapshot('mutation-detected-external-change', localPending, canonical, baseSnapshot);
             this.userData = canonical;
             this._libraryBaselineData = clone(canonical);
             if (this.activeStudioModal) this.activeStudioModal.render();
-            new Notice('Обнаружены внешние изменения библиотеки. Они загружены; повторите действие, чтобы применить его поверх актуальных данных.');
+            new Notice('Обнаружены внешние изменения библиотеки. Локальная версия сохранена: ' + (conflictPath || 'ESDS Exports') + '. Повторите действие поверх актуальных данных.');
             return false;
           }
           this._libraryBaseline = JSON.stringify(canonical);
@@ -6620,11 +6908,14 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       if (!validation.valid) throw new Error(validation.errors.slice(0, 8).join(' '));
       const changed = JSON.stringify(next) !== JSON.stringify(this._libraryBaselineData || this.userData);
       if (changed) {
+        const conflictPath = await this.preserveLibraryConflictSnapshot('refreshLibraryFromDisk', this.userData, next, this._libraryBaselineData || this.userData);
         this.userData = next;
         this._libraryBaselineData = clone(next);
         this._libraryBaseline = JSON.stringify(next);
         if (this.activeStudioModal) this.activeStudioModal.render();
-        new Notice('Перед операцией загружены актуальные изменения библиотеки из data.json / Sync.');
+        new Notice(conflictPath
+          ? 'Перед операцией загружены актуальные данные. Локальная версия сохранена: ' + conflictPath
+          : 'Перед операцией загружены актуальные изменения библиотеки из data.json / Sync.');
       }
       return true;
     } catch (error) {
@@ -6647,12 +6938,17 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         const validation = LibraryModel.validateLibraryV4(next);
         if (!validation.valid) throw new Error(validation.errors.slice(0, 5).join(' '));
         if (JSON.stringify(next) === JSON.stringify(this._libraryBaselineData || this.userData)) return;
+        const localSnapshot = clone(this.userData);
+        const baseSnapshot = clone(this._libraryBaselineData || this.userData);
+        const conflictPath = await this.preserveLibraryConflictSnapshot('onExternalSettingsChange', localSnapshot, next, baseSnapshot);
         this.userData = next;
         this._libraryBaselineData = clone(next);
         this._libraryBaseline = JSON.stringify(next);
         this._libraryWriteBlocked = false;
         if (this.activeStudioModal) this.activeStudioModal.render();
-        new Notice('Библиотека обновлена из внешних изменений / Obsidian Sync.');
+        new Notice(conflictPath
+          ? 'Библиотека обновлена из Sync. Локальная несинхронизированная версия сохранена отдельно: ' + conflictPath
+          : 'Библиотека обновлена из внешних изменений / Obsidian Sync.');
       } catch (error) {
         this._libraryWriteBlocked = true;
         console.error('ESDS external settings reload failed:', error);
@@ -6781,103 +7077,254 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
   openStudio() { const modal = new DesignStudioModal(this.app, this); this.activeStudioModal = modal; modal.open(); }
   async exportLibraryDiagnostics() {
     try {
+      // Read the actual stored settings before ensureLibraryShape or migration changes them.
       const raw = await this.loadData();
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
         throw new Error('data.json не удалось прочитать; диагностика по пустым данным запрещена.');
       }
       const includeNames = confirm('Диагностика содержит названия ваших палитр, фонов и категорий. Включить реальные названия в локальный JSON-отчёт? Нажмите «Отмена», чтобы экспортировать анонимизированный отчёт.');
+      const now = new Date();
+      const generatedAt = now.toISOString();
+      const userAgent = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+      const platformLabel = /android/i.test(userAgent) ? 'Android'
+        : /iphone|ipad|ipod/i.test(userAgent) ? 'iOS'
+          : /windows/i.test(userAgent) ? 'Windows'
+            : /macintosh|mac os/i.test(userAgent) ? 'macOS'
+              : /linux/i.test(userAgent) ? 'Linux' : 'unknown';
+      const chromeVersion = (userAgent.match(/(?:Chrome|CriOS)\/([0-9.]+)/i) || [])[1] || null;
       const kinds = ['palettes', 'backgrounds', 'blockStyles'];
       const details = {};
       let problemCount = 0;
+      const collectionStats = {};
+
       for (const kind of kinds) {
         const categories = raw.categories && Array.isArray(raw.categories[kind]) ? raw.categories[kind] : [];
-        const items = Array.isArray(raw[kind]) ? raw[kind] : [];
-        const categoryIds = new Set(categories.filter(node => node && node.id).map(node => String(node.id)));
-        const duplicateIds = [];
+        const itemKey = kind;
+        const items = Array.isArray(raw[itemKey]) ? raw[itemKey] : [];
+        const categoryById = new Map();
         const idGroups = new Map();
+        const nameGroups = new Map();
         const siblingNameGroups = new Map();
+        const emptyCategoryIds = [];
+        const invalidCategoryIds = [];
+
+        for (const node of categories) {
+          if (!node || typeof node !== 'object' || Array.isArray(node)) continue;
+          const id = typeof node.id === 'string' ? node.id.trim() : '';
+          if (!id) {
+            invalidCategoryIds.push({ id: node.id === undefined ? null : node.id, name: includeNames ? (node.name || '') : undefined });
+            continue;
+          }
+          if (!idGroups.has(id)) idGroups.set(id, []);
+          idGroups.get(id).push(node);
+          if (!categoryById.has(id)) categoryById.set(id, node);
+          const normalizedName = String(node.name || '').trim().toLocaleLowerCase();
+          if (normalizedName) {
+            if (!nameGroups.has(normalizedName)) nameGroups.set(normalizedName, []);
+            nameGroups.get(normalizedName).push(node);
+            const parentId = typeof node.parentId === 'string' ? node.parentId : '';
+            const siblingKey = parentId + '\u0000' + normalizedName;
+            if (!siblingNameGroups.has(siblingKey)) siblingNameGroups.set(siblingKey, []);
+            siblingNameGroups.get(siblingKey).push(node);
+          }
+        }
+
+        const duplicateCategoryIds = [];
+        idGroups.forEach((nodes, id) => {
+          if (nodes.length > 1) duplicateCategoryIds.push({
+            id,
+            count: nodes.length,
+            names: includeNames ? nodes.map(node => String(node.name || '')) : undefined
+          });
+        });
+        const duplicateSiblingNames = [];
+        siblingNameGroups.forEach((nodes, key) => {
+          if (nodes.length > 1) duplicateSiblingNames.push({
+            parentId: key.split('\u0000')[0] || '',
+            name: includeNames ? String(nodes[0].name || '') : undefined,
+            categoryIds: nodes.map(node => String(node.id || ''))
+          });
+        });
+        const duplicateNamesAcrossBranches = [];
+        nameGroups.forEach(nodes => {
+          const parents = new Set(nodes.map(node => String(node.parentId || '')));
+          if (nodes.length > 1 && parents.size > 1) duplicateNamesAcrossBranches.push({
+            name: includeNames ? String(nodes[0].name || '') : undefined,
+            categoryIds: nodes.map(node => String(node.id || '')),
+            parentIds: nodes.map(node => String(node.parentId || ''))
+          });
+        });
+
+        const orphanParents = [];
+        const selfParents = [];
+        const cycles = [];
+        const categoryPath = node => {
+          const parts = [];
+          const seen = new Set();
+          let current = node;
+          while (current && current.id && !seen.has(String(current.id)) && parts.length < 64) {
+            seen.add(String(current.id));
+            parts.unshift(String(includeNames ? (current.name || '') : current.id));
+            current = current.parentId ? categoryById.get(String(current.parentId)) : null;
+          }
+          return parts.join('/');
+        };
         for (const node of categories) {
           if (!node || typeof node !== 'object') continue;
           const id = String(node.id || '');
-          if (id) {
-            if (!idGroups.has(id)) idGroups.set(id, []);
-            idGroups.get(id).push(String(node.name || ''));
-          }
           const parentId = typeof node.parentId === 'string' ? node.parentId : '';
-          const key = parentId + '|' + String(node.name || '').trim().toLocaleLowerCase();
-          if (!siblingNameGroups.has(key)) siblingNameGroups.set(key, []);
-          siblingNameGroups.get(key).push(id || '[missing-id]');
-        }
-        idGroups.forEach((names, id) => { if (names.length > 1) duplicateIds.push({ id, names: includeNames ? names : undefined, count: names.length }); });
-        const duplicateSiblingNames = [];
-        siblingNameGroups.forEach((ids, key) => {
-          if (ids.length > 1) duplicateSiblingNames.push({
-            parentId: key.split('|')[0] || '',
-            name: includeNames ? key.slice(key.indexOf('|') + 1) : undefined,
-            categoryIds: ids
-          });
-        });
-        const orphanParents = categories.filter(node => node && node.parentId && !categoryIds.has(String(node.parentId)))
-          .map(node => ({ id: node.id || null, parentId: node.parentId, name: includeNames ? node.name : undefined }));
-        const orphanItems = [];
-        const itemWithoutId = [];
-        const categoryReferenceCounts = new Map();
-        for (const item of items) {
-          if (!item || typeof item !== 'object') continue;
-          const id = typeof item.categoryId === 'string' ? item.categoryId : '';
-          if (!item.id) itemWithoutId.push({ name: includeNames ? (item.name || item.label || '') : undefined });
-          if (!id || !categoryIds.has(id)) {
-            orphanItems.push({
-              id: item.id || null,
-              name: includeNames ? (item.name || item.label || '') : undefined,
-              categoryId: id || null,
-              legacyCategory: includeNames ? (item.group || item.category || '') : undefined
-            });
-          } else categoryReferenceCounts.set(id, (categoryReferenceCounts.get(id) || 0) + 1);
-        }
-        const emptyCategories = categories.filter(node => node && node.id && !categoryReferenceCounts.get(String(node.id)))
-          .map(node => ({ id: node.id, name: includeNames ? node.name : undefined, parentId: node.parentId || '' }));
-        const cycles = [];
-        const byId = new Map(categories.filter(node => node && node.id).map(node => [String(node.id), node]));
-        for (const node of categories) {
-          if (!node || !node.id) continue;
-          const seen = new Set([String(node.id)]);
-          let cursor = node;
-          while (cursor && cursor.parentId && byId.has(String(cursor.parentId))) {
-            const parentId = String(cursor.parentId);
-            if (seen.has(parentId)) { cycles.push({ categoryId: node.id, at: parentId }); break; }
-            seen.add(parentId);
-            cursor = byId.get(parentId);
+          if (parentId && parentId === id) selfParents.push({ id: id || null, name: includeNames ? (node.name || '') : undefined });
+          else if (parentId && !categoryById.has(parentId)) orphanParents.push({ id: id || null, parentId, name: includeNames ? (node.name || '') : undefined });
+          if (id) {
+            const seen = new Set([id]);
+            let current = node;
+            while (current && current.parentId && categoryById.has(String(current.parentId))) {
+              const nextId = String(current.parentId);
+              if (seen.has(nextId)) {
+                cycles.push({ categoryId: id, at: nextId });
+                break;
+              }
+              seen.add(nextId);
+              current = categoryById.get(nextId);
+            }
           }
         }
-        details[kind] = {
-          categories: categories.map(node => ({
-            id: node?.id || null,
-            name: includeNames ? (node?.name || '') : undefined,
-            parentId: typeof node?.parentId === 'string' ? node.parentId : null,
-            protected: node?.protected === true
-          })),
-          items: items.map(item => ({
-            id: item?.id || null,
-            name: includeNames ? (item?.name || item?.label || '') : undefined,
-            categoryId: typeof item?.categoryId === 'string' ? item.categoryId : null,
-            category: includeNames ? (item?.category || item?.group || '') : undefined
-          })),
-          orphanParents,
-          orphanItems,
-          duplicateCategoryIds: duplicateIds,
-          duplicateSiblingNames,
-          itemWithoutId,
-          categoryCycles: cycles,
-          emptyCategories
+
+        const directCounts = new Map(categories.filter(node => node && node.id).map(node => [String(node.id), 0]));
+        const orphanItems = [];
+        const itemsWithoutCategoryId = [];
+        const itemsWithoutId = [];
+        const itemIdGroups = new Map();
+        const displayNameMismatches = [];
+        for (const item of items) {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+          const itemId = typeof item.id === 'string' ? item.id.trim() : '';
+          if (!itemId) itemsWithoutId.push({ name: includeNames ? (item.name || item.label || '') : undefined });
+          else {
+            if (!itemIdGroups.has(itemId)) itemIdGroups.set(itemId, []);
+            itemIdGroups.get(itemId).push(item);
+          }
+          const categoryId = typeof item.categoryId === 'string' ? item.categoryId : '';
+          if (!categoryId) {
+            itemsWithoutCategoryId.push({
+              id: itemId || null,
+              name: includeNames ? (item.name || item.label || '') : undefined,
+              category: includeNames ? (item.category || '') : undefined,
+              group: includeNames ? (item.group || '') : undefined
+            });
+            continue;
+          }
+          const category = categoryById.get(categoryId);
+          if (!category) {
+            orphanItems.push({ id: itemId || null, categoryId, name: includeNames ? (item.name || item.label || '') : undefined });
+            continue;
+          }
+          directCounts.set(categoryId, (directCounts.get(categoryId) || 0) + 1);
+          const expected = String(category.name || '').trim();
+          const fields = kind === 'backgrounds' ? ['group', 'category'] : ['category'];
+          const mismatched = fields.filter(field => typeof item[field] === 'string'
+            && item[field].trim() && item[field].trim() !== expected);
+          if (mismatched.length) displayNameMismatches.push({
+            id: itemId || null,
+            categoryId,
+            fields: mismatched,
+            actual: includeNames ? Object.fromEntries(mismatched.map(field => [field, item[field]])) : undefined,
+            expected: includeNames ? expected : undefined
+          });
+        }
+        const duplicateItemIds = [];
+        itemIdGroups.forEach((rows, id) => { if (rows.length > 1) duplicateItemIds.push({ id, count: rows.length }); });
+
+        const descendantIds = (rootId) => {
+          const found = new Set();
+          const queue = [String(rootId)];
+          while (queue.length) {
+            const parentId = queue.shift();
+            for (const child of categories) {
+              if (!child || String(child.parentId || '') !== parentId || !child.id) continue;
+              const childId = String(child.id);
+              if (found.has(childId) || childId === String(rootId)) continue;
+              found.add(childId);
+              queue.push(childId);
+            }
+          }
+          return found;
         };
-        problemCount += orphanParents.length + orphanItems.length + duplicateIds.length + duplicateSiblingNames.length + itemWithoutId.length + cycles.length;
+        const categoryCounts = categories.filter(node => node && node.id).map(node => {
+          const id = String(node.id);
+          const direct = directCounts.get(id) || 0;
+          const descendants = descendantIds(id);
+          let aggregate = direct;
+          descendants.forEach(childId => { aggregate += directCounts.get(childId) || 0; });
+          const path = categoryPath(node);
+          return {
+            id,
+            name: includeNames ? String(node.name || '') : undefined,
+            parentId: String(node.parentId || ''),
+            path: includeNames ? path : undefined,
+            order: Number.isFinite(Number(node.order)) ? Number(node.order) : null,
+            protected: node.protected === true,
+            directItems: direct,
+            aggregateItems: aggregate,
+            hasItemsOnlyInDescendants: direct === 0 && aggregate > 0
+          };
+        });
+        const emptyCategories = categoryCounts.filter(node => node.aggregateItems === 0)
+          .map(node => ({ id: node.id, name: node.name, parentId: node.parentId, path: node.path }));
+        const descendantOnlyCategories = categoryCounts.filter(node => node.hasItemsOnlyInDescendants)
+          .map(node => ({ id: node.id, name: node.name, parentId: node.parentId, path: node.path, aggregateItems: node.aggregateItems }));
+        const categoryExport = categories.map(node => ({
+          id: node?.id || null,
+          name: includeNames ? (node?.name || '') : undefined,
+          parentId: typeof node?.parentId === 'string' ? node.parentId : '',
+          protected: node?.protected === true,
+          order: Number.isFinite(Number(node?.order)) ? Number(node.order) : null
+        }));
+        const itemExport = items.map(item => ({
+          id: item?.id || null,
+          name: includeNames ? (item?.name || item?.label || '') : undefined,
+          categoryId: typeof item?.categoryId === 'string' ? item.categoryId : null,
+          category: includeNames ? (item?.category || '') : undefined,
+          group: kind === 'backgrounds' && includeNames ? (item?.group || '') : undefined
+        }));
+        details[kind] = {
+          categories: categoryExport,
+          items: itemExport,
+          invalidCategoryIds,
+          duplicateCategoryIds,
+          duplicateSiblingNames,
+          duplicateNamesAcrossBranches,
+          orphanParents,
+          selfParents,
+          categoryCycles: cycles,
+          itemsWithoutId,
+          duplicateItemIds,
+          itemsWithoutCategoryId,
+          orphanItems,
+          displayNameMismatches,
+          categoryCounts,
+          emptyCategories,
+          descendantOnlyCategories
+        };
+        collectionStats[kind] = {
+          items: items.length,
+          categories: categories.length,
+          itemsWithCategoryId: items.length - itemsWithoutCategoryId.length,
+          invalidCategoryReferences: orphanItems.length,
+          categoriesWithoutAnyItems: emptyCategories.length
+        };
+        problemCount += invalidCategoryIds.length + duplicateCategoryIds.length + duplicateSiblingNames.length
+          + duplicateNamesAcrossBranches.length + orphanParents.length + selfParents.length + cycles.length
+          + itemsWithoutId.length + duplicateItemIds.length + itemsWithoutCategoryId.length
+          + orphanItems.length + displayNameMismatches.length;
       }
+
       let migrationPreview = null;
       try {
         const migrated = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES);
+        const validation = LibraryModel.validateLibraryV4(migrated.data);
         migrationPreview = {
-          valid: LibraryModel.validateLibraryV4(migrated.data).valid,
+          valid: validation.valid,
           schemaFrom: migrated.report.schemaFrom,
           assignedById: migrated.report.assignedById,
           assignedByPath: migrated.report.assignedByPath,
@@ -6891,35 +7338,50 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       } catch (error) {
         migrationPreview = { valid: false, error: error.message || 'Ошибка миграции' };
       }
+
       const report = {
         plugin: 'English Study Design Studio',
-        generatedAt: new Date().toISOString(),
+        pluginVersion: this.manifest && this.manifest.version || null,
+        generatedAt,
         sourceSchemaVersion: raw.schemaVersion || 1,
         requiredSchemaVersion: 4,
         includesRealNames: includeNames,
-        counts: {
-          palettes: (raw.palettes || []).length,
-          backgrounds: (raw.backgrounds || []).length,
-          blockStyles: (raw.blockStyles || []).length,
-          categories: kinds.reduce((sum, kind) => sum + ((raw.categories && raw.categories[kind]) || []).length, 0)
+        environment: {
+          obsidianVersion: this.app && this.app.version || null,
+          platform: platformLabel,
+          isMobile: !!(this.app && this.app.isMobile),
+          userAgent: userAgent || null,
+          webView: { engine: chromeVersion ? 'Chromium' : null, version: chromeVersion }
         },
+        counts: {
+          palettes: Array.isArray(raw.palettes) ? raw.palettes.length : 0,
+          backgrounds: Array.isArray(raw.backgrounds) ? raw.backgrounds.length : 0,
+          blockStyles: Array.isArray(raw.blockStyles) ? raw.blockStyles.length : 0,
+          categories: kinds.reduce((sum, kind) => sum + (raw.categories && Array.isArray(raw.categories[kind]) ? raw.categories[kind].length : 0), 0)
+        },
+        collectionStats,
         categories: details,
         migrationPreview,
-        problemCount
+        problemCount,
+        reportSizeBytes: 0
       };
-      const adapter = this.app.vault.adapter, folder = 'ESDS Exports';
+      const adapter = this.app.vault.adapter;
+      const folder = 'ESDS Exports';
       if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const stamp = generatedAt.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, '').replace('T', '-');
+      let serialized = JSON.stringify(report, null, 2);
+      for (let pass = 0; pass < 3; pass++) {
+        report.reportSizeBytes = new TextEncoder().encode(serialized).length;
+        serialized = JSON.stringify(report, null, 2);
+      }
       const path = folder + '/esds-diagnostics-' + stamp + '.json';
-      await adapter.write(path, JSON.stringify(report, null, 2));
+      await adapter.write(path, serialized);
       new Notice('Диагностика сохранена: ' + path + ' · проблем найдено: ' + problemCount);
     } catch (error) {
       console.error('ESDS diagnostics export failed:', error);
       new Notice('Не удалось экспортировать диагностику: ' + (error.message || 'ошибка чтения/записи.'));
     }
   }
-
-
   async exportLibrary() {
     try {
       const adapter = this.app.vault.adapter;

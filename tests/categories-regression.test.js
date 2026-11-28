@@ -308,6 +308,93 @@ test('aggregate counts include all descendants exactly once', () => {
   assert.equal(counts.aggregate.get(grand.id), 1);
 });
 
+
+test('migration does not guess when category IDs are duplicated', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [
+      { id: 'dup', name: 'First', parentId: '' },
+      { id: 'dup', name: 'Second', parentId: '' },
+      { id: 'child', name: 'Child', parentId: 'dup' }
+    ], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p-ambiguous', name: 'Ambiguous', categoryId: 'dup' }]
+  }, defaults);
+  assert.notEqual(result.data.palettes[0].categoryId, 'dup');
+  assert.equal(result.report.issues.some(issue => issue.type === 'ambiguous-item-category-id'), true);
+  assert.equal(result.report.issues.some(issue => issue.type === 'ambiguous-parent-id'), true);
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+});
+
+test('migration remaps a user category colliding with a system ID and keeps its item attached', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [
+      { id: 'mine-p', name: 'My custom folder', parentId: '' },
+      { id: 'child', name: 'Child', parentId: 'mine-p' }
+    ], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'custom-item', name: 'Custom', categoryId: 'mine-p', category: 'My custom folder' }]
+  }, defaults);
+  const customRoot = result.data.categories.palettes.find(node => node.name === 'My custom folder');
+  const customChild = result.data.categories.palettes.find(node => node.name === 'Child');
+  const systemRoot = result.data.categories.palettes.find(node => node.id === 'mine-p');
+  assert.ok(customRoot && customChild && systemRoot);
+  assert.notEqual(customRoot.id, 'mine-p');
+  assert.equal(customChild.parentId, customRoot.id);
+  assert.equal(result.data.palettes[0].categoryId, customRoot.id);
+});
+
+test('moving a category into a parent that already has the same child name is rejected', () => {
+  const data = library();
+  const first = Model.createCategory(data, 'palettes', 'First');
+  const second = Model.createCategory(data, 'palettes', 'Second');
+  const childA = Model.createCategory(data, 'palettes', 'Shared', first.id);
+  Model.createCategory(data, 'palettes', 'Shared', second.id);
+  assert.throws(() => Model.moveCategory(data, 'palettes', childA.id, second.id), error => {
+    assert.equal(error.code, 'CATEGORY_NAME_EXISTS');
+    assert.equal(error.suggestedName, 'Shared (2)');
+    return true;
+  });
+});
+
+
+test('migration assigns stable IDs to old items with missing or duplicate IDs', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [{ id: 'my-category', name: 'My category' }], backgrounds: [], blockStyles: [] },
+    palettes: [
+      { name: 'Legacy one', category: 'My category' },
+      { id: 'repeated', name: 'First repeated', categoryId: 'my-category' },
+      { id: 'repeated', name: 'Second repeated', categoryId: 'my-category' }
+    ],
+    backgrounds: [], blockStyles: []
+  }, defaults);
+  const items = result.data.palettes;
+  assert.ok(items.every(item => typeof item.id === 'string' && item.id));
+  assert.equal(new Set(items.map(item => item.id)).size, items.length);
+  assert.equal(items[1].id, 'repeated');
+  assert.notEqual(items[2].id, 'repeated');
+  assert.equal(result.report.issues.some(issue => issue.type === 'missing-item-id'), true);
+  assert.equal(result.report.issues.some(issue => issue.type === 'duplicate-item-id'), true);
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+  const again = Model.migrateLibraryToV4(result.data, defaults);
+  assert.deepEqual(again.data, result.data);
+});
+
+
+test('generated legacy item IDs retain the CSS prefix for each collection type', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [], backgrounds: [], blockStyles: [] },
+    palettes: [{ name: 'Old palette', category: 'Мои палитры' }],
+    backgrounds: [{ name: 'Old background', group: 'Мои фоны' }],
+    blockStyles: [{ name: 'Old block style', category: 'Мои стили' }]
+  }, defaults);
+  assert.match(result.data.palettes[0].id, /^user-/);
+  assert.match(result.data.backgrounds[0].id, /^bg-custom-/);
+  assert.match(result.data.blockStyles[0].id, /^user-blocks-/);
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+});
+
 test('validator rejects items with missing categoryId and categories with dangling parentId', () => {
   const data = library();
   data.palettes.push({ id: 'missing-link', name: 'Bad' });
@@ -327,6 +414,45 @@ test('fallback categories are created for orphan items and all items have catego
   assert.equal(result.data.backgrounds[0].categoryId, 'mine-b');
   assert.equal(result.data.blockStyles[0].categoryId, 'mine-s');
   assert.equal(Model.validateLibraryV4(result.data).valid, true);
+});
+
+
+test('diagnostic command exports raw categories, environment, mismatch and tree statistics', () => {
+  const start = mainSource.indexOf('async exportLibraryDiagnostics()');
+  const end = mainSource.indexOf('\n  async exportLibrary()', start);
+  const diagnosticSource = mainSource.slice(start, end);
+  assert.notEqual(start, -1);
+  assert.match(mainSource, /ESDS: экспорт диагностики/);
+  assert.match(diagnosticSource, /const raw = await this\.loadData\(\)/);
+  assert.match(diagnosticSource, /includesRealNames/);
+  assert.match(mainSource, /duplicateNamesAcrossBranches/);
+  assert.match(mainSource, /displayNameMismatches/);
+  assert.match(mainSource, /descendantOnlyCategories/);
+  assert.match(mainSource, /reportSizeBytes/);
+  assert.match(mainSource, /obsidianVersion/);
+  assert.match(mainSource, /webView/);
+  assert.match(mainSource, /order: Number\.isFinite\(Number\(node\?\.order\)\)/);
+});
+
+
+test('all user-facing favorites and application actions use verified library mutation results', () => {
+  const actionBlocks = [
+    mainSource.slice(mainSource.indexOf('async activateBlockStyle('), mainSource.indexOf('allPalettes()', mainSource.indexOf('async activateBlockStyle('))),
+    mainSource.slice(mainSource.indexOf('async toggleItemFavorite('), mainSource.indexOf('renderFavoriteItems(parent)', mainSource.indexOf('async toggleItemFavorite('))),
+    mainSource.slice(mainSource.indexOf('async applySelected()'), mainSource.indexOf('\n  async recordRecent()', mainSource.indexOf('async applySelected()')))
+  ];
+  for (const block of actionBlocks) {
+    assert.match(block, /mutateLibrary\(/);
+    assert.doesNotMatch(block, /saveUserLibrary\(/);
+  }
+  assert.match(mainSource, /Удаление из избранного[\s\S]{0,400}if \(!saved\) return;/);
+  assert.match(mainSource, /Удаление сочетания из избранного[\s\S]{0,400}if \(saved\) this\.render\(\)/);
+});
+
+test('ZIP creation of a new destination is deferred and cancellation restores the pre-import snapshot', () => {
+  assert.match(mainSource, /deferCreate: true/);
+  assert.match(mainSource, /options\.deferCreate === true/);
+  assert.match(mainSource, /if \(cancelled\) \{[\s\S]{0,500}this\.plugin\.userData = before/);
 });
 
 test('production main.js embeds the exact tested category model', () => {
