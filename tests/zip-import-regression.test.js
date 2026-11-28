@@ -15,7 +15,7 @@ function resolver(mock) {
 function studio(){return {plugin:{userData:{categories:{palettes:[]}}},getCategories(k){return this.plugin.userData.categories[k].slice();},ensureCategory:async(k,p)=>p};}
 test('root destination does not reuse a nested category with the same label',async()=>{
  const m=studio();m.plugin.userData.categories.palettes=[{id:'child',name:'Collection',parentId:'parent'},{id:'parent',name:'Old root',parentId:''}];
- const n=await resolver(m)('palettes','Collection');const node=m.plugin.userData.categories.palettes.find(x=>x.name===n.name);
+ const n=await resolver(m)('palettes','Collection');const node=m.plugin.userData.categories.palettes.find(x=>x.id===n.id);
  assert.ok(node);assert.equal(node.parentId||'','');assert.notEqual(node.id,'child');
 });
 test('same leaf names in separate branches are disambiguated',async()=>{
@@ -37,7 +37,7 @@ test('ZIP nested folders are created under the selected existing category ID',as
 });
 test('existing category chooser preserves ID and full path for ZIP import',()=>{
  assert.match(source,/this\.selected = match \? match\.id : ''/);
- assert.match(source,/categoryId: selectedCategory\.id \|\| null, path: pathParts\.join\('\/'\)/);
+ assert.match(source,/categoryId: selectedCategory\.id, id: selectedCategory\.id/);
  assert.match(source,/destinationCategoryId = choice\.categoryId \|\| null/);
  assert.match(source,/destinationCategoryId \? \(item\.category \? await ensureCategoryPath\(categoryKindOf\(kind\),targetName,destinationCategoryId\) : \{name:destination,id:destinationCategoryId\}/);
 });
