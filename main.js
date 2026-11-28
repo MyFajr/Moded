@@ -3326,7 +3326,7 @@ class DesignStudioModal extends Modal {
             const target = await this.ensureCategory('palettes', choice.name);
             (this.plugin.userData.palettes || []).forEach(p => { if (ids.includes(p.id)) { p.category = target; p.updatedAt = new Date().toISOString(); } });
             if (await this.plugin.saveUserLibrary() === false) throw new Error('Сохранение не удалось');
-            this.plugin.refreshGeneratedStyles(); this.bulkPaletteSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); new Notice('Перемещено палитр: ' + ids.length);
+            this.plugin.refreshGeneratedStyles(); this.bulkPaletteSelection.clear(); this.paletteCategory=target; search.value=''; this.paletteSearchText=''; renderDirectory(''); new Notice('Перемещено палитр: ' + ids.length);
           } catch(error) { this.plugin.userData=before; renderDirectory((search.value || '').trim().toLocaleLowerCase()); new Notice('Ошибка перемещения: '+(error.message||'неизвестно')); }
         });
         const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button' } });
@@ -3692,7 +3692,7 @@ class DesignStudioModal extends Modal {
             (this.plugin.userData.backgrounds || []).forEach(bg => { if (selectedIds.includes(bg.id)) { bg.group = target; bg.category = target; bg.updatedAt = new Date().toISOString(); } });
             const saved = await this.plugin.saveUserLibrary();
             if (!saved) throw new Error('Сохранение не удалось');
-            this.plugin.refreshGeneratedStyles(); this.bulkBackgroundSelection.clear(); this.render(); new Notice('Перемещено фонов: ' + selectedIds.length);
+            this.plugin.refreshGeneratedStyles(); this.bulkBackgroundSelection.clear(); this.backgroundCategory=target; search.value=''; this.searchText=''; this.render(); new Notice('Перемещено фонов: ' + selectedIds.length);
           } catch (error) { this.plugin.userData = before; this.render(); new Notice('Ошибка перемещения: ' + (error.message || 'неизвестно')); }
         });
         const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button' } });
