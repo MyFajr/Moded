@@ -4328,6 +4328,7 @@ class DesignStudioModal extends Modal {
           for (let i=0;i<candidates.length;i++) {
             if (cancelled) { skipped += candidates.length-i; break; }
             const item=candidates[i], kind=item.kind || 'palette';
+            const itemBefore=clone(this.plugin.userData);
             const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
             const oldId=String(item.palette.id || '');
             const existing=itemArray(kind);
@@ -4374,7 +4375,10 @@ class DesignStudioModal extends Modal {
                 if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
-            } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
+            } catch(error) {
+              this.plugin.userData=itemBefore;
+              errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'});
+            }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
           }
           if (successes > 0) {
