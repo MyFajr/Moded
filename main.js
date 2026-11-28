@@ -4452,8 +4452,9 @@ class DesignStudioModal extends Modal {
       const dataStart = localOffset + 30 + localNameLength + localExtraLength;
       if (dataStart + compressedSize > bytes.length) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP содержит повреждённый или обрезанный файл'}); continue; }
       if (budget.files >= 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
-      if (uncompressedSize > maxFileBytes) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP содержит файл больше лимита ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ'}); continue; }
-      if (budget.totalBytes + uncompressedSize > (budget.maxTotalBytes || maxTotalBytes)) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Превышен общий лимит распакованного архива'}); continue; }
+      const declaredSize=method===0?compressedSize:uncompressedSize;
+      if (declaredSize > maxFileBytes) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP содержит файл больше лимита ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ'}); continue; }
+      if (budget.totalBytes + declaredSize > (budget.maxTotalBytes || maxTotalBytes)) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Превышен общий лимит распакованного архива'}); continue; }
       const compressed = bytes.slice(dataStart, dataStart + compressedSize);
       let data;
       if (method === 0) data = compressed;
@@ -4477,7 +4478,7 @@ class DesignStudioModal extends Modal {
           entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:error&&error.message?error.message:'Ошибка распаковки ZIP'});continue;
         }
       } else { entries.push({name:safeParts.join('/'),category:entryCategory,unknown:true}); continue; }
-      if (uncompressedSize && data.length !== uncompressedSize) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Размер файла после распаковки не совпал'}); continue; }
+      if (data.length !== uncompressedSize) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Размер файла после распаковки не совпал'}); continue; }
       if(zipSettings.validateCrc!==false&&calculateCrc(data)!==expectedCrc){entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'CRC не совпадает: файл повреждён'});continue;}
       if (data.length > maxFileBytes) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP-файл слишком большой (лимит ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ на распакованный файл)'}); continue; }
       budget.totalBytes += data.length;
