@@ -4639,8 +4639,7 @@ class DesignStudioModal extends Modal {
                 const idx=list.findIndex(entry=>entry.id===duplicate.id);
                 if(idx>=0)list[idx]=replacement;
                 if(this.selectedBackground && this.selectedBackground.id===duplicate.id) this.selectedBackground=replacement;
-                const saved=await this.plugin.saveUserLibrary(); if(!saved)throw new Error('Не удалось сохранить заменённый фон');
-                this.plugin.refreshGeneratedStyles(); replaced++;
+                replaced++;
               } else {
                 if(duplicate && duplicateRule==='replace' && kind==='palette') {
                   imported.id=duplicate.id; imported.name=duplicate.name; imported.category=target;
@@ -4659,6 +4658,7 @@ class DesignStudioModal extends Modal {
               processedSourceSet.add(item.source); processedThisRun++;
             } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
+            if(i%10===9)await new Promise(resolve=>setTimeout(resolve,0));
             if(processedThisRun>0&&processedThisRun%batchSize===0){
               this.plugin.userData.zipImportCheckpoint={signature:archiveSignature,archiveName:file.name,processed:[...processedSourceSet],updatedAt:new Date().toISOString()};
               if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить промежуточный импорт');
