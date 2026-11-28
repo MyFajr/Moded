@@ -2785,14 +2785,22 @@ class DesignStudioModal extends Modal {
   renderBulkBar(parent, itemKind, categoryKind) {
     const arrayKey = categoryKind;
     const categoryField = categoryKind === 'backgrounds' ? 'group' : 'category';
-    const items = this.libraryItems(itemKind);
+    const allItems = this.libraryItems(itemKind);
+    const contextCategory = this.libraryCategory;
+    const contextQuery = String(this.librarySearchText || '').trim().toLocaleLowerCase();
+    const items = allItems.filter(item => {
+      const inCategory = !contextCategory || this.libraryCategoryName(itemKind, item) === contextCategory;
+      const searchable = String(item.name || item.label || '').toLocaleLowerCase();
+      return inCategory && (!contextQuery || searchable.includes(contextQuery));
+    });
     const selectedIds = () => [...this.bulkSelection]
       .map(key => key.slice(key.indexOf(':') + 1))
       .filter(id => items.some(item => item.id === id));
     const bar = parent.createDiv({ cls: 'esds-bulk-bar' });
     const info = bar.createDiv({ cls: 'esds-bulk-bar-info' });
     const counter = info.createSpan({ cls: 'esds-bulk-count' });
-    const refreshCounter = () => { counter.textContent = `Выбрано: ${this.bulkSelection.size} из ${items.length}`; };
+    const contextLabel = contextCategory ? `Категория: ${contextCategory}` : (contextQuery ? 'Результаты поиска' : 'Вся библиотека');
+    const refreshCounter = () => { counter.textContent = `${contextLabel} · Выбрано: ${selectedIds().length} из ${items.length}`; };
     refreshCounter();
     this._bulkCounterEl = counter;
     const actionsBar = bar.createDiv({ cls: 'esds-bulk-bar-actions' });
