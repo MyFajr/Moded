@@ -4476,7 +4476,7 @@ class DesignStudioModal extends Modal {
         }
       } else entries.push({ name: safeParts.join('/'), category: entryCategory, unknown: true });
     }
-    if (entries.length > 2000) throw new Error('В ZIP слишком много файлов (лимит 2000 JSON).');
+    if (entries.length > 5000) throw new Error('В ZIP слишком много файлов (лимит 5000 элементов).');
     entries.zipCount = budget.zipCount || 0;
     return entries;
   }
