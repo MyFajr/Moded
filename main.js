@@ -1816,20 +1816,28 @@ class CategoryManagerModal extends Modal {
       if (index > 0) {
         const up = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '↑', attr: { type: 'button', title: 'Выше' } });
         up.addEventListener('click', async () => {
-          const tmp = list[index - 1].order;
-          list[index - 1].order = list[index].order;
-          list[index].order = tmp;
-          const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', () => {}, { render: false });
+          const currentId = cat.id, siblingId = list[index - 1].id;
+          const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', data => {
+            const nodes = data.categories[this.kind] || [];
+            const current = nodes.find(node => node.id === currentId);
+            const sibling = nodes.find(node => node.id === siblingId);
+            if (!current || !sibling || (current.parentId || '') !== (sibling.parentId || '')) throw new Error('Соседняя категория изменилась.');
+            const tmp = current.order; current.order = sibling.order; sibling.order = tmp;
+          }, { render: false });
           if (saved) this.render();
         });
       }
       if (index < list.length - 1) {
         const down = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '↓', attr: { type: 'button', title: 'Ниже' } });
         down.addEventListener('click', async () => {
-          const tmp = list[index + 1].order;
-          list[index + 1].order = list[index].order;
-          list[index].order = tmp;
-          const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', () => {}, { render: false });
+          const currentId = cat.id, siblingId = list[index + 1].id;
+          const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', data => {
+            const nodes = data.categories[this.kind] || [];
+            const current = nodes.find(node => node.id === currentId);
+            const sibling = nodes.find(node => node.id === siblingId);
+            if (!current || !sibling || (current.parentId || '') !== (sibling.parentId || '')) throw new Error('Соседняя категория изменилась.');
+            const tmp = current.order; current.order = sibling.order; sibling.order = tmp;
+          }, { render: false });
           if (saved) this.render();
         });
       }
