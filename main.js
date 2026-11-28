@@ -4270,7 +4270,7 @@ class DesignStudioModal extends Modal {
       let progressModal = null, cancelled = false, report = null;
       const errors = [];
       try {
-        const fileBase = String(file.name || '').replace(/\\.zip$/i, '').trim() || 'Импортированная коллекция';
+        const fileBase = String(file.name || '').replace(/\.zip$/i, '').trim() || 'Импортированная коллекция';
         new Notice('Анализ ZIP-архива…');
         const entries = await this.readPaletteZipEntries(await file.arrayBuffer());
         const candidates = [], invalid = [], nestedCategoryNames = new Set();
