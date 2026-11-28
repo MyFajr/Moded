@@ -4376,8 +4376,12 @@ class DesignStudioModal extends Modal {
         if (depth >= 3) throw new Error('Слишком глубокая вложенность ZIP (максимум 3 уровня).');
         const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
         const category = [...categoryParts, base].filter(Boolean).join('/');
-        const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: category || options.category || null, budget });
-        entries.push(...nested);
+        try {
+          const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: category || options.category || null, budget });
+          entries.push(...nested);
+        } catch (error) {
+          entries.push({ name: safeParts.join('/'), category: entryCategory, archiveError: error.message || 'Ошибка вложенного ZIP' });
+        }
       } else entries.push({ name: safeParts.join('/'), category: entryCategory, unknown: true });
     }
     if (entries.length > 2000) throw new Error('В ZIP слишком много файлов (лимит 2000 JSON).');
@@ -4400,6 +4404,7 @@ class DesignStudioModal extends Modal {
         let manifestName = '';
         for (const entry of entries) {
           if (entry.unknown) { unknownFiles.push(entry.name); continue; }
+          if (entry.archiveError) { invalid.push({ file: entry.name, reason: entry.archiveError }); continue; }
           try {
             const parsed = JSON.parse(entry.text);
             if (entry.name.split('/').pop().toLowerCase() === 'collection-manifest.json') {
