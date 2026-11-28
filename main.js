@@ -1808,6 +1808,7 @@ class CategoryManagerModal extends Modal {
       for (const cat of roots) {
         if (choice.id && studio.categoryDescendantIds(this.kind, cat.id).has(choice.id)) { new Notice('Нельзя переместить категорию внутрь её собственной подкатегории.'); return; }
       }
+      if(!confirm('Переместить выбранные категории ('+roots.length+') в «'+choice.name+'»?'))return;
       const before=clone(studio.plugin.userData),previousPalette=studio.selectedPalette,previousBackground=studio.selectedBackground,previousBlocks=studio.selectedBlocks;
       for (const cat of roots) {
         if (!await studio.moveCategoryInto(this.kind, cat.id, choice.id)) {
@@ -3337,6 +3338,7 @@ class DesignStudioModal extends Modal {
           if (!ids.length) { new Notice('Выберите пользовательские палитры.'); return; }
           const choice = await this.chooseCategory('palettes', { title: 'Перемещение палитр', description: 'Выберите категорию назначения.', suggestedName: selectedCategory || '' });
           if (!choice) return;
+          if(!confirm('Переместить выбранные палитры ('+ids.length+') в «'+choice.name+'»?'))return;
           const before = clone(this.plugin.userData);
           try {
             const target = await this.ensureCategory('palettes', choice.name);
@@ -3704,6 +3706,7 @@ class DesignStudioModal extends Modal {
           if (!selectedIds.length) { new Notice('Выберите пользовательские фоны.'); return; }
           const choice = await this.chooseCategory('backgrounds', { title: 'Перемещение фонов', description: 'Выберите категорию назначения.', suggestedName: selected || '' });
           if (!choice) return;
+          if(!confirm('Переместить выбранные фоны ('+selectedIds.length+') в «'+choice.name+'»?'))return;
           const before = clone(this.plugin.userData);
           try {
             const target = await this.ensureCategory('backgrounds', choice.name);
