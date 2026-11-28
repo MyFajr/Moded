@@ -1920,66 +1920,66 @@ class DesignStudioModal extends Modal {
   findBackground(id) { return this.allBackgrounds().find(item => item.id === id); }
   findBlockStyle(id) { return this.allBlockStyles().find(item => item.id === id); }
   getCategories(kind) {
-    // The library can contain old or partially edited category entries.
-    // Never let one malformed block-style category crash the builder modal.
     const fallback = Array.isArray(DEFAULT_CATEGORIES[kind]) ? DEFAULT_CATEGORIES[kind] : [];
-    const stored = this.plugin.userData && this.plugin.userData.categories
-      ? this.plugin.userData.categories[kind]
-      : null;
+    const stored = this.plugin.userData && this.plugin.userData.categories ? this.plugin.userData.categories[kind] : null;
     const source = Array.isArray(stored) ? stored : fallback;
-    const list = source.filter(item =>
-      item && typeof item === 'object' && !Array.isArray(item) &&
-      typeof item.name === 'string' && item.name.trim().length > 0
-    );
-    return list.sort((a, b) => {
-      const ao = Number(a.order);
-      const bo = Number(b.order);
-      return (Number.isFinite(ao) ? ao : 0) - (Number.isFinite(bo) ? bo : 0);
-    });
+    return source.filter(item => item && typeof item === 'object' && !Array.isArray(item)
+      && typeof item.id === 'string' && item.id && typeof item.name === 'string' && item.name.trim())
+      .slice().sort((a, b) => {
+        const ao = Number(a.order), bo = Number(b.order);
+        return (Number.isFinite(ao) ? ao : 0) - (Number.isFinite(bo) ? bo : 0);
+      });
   }
   getCategoryById(categoryKind, id) {
-    return (this.plugin.userData.categories?.[categoryKind] || []).find(item => item.id === id) || null;
+    return this.getCategories(categoryKind).find(item => item.id === id) || null;
   }
   categoryChildren(categoryKind, parentId) {
     return this.getCategories(categoryKind).filter(item => (item.parentId || '') === (parentId || ''));
   }
   categoryDescendantIds(categoryKind, categoryId) {
-    const ids = new Set([categoryId]);
-    let grew = true;
-    while (grew) {
-      grew = false;
-      (this.getCategories(categoryKind) || []).forEach(item => {
-        if (ids.has(item.id) || !ids.has(item.parentId || '')) return;
-        ids.add(item.id); grew = true;
-      });
-    }
-    return ids;
+    return LibraryModel.descendantIds(this.plugin.userData, categoryKind, categoryId);
+  }
+  categoryPath(categoryKind, categoryId) {
+    return LibraryModel.pathOf(this.plugin.userData, categoryKind, categoryId);
+  }
+  categoryIdForItem(categoryKind, item) {
+    if (!item) return '';
+    const categories = this.getCategories(categoryKind);
+    if (typeof item.categoryId === 'string' && categories.some(category => category.id === item.categoryId)) return item.categoryId;
+    const legacy = String(categoryKind === 'backgrounds'
+      ? (item.group || item.category || '')
+      : (item.category || item.group || '')).trim().toLocaleLowerCase();
+    const matches = categories.filter(category => category.name.toLocaleLowerCase() === legacy);
+    if (matches.length === 1) return matches[0].id;
+    const fallbackName = LibraryModel.fallbackNameFor(categoryKind);
+    return categories.find(category => category.name === fallbackName && !category.parentId)?.id || '';
   }
   categoryItemNames(categoryKind, itemKind) {
-    const fallback = categoryKind === 'palettes' ? 'Мои палитры' : categoryKind === 'backgrounds' ? 'Мои фоны' : 'Мои стили';
-    const names = new Map();
+    const counts = new Map();
     this.libraryItems(itemKind).forEach(item => {
-      const name = this.libraryCategoryName(itemKind, item) || fallback;
-      names.set(name, (names.get(name) || 0) + 1);
+      const id = this.categoryIdForItem(categoryKind, item);
+      if (id) counts.set(id, (counts.get(id) || 0) + 1);
     });
-    return names;
+    return counts;
   }
   categoryTotalItems(categoryKind, itemKind, categoryId) {
-    const names = new Set();
-    this.categoryDescendantIds(categoryKind, categoryId).forEach(id => {
-      const cat = this.getCategoryById(categoryKind, id);
-      if (cat) names.add(cat.name);
-    });
+    const counts = LibraryModel.categoryCounts(this.plugin.userData, categoryKind);
+    if (counts.aggregate.has(categoryId)) return counts.aggregate.get(categoryId);
+    const ids = this.categoryDescendantIds(categoryKind, categoryId);
     let total = 0;
-    this.categoryItemNames(categoryKind, itemKind).forEach((count, name) => { if (names.has(name)) total += count; });
+    (this.libraryItems(itemKind) || []).forEach(item => {
+      if (ids.has(this.categoryIdForItem(categoryKind, item))) total++;
+    });
     return total;
   }
-  sortedCategories(categoryKind, names, counts = null) {
+  sortedCategories(categoryKind, categoryIds, counts = null) {
     const mode = (this.categorySortModes && this.categorySortModes[categoryKind]) || 'custom';
-    const copy = names.slice();
-    if (mode === 'name') return copy.sort((a, b) => a.localeCompare(b, 'ru'));
-    if (mode === 'nameDesc') return copy.sort((a, b) => b.localeCompare(a, 'ru'));
-    if (mode === 'count' && counts) return copy.sort((a, b) => (counts.get(b) || 0) - (counts.get(a) || 0) || a.localeCompare(b, 'ru'));
+    const list = this.getCategories(categoryKind);
+    const byId = new Map(list.map(category => [category.id, category]));
+    const copy = categoryIds.slice();
+    if (mode === 'name') return copy.sort((a, b) => (byId.get(a)?.name || '').localeCompare(byId.get(b)?.name || '', 'ru'));
+    if (mode === 'nameDesc') return copy.sort((a, b) => (byId.get(b)?.name || '').localeCompare(byId.get(a)?.name || '', 'ru'));
+    if (mode === 'count' && counts) return copy.sort((a, b) => (counts.get(b) || 0) - (counts.get(a) || 0) || (byId.get(a)?.name || '').localeCompare(byId.get(b)?.name || '', 'ru'));
     return copy;
   }
   addCategorySortSelect(parent, categoryKind) {
@@ -1992,131 +1992,137 @@ class DesignStudioModal extends Modal {
     return select;
   }
   async createCategoryIn(categoryKind, requestedName, parentId = '') {
-    const categories = this.getCategories(categoryKind);
-    const name = esdsUniqueName(String(requestedName || '').trim() || 'Новая категория', categories.map(item => item.name), 100);
-    const id = esdsUniqueId(slugify(name), categories.map(item => item.id));
-    this.plugin.userData.categories[categoryKind] = [...categories, { id, name, order: categories.length * 10 + 10, protected: false, parentId: parentId || '' }];
-    const saved = await this.plugin.saveUserLibrary();
-    if (saved === false) { new Notice('Не удалось сохранить новую категорию.'); return null; }
-    return { id, name };
+    let name = String(requestedName || '').trim();
+    if (!name) { new Notice('Введите название категории.'); return null; }
+    const parent = parentId ? this.getCategoryById(categoryKind, parentId) : null;
+    if (parentId && !parent) { new Notice('Родительская категория не найдена.'); return null; }
+    const siblings = this.getCategories(categoryKind).filter(category => (category.parentId || '') === (parentId || ''));
+    const duplicate = siblings.find(category => category.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (duplicate) {
+      const suggestion = LibraryModel.suggestUniqueName(name, siblings.map(category => category.name));
+      if (!confirm('Категория «' + name + '» уже существует в этой папке. Создать «' + suggestion + '»?')) return null;
+      name = suggestion;
+    }
+    let created = null;
+    const saved = await this.plugin.mutateLibrary('Создание категории', data => {
+      created = LibraryModel.createCategory(data, categoryKind, name, parentId || '');
+    }, { render: false });
+    if (!saved) return null;
+    const path = this.categoryPath(categoryKind, created.id).join(' / ');
+    new Notice('Создана категория «' + created.name + '»' + (path ? ' · ' + path : '') + '.');
+    return created;
   }
   async moveCategoryInto(categoryKind, categoryId, newParentId) {
-    if (newParentId && this.categoryDescendantIds(categoryKind, categoryId).has(newParentId)) {
-      new Notice('Нельзя переместить категорию внутрь её собственной подкатегории.');
-      return false;
+    let moved = null;
+    const ok = await this.plugin.mutateLibrary('Перемещение категории', data => {
+      moved = LibraryModel.moveCategory(data, categoryKind, categoryId, newParentId || '');
+    }, { render: false });
+    if (ok) {
+      const path = this.categoryPath(categoryKind, categoryId).join(' / ');
+      new Notice('Категория перемещена: ' + path + '.');
+      this.render();
     }
-    const category = this.getCategoryById(categoryKind, categoryId);
-    if (!category) return false;
-    const previous = category.parentId || '';
-    category.parentId = newParentId || '';
-    if (await this.plugin.saveUserLibrary()) {
-      new Notice(newParentId ? `Категория перемещена в «${this.getCategoryById(categoryKind, newParentId)?.name || ''}».` : 'Категория перемещена в корень.');
-      return true;
-    }
-    category.parentId = previous;
-    this.render();
-    new Notice('Не удалось сохранить изменения библиотеки.');
-    return false;
+    return ok;
   }
   async renameCategoryById(categoryKind, categoryId, requestedName) {
-    const category = this.getCategoryById(categoryKind, categoryId);
-    if (!category) return false;
-    const name = String(requestedName || '').trim();
-    if (!name) return false;
-    const categories = this.getCategories(categoryKind);
-    const finalName = esdsUniqueName(name, categories.filter(item => item.id !== categoryId).map(item => item.name), 100);
-    const oldName = category.name;
-    category.name = finalName;
-    const itemKind = categoryKind === 'palettes' ? 'palette' : categoryKind === 'backgrounds' ? 'background' : 'blockStyle';
-    (this.plugin.userData[categoryKind] || []).forEach(item => {
-      const current = this.libraryCategoryName(itemKind, item);
-      if (current !== oldName) return;
-      if (categoryKind === 'backgrounds') { item.group = finalName; item.category = finalName; }
-      else item.category = finalName;
-    });
-    ['paletteCategory', 'backgroundCategory', 'libraryCategory'].forEach(key => { if (this[key] === oldName) this[key] = finalName; });
-    if (await this.plugin.saveUserLibrary()) {
-      if (finalName !== name) new Notice(`Название занято. Категория переименована в «${finalName}».`);
-      return true;
+    let renamed = null;
+    const ok = await this.plugin.mutateLibrary('Переименование категории', data => {
+      renamed = LibraryModel.renameCategory(data, categoryKind, categoryId, requestedName);
+    }, { render: false });
+    if (ok) {
+      const path = this.categoryPath(categoryKind, categoryId).join(' / ');
+      new Notice('Категория переименована: ' + path + '.');
+      this.render();
     }
-    category.name = oldName;
-    this.render();
-    new Notice('Не удалось сохранить изменения библиотеки.');
-    return false;
+    return ok;
   }
-  async deleteCategoryById(categoryKind, categoryId, { withItems = false } = {}) {
+  async deleteCategoryById(categoryKind, categoryId, options = {}) {
     const category = this.getCategoryById(categoryKind, categoryId);
-    if (!category) return false;
-    const itemKind = categoryKind === 'palettes' ? 'palette' : categoryKind === 'backgrounds' ? 'background' : 'blockStyle';
-    const fallback = this.getCategories(categoryKind).find(item => item.id !== categoryId && !this.categoryDescendantIds(categoryKind, categoryId).has(item.id));
-    const fallbackName = fallback ? fallback.name
-      : categoryKind === 'palettes' ? 'Мои палитры' : categoryKind === 'backgrounds' ? 'Мои фоны' : 'Мои стили';
-    const before = clone(this.plugin.userData);
-    const descendantIds = this.categoryDescendantIds(categoryKind, categoryId);
-    const descendantNames = new Set();
-    descendantIds.forEach(id => { const cat = this.getCategoryById(categoryKind, id); if (cat) descendantNames.add(cat.name); });
-    const targetItems = this.plugin.userData[categoryKind] || [];
-    let deletedItemsCount = 0;
-    if (withItems) {
-      const idSet = new Set(targetItems.filter(item => descendantNames.has(this.libraryCategoryName(itemKind, item))).map(item => item.id));
-      deletedItemsCount = idSet.size;
-      this.plugin.userData[categoryKind] = targetItems.filter(item => !idSet.has(item.id));
-      this.plugin.userData.favoriteItems = (this.plugin.userData.favoriteItems || []).filter(entry => !(entry.kind === itemKind && idSet.has(entry.id)));
-      if (itemKind === 'palette' && idSet.has(this.selectedPalette && this.selectedPalette.id)) this.selectPalette(PALETTES[0]);
-      if (itemKind === 'background' && idSet.has(this.selectedBackground && this.selectedBackground.id)) this.selectBackground(BACKGROUNDS[0], false);
-      if (itemKind === 'blockStyle' && idSet.has(this.selectedBlocks && this.selectedBlocks.id)) this.selectedBlocks = BUILTIN_BLOCK_STYLES[0];
-    } else {
-      targetItems.forEach(item => {
-        if (!descendantNames.has(this.libraryCategoryName(itemKind, item))) return;
-        if (categoryKind === 'backgrounds') { item.group = fallbackName; item.category = fallbackName; }
-        else item.category = fallbackName;
-      });
+    if (!category) { new Notice('Категория уже отсутствует.'); return false; }
+    if (category.protected === true) { new Notice('Стандартная категория защищена и не удаляется.'); return false; }
+    const itemPolicy = options.items || (options.withItems ? 'delete' : 'move');
+    const childPolicy = options.children || (options.withItems ? 'cascade' : 'promote');
+    const removed = this.categoryDescendantIds(categoryKind, categoryId);
+    let outcome = null;
+    const ok = await this.plugin.mutateLibrary('Удаление категории', data => {
+      outcome = LibraryModel.deleteCategory(data, categoryKind, categoryId, { items: itemPolicy, children: childPolicy });
+    }, { render: false });
+    if (!ok) return false;
+    if (categoryKind === 'palettes' && removed.has(this.paletteCategoryId)) {
+      this.paletteCategoryId = category.parentId || null;
+      this.paletteCategory = this.getCategoryById('palettes', this.paletteCategoryId)?.name || null;
     }
-    const remainingCategories = this.getCategories(categoryKind)
-      .filter(item => !descendantIds.has(item.id))
-      .map(item => { if (item.parentId === categoryId) item.parentId = category.parentId || ''; return item; });
-    // When the last category is removed but its items are kept, preserve those
-    // items in a real, manageable fallback category instead of creating an
-    // orphan virtual folder that has no category ID and cannot be deleted.
-    if (!withItems && !remainingCategories.length) {
-      const safeName = fallbackName;
-      remainingCategories.push({
-        id: esdsUniqueId(slugify(safeName), []),
-        name: safeName,
-        order: 0,
-        protected: false,
-        parentId: ''
-      });
+    if (categoryKind === 'backgrounds' && removed.has(this.backgroundCategoryId)) {
+      this.backgroundCategoryId = category.parentId || null;
+      this.backgroundCategory = this.getCategoryById('backgrounds', this.backgroundCategoryId)?.name || null;
     }
-    this.plugin.userData.categories[categoryKind] = remainingCategories;
-    ['paletteCategory', 'backgroundCategory', 'libraryCategory'].forEach(key => { if (this[key] && descendantNames.has(this[key])) this[key] = null; });
-    if (await this.plugin.saveUserLibrary()) {
-      this.plugin.refreshGeneratedStyles();
-      new Notice(withItems ? `Удалено категорий: ${descendantIds.size}, элементов: ${deletedItemsCount}.` : `Категория удалена, элементы перенесены в «${fallbackName}».`);
-      return true;
+    if (removed.has(this.libraryCategoryId)) {
+      this.libraryCategoryId = category.parentId || null;
+      this.libraryCategory = this.getCategoryById(categoryKind, this.libraryCategoryId)?.name || null;
     }
-    this.plugin.userData = before;
+    this.plugin.refreshGeneratedStyles();
     this.render();
-    new Notice('Не удалось сохранить изменения библиотеки.');
-    return false;
+    const summary = itemPolicy === 'delete'
+      ? 'удалено элементов: ' + (outcome?.deletedItems || 0)
+      : 'перемещено элементов: ' + (outcome?.movedItems || 0);
+    new Notice('Удаление завершено. Категорий удалено: ' + (outcome?.removedCategoryIds.length || 0) + '; ' + summary + '.');
+    return true;
+  }
+  confirmDeleteCategory(categoryKind, categoryId) {
+    const category = this.getCategoryById(categoryKind, categoryId);
+    if (!category || category.protected) {
+      new Notice(category?.protected ? 'Стандартная категория защищена и не удаляется.' : 'Категория не найдена.');
+      return Promise.resolve(null);
+    }
+    const itemKind = categoryKind === 'palettes' ? 'palette' : categoryKind === 'backgrounds' ? 'background' : 'blockStyle';
+    const total = this.categoryTotalItems(categoryKind, itemKind, categoryId);
+    const direct = (this.plugin.userData[itemKind === 'palette' ? 'palettes' : itemKind === 'background' ? 'backgrounds' : 'blockStyles'] || [])
+      .filter(item => this.categoryIdForItem(categoryKind, item) === categoryId).length;
+    const descendants = this.categoryDescendantIds(categoryKind, categoryId);
+    const childCount = Math.max(0, descendants.size - 1);
+    return new Promise(resolve => {
+      let settled = false;
+      const modal = new class extends Modal {
+        finish(value) { if (settled) return; settled = true; this.close(); resolve(value); }
+        onOpen() {
+          this.modalEl.addClass('esds-delete-category-modal');
+          const root = this.contentEl; root.empty();
+          root.createEl('h2', { text: 'Удалить категорию «' + category.name + '»?' });
+          root.createEl('p', { text: 'Прямых элементов: ' + direct + ' · всего с подкатегориями: ' + total + ' · подкатегорий: ' + childCount + '.' });
+          root.createEl('p', { text: 'Выберите судьбу элементов и вложенных категорий. Сторонние категории с таким же названием не затрагиваются.' });
+          const actions = root.createDiv({ cls: 'esds-delete-category-actions' });
+          const removeAll = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить категорию, подкатегории и все элементы', attr: { type: 'button' } });
+          removeAll.addEventListener('click', () => this.finish({ items: 'delete', children: 'cascade' }));
+          const move = actions.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить прямые элементы в «' + LibraryModel.fallbackNameFor(categoryKind) + '» и поднять подкатегории', attr: { type: 'button' } });
+          move.addEventListener('click', () => this.finish({ items: 'move', children: 'promote' }));
+          const cancel = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Отмена', attr: { type: 'button' } });
+          cancel.addEventListener('click', () => this.finish(null));
+        }
+        onClose() { if (!settled) { settled = true; resolve(null); } }
+      }(this.app);
+      modal.open();
+    });
   }
   openMoveCategoryMenu(categoryKind, categoryId, anchorEl) {
     const category = this.getCategoryById(categoryKind, categoryId);
     if (!category) return;
+    if (category.protected) { new Notice('Стандартная категория защищена от перемещения.'); return; }
     const forbidden = this.categoryDescendantIds(categoryKind, categoryId);
     const actions = [['⌂ В корень (без родителя)', '', () => this.moveCategoryInto(categoryKind, categoryId, '')]];
     this.getCategories(categoryKind).forEach(other => {
-      if (forbidden.has(other.id)) return;
-      actions.push([`↳ ${other.name}`, '', () => this.moveCategoryInto(categoryKind, categoryId, other.id)]);
+      if (forbidden.has(other.id) || other.id === categoryId) return;
+      actions.push(['↳ ' + this.categoryPath(categoryKind, other.id).join(' / '), '', () => this.moveCategoryInto(categoryKind, categoryId, other.id)]);
     });
     actions.push(['＋ Новая категория…', '', async () => {
-      const name = await promptText(this.app, { title: 'Новая категория-родитель', description: `Категория «${category.name}» будет вложена в новую категорию.`, placeholder: 'Название категории', submitLabel: 'Создать' });
+      const name = await promptText(this.app, { title: 'Новая категория-родитель', description: 'Категория «' + category.name + '» будет вложена в новую категорию.', placeholder: 'Название категории', submitLabel: 'Создать' });
       if (!name || !name.trim()) return;
       const created = await this.createCategoryIn(categoryKind, name, '');
       if (created) await this.moveCategoryInto(categoryKind, categoryId, created.id);
     }]);
     this.openItemMenu(anchorEl, actions);
   }
+
+
   readCurrentSelection() {
     const file = this.app.workspace.getActiveFile(); if (!file) return;
     const fm = this.app.metadataCache.getFileCache(file)?.frontmatter; if (!fm) return;
@@ -3454,57 +3460,39 @@ class DesignStudioModal extends Modal {
     this.sortModes.palettes = 'custom';
     await this.savePaletteLibraryAction('Порядок палитр обновлён.');
   }
-  openPaletteCategoryMenu(categoryName, anchorEl) { this.openCategoryMenu('palettes', categoryName, anchorEl); }
-  openCategoryMenu(categoryKind, categoryName, anchorEl) {
-    const fallbackName = categoryKind === 'palettes' ? 'Мои палитры' : categoryKind === 'backgrounds' ? 'Мои фоны' : 'Мои стили';
-    const itemsLabel = categoryKind === 'palettes' ? 'Палитры' : categoryKind === 'backgrounds' ? 'Фоны' : 'Стили';
-    if (!this.plugin.userData.categories) this.plugin.userData.categories = {};
-    if (!Array.isArray(this.plugin.userData.categories[categoryKind])) this.plugin.userData.categories[categoryKind] = clone(DEFAULT_CATEGORIES[categoryKind] || []);
-    const categories = this.getCategories(categoryKind), category = categories.find(item => item.name === categoryName);
-    if (!category) return;
-    const index = categories.findIndex(item => item.id === category.id), actions = [];
-    const syncActiveCategory = (oldName, newName) => {
-      ['paletteCategory', 'backgroundCategory', 'libraryCategory'].forEach(key => { if (this[key] === oldName) this[key] = newName; });
-    };
-    {
+  openPaletteCategoryMenu(categoryId, anchorEl) { this.openCategoryMenu('palettes', categoryId, anchorEl); }
+  openCategoryMenu(categoryKind, categoryId, anchorEl) {
+    const category = this.getCategoryById(categoryKind, categoryId);
+    if (!category) { new Notice('Категория не найдена.'); return; }
+    const actions = [];
+    if (!category.protected) {
       actions.push(['✎ Переименовать категорию', '', async () => {
-        const value = await promptText(this.app, { title: 'Переименование категории', description: 'Категория: ' + category.name, value: category.name, placeholder: 'Новое название категории', submitLabel: 'Переименовать' });
+        const value = await promptText(this.app, { title: 'Переименование категории', description: 'Категория: ' + this.categoryPath(categoryKind, categoryId).join(' / '), value: category.name, placeholder: 'Новое название категории', submitLabel: 'Переименовать' });
         if (value === null || !value.trim()) return;
-        if (await this.renameCategoryById(categoryKind, category.id, value)) this.render();
+        await this.renameCategoryById(categoryKind, categoryId, value);
       }]);
+      actions.push(['↳ Переместить в категорию…', '', () => this.openMoveCategoryMenu(categoryKind, categoryId, anchorEl)]);
     }
     actions.push(['✚ Новая подкатегория', '', async () => {
-      const value = await promptText(this.app, { title: 'Новая подкатегория', description: `Вложена в «${category.name}».`, placeholder: 'Название подкатегории', submitLabel: 'Создать' });
+      const value = await promptText(this.app, { title: 'Новая подкатегория', description: 'Вложена в «' + category.name + '».', placeholder: 'Название подкатегории', submitLabel: 'Создать' });
       if (!value || !value.trim()) return;
-      const created = await this.createCategoryIn(categoryKind, value, category.id);
-      if (created) { new Notice(`Создана подкатегория «${created.name}».`); this.render(); }
+      await this.createCategoryIn(categoryKind, value, categoryId);
     }]);
-    actions.push(['↳ Переместить в категорию…', '', () => this.openMoveCategoryMenu(categoryKind, category.id, anchorEl)]);
-    {
-      const itemKind = categoryKind === 'palettes' ? 'palette' : categoryKind === 'backgrounds' ? 'background' : 'blockStyle';
-      const total = this.categoryTotalItems(categoryKind, itemKind, category.id);
-      actions.push(['✕ Удалить категорию', 'esds-menu-danger', async () => {
-        const fallback = categories.find(item => item.id !== category.id && !this.categoryDescendantIds(categoryKind, category.id).has(item.id));
-        if (!confirm(`Удалить категорию «${category.name}»? ${itemsLabel} будут перенесены в «${fallback ? fallback.name : fallbackName}».`)) return;
-        if (await this.deleteCategoryById(categoryKind, category.id)) this.render();
-      }]);
-      actions.push(['✕✕ Удалить с элементами', 'esds-menu-danger', async () => {
-        if (!confirm(`Удалить категорию «${category.name}» вместе с подкатегориями и ВСЕМИ их элементами (всего ${total})? Действие нельзя отменить.`)) return;
-        if (await this.deleteCategoryById(categoryKind, category.id, { withItems: true })) this.render();
+    const itemKind = categoryKind === 'palettes' ? 'palette' : categoryKind === 'backgrounds' ? 'background' : 'blockStyle';
+    const total = this.categoryTotalItems(categoryKind, itemKind, categoryId);
+    if (category.protected) {
+      actions.push(['Стандартная категория — удаление запрещено', 'esds-menu-disabled', () => new Notice('Стандартная категория защищена и не удаляется.')]);
+    } else {
+      actions.push(['✕ Удалить категорию…', 'esds-menu-danger', async () => {
+        const policy = await this.confirmDeleteCategory(categoryKind, categoryId);
+        if (policy) await this.deleteCategoryById(categoryKind, categoryId, policy);
       }]);
     }
-    if (index > 0) actions.push(['↑ Выше в списке', '', async () => {
-      const other = categories[index - 1], order = Number.isFinite(Number(category.order)) ? Number(category.order) : index * 10;
-      category.order = Number.isFinite(Number(other.order)) ? Number(other.order) : (index - 1) * 10; other.order = order;
-      await this.savePaletteLibraryAction('Порядок категорий обновлён.');
-    }]);
-    if (index < categories.length - 1) actions.push(['↓ Ниже в списке', '', async () => {
-      const other = categories[index + 1], order = Number.isFinite(Number(category.order)) ? Number(category.order) : index * 10;
-      category.order = Number.isFinite(Number(other.order)) ? Number(other.order) : (index + 1) * 10; other.order = order;
-      await this.savePaletteLibraryAction('Порядок категорий обновлён.');
-    }]);
+    actions.push(['Элементов в категории и подкатегориях: ' + total, '', () => {}]);
     this.openItemMenu(anchorEl, actions);
   }
+
+
   openPaletteMenu(palette, anchorEl) {
     const userOwned = (this.plugin.userData.palettes || []).some(item => item.id === palette.id);
     const items = [];
@@ -4240,121 +4228,102 @@ class DesignStudioModal extends Modal {
   }
 
 
-  async ensureCategory(categoryKind = 'palettes', requestedName = '') {
-    if (!this.plugin.userData.categories || typeof this.plugin.userData.categories !== 'object') this.plugin.userData.categories = {};
-    const categories = this.getCategories(categoryKind);
-    const fallback = categoryKind === 'palettes' ? 'Мои палитры' : categoryKind === 'backgrounds' ? 'Мои фоны' : 'Мои стили';
-    const requested = String(requestedName || '').trim() || fallback;
-    const existing = categories.find(item => item.name.toLocaleLowerCase() === requested.toLocaleLowerCase());
-    if (existing) return existing.name;
-    const name = esdsUniqueName(requested, categories.map(item => item.name), 100);
-    const id = esdsUniqueId(slugify(name), categories.map(item => item.id));
-    this.plugin.userData.categories[categoryKind] = [...categories, { id, name, order: categories.length * 10 + 10, protected: false }];
-    const saved = await this.plugin.saveUserLibrary();
-    if (saved === false) throw new Error('Не удалось сохранить новую категорию.');
-    return name;
+  async ensureCategory(categoryKind = 'palettes', requestedName = '', parentId = '') {
+    const requested = String(requestedName || '').trim() || LibraryModel.fallbackNameFor(categoryKind);
+    const existing = this.getCategories(categoryKind).find(category =>
+      (category.parentId || '') === (parentId || '') &&
+      category.name.toLocaleLowerCase() === requested.toLocaleLowerCase()
+    );
+    if (existing) return existing;
+    return this.createCategoryIn(categoryKind, requested, parentId || '');
   }
   async ensurePaletteCategory(name) { return this.ensureCategory('palettes', name); }
   async choosePaletteCategory(options = {}) { return this.chooseCategory('palettes', options); }
   async chooseCategory(categoryKind = 'palettes', options = {}) {
-    const itemKind = categoryKind === 'palettes' ? 'palette' : categoryKind === 'backgrounds' ? 'background' : 'blockStyle';
-    const itemLabel = categoryKind === 'palettes' ? ['палитра', 'палитры', 'палитр']
-      : categoryKind === 'backgrounds' ? ['фон', 'фона', 'фонов'] : ['стиль', 'стиля', 'стилей'];
-    const fallbackName = categoryKind === 'palettes' ? 'Мои палитры' : categoryKind === 'backgrounds' ? 'Мои фоны' : 'Мои стили';
-    const kindItems = () => this.libraryItems(itemKind);
-    const supplied = (options.categories || this.getCategories(categoryKind) || []).slice();
-    const categoryMap = new Map();
-    supplied.forEach(item => { if (item && item.name) categoryMap.set(item.id || item.name.toLocaleLowerCase(), item); });
-    kindItems().forEach(item => {
-      const name = String(categoryKind === 'backgrounds' ? (item.group || item.category || fallbackName) : (item.category || fallbackName)).trim();
-      if (name && ![...categoryMap.values()].some(category => String(category.name || '').toLocaleLowerCase() === name.toLocaleLowerCase())) categoryMap.set(name.toLocaleLowerCase(), { name });
-    });
-    const categories = [...categoryMap.values()];
-    const counts = new Map();
-    kindItems().forEach(item => {
-      const name = String(categoryKind === 'backgrounds' ? (item.group || item.category || fallbackName) : (item.category || fallbackName));
-      counts.set(name, (counts.get(name) || 0) + 1);
-    });
-    const depthByName = (() => {
-      const stored = (this.plugin.userData.categories && this.plugin.userData.categories[categoryKind]) || [];
-      const byId = new Map(stored.map(item => [item.id, item]));
-      const depth = new Map();
-      const resolve = (name, guard) => {
-        if (depth.has(name)) return depth.get(name);
-        if (guard > 24) return 0;
-        const meta = stored.find(item => item.name === name);
-        if (!meta || !meta.parentId || !byId.has(meta.parentId)) { depth.set(name, 0); return 0; }
-        const value = resolve(byId.get(meta.parentId).name, guard + 1) + 1;
-        depth.set(name, value);
-        return value;
-      };
-      stored.forEach(item => resolve(item.name, 0));
-      return depth;
-    })();
-    const suggested = String(options.suggestedName || '').trim();
-    const match = categories.find(item => item.name.toLocaleLowerCase() === suggested.toLocaleLowerCase());
+    const categories = (options.categories || this.getCategories(categoryKind)).slice();
+    const byId = new Map(categories.map(item => [item.id, item]));
+    const suggestedId = options.suggestedCategoryId || '';
+    const suggestedName = String(options.suggestedName || '').trim();
+    const nameMatches = suggestedName ? categories.filter(item => item.name.toLocaleLowerCase() === suggestedName.toLocaleLowerCase()) : [];
+    const match = byId.get(suggestedId) || (nameMatches.length === 1 ? nameMatches[0] : null);
     const studio = this;
     return await new Promise(resolve => {
-      let result = null, completed = false;
+      let settled = false;
       const modal = new class extends Modal {
-        constructor(app) { super(app); this.mode = match ? 'existing' : 'new'; this.selected = match ? (match.id || match.name) : ''; this.newName = suggested; }
-        finish(value) { if (completed) return; completed = true; result = value; this.close(); }
-        onOpen() { this.modalEl.addClass('esds-category-picker-modal'); this.contentEl.addClass('esds-category-picker'); this.renderPicker(); }
-        onClose() { this.contentEl.empty(); resolve(result); }
+        constructor(app) {
+          super(app);
+          this.mode = match ? 'existing' : 'new';
+          this.selected = match ? match.id : '';
+          this.newName = suggestedName;
+        }
+        finish(value) { if (settled) return; settled = true; this.close(); resolve(value); }
+        onOpen() {
+          this.modalEl.addClass('esds-category-picker-modal');
+          this.contentEl.addClass('esds-category-picker');
+          this.renderPicker();
+        }
+        onClose() { this.contentEl.empty(); if (!settled) { settled = true; resolve(null); } }
         renderPicker() {
           const root = this.contentEl; root.empty();
           const head = root.createDiv({ cls: 'esds-category-picker-header' });
           head.createEl('h2', { text: options.title || 'Выберите категорию' });
           head.createEl('p', { text: options.description || 'Выберите существующую категорию или создайте новую.' });
-          if (options.summary) { const summary = root.createDiv({ cls: 'esds-category-picker-summary' }); summary.textContent = options.summary; }
-          const modes = root.createDiv({ cls: 'esds-category-picker-modes' });
-          const existingBtn = modes.createEl('button', { cls: 'esds-button esds-btn-quiet' + (this.mode === 'existing' ? ' is-active' : ''), text: 'Существующая категория', attr: { type: 'button' } });
-          const newBtn = modes.createEl('button', { cls: 'esds-button esds-btn-quiet' + (this.mode === 'new' ? ' is-active' : ''), text: 'Новая категория', attr: { type: 'button' } });
-          existingBtn.addEventListener('click', () => { this.mode = 'existing'; if (!this.selected && categories.length) this.selected = categories[0].id || categories[0].name; this.renderPicker(); });
+          if (options.summary) root.createEl('p', { cls: 'esds-category-picker-summary', text: options.summary });
+          const modeWrap = root.createDiv({ cls: 'esds-category-picker-mode' });
+          const existingBtn = modeWrap.createEl('button', { cls: 'esds-button ' + (this.mode === 'existing' ? 'esds-primary' : 'esds-btn-quiet'), text: 'Существующая категория', attr: { type: 'button' } });
+          const newBtn = modeWrap.createEl('button', { cls: 'esds-button ' + (this.mode === 'new' ? 'esds-primary' : 'esds-btn-quiet'), text: 'Новая категория', attr: { type: 'button' } });
+          existingBtn.addEventListener('click', () => { this.mode = 'existing'; this.renderPicker(); });
           newBtn.addEventListener('click', () => { this.mode = 'new'; this.renderPicker(); });
+          const field = root.createDiv({ cls: 'esds-category-picker-field' });
           if (this.mode === 'existing') {
-            const list = root.createDiv({ cls: 'esds-category-picker-list' });
-            if (!categories.length) list.createDiv({ cls: 'esds-category-picker-empty', text: 'Нет существующих категорий. Создайте новую.' });
-            categories.forEach(category => {
-              const categoryKey = category.id || category.name;
-              const selected = this.selected === categoryKey;
-              const row = list.createEl('button', { cls: 'esds-category-picker-row' + (selected ? ' is-selected' : ''), attr: { type: 'button', 'aria-pressed': selected ? 'true' : 'false' } });
-              const depth = depthByName.get(category.name) || 0;
-              if (depth > 0) row.style.paddingLeft = `${10 + depth * 16}px`;
-              row.createSpan({ cls: 'esds-category-picker-icon', text: depth > 0 ? '↳' : '▰' });
-              const labels = row.createDiv({ cls: 'esds-category-picker-labels' });
-              labels.createEl('strong', { text: category.name });
-              labels.createEl('small', { text: (counts.get(category.name) || 0) + ' ' + esdsPlural(counts.get(category.name) || 0, itemLabel) });
-              row.createSpan({ cls: 'esds-category-picker-check', text: selected ? '✓' : '' });
-              row.addEventListener('click', () => { this.selected = categoryKey; this.renderPicker(); });
-            });
+            field.createEl('label', { text: 'Категория назначения' });
+            const select = field.createEl('select', { cls: 'esds-select' });
+            categories.slice().sort((a,b) => studio.categoryPath(categoryKind,a.id).join(' / ').localeCompare(studio.categoryPath(categoryKind,b.id).join(' / '),'ru'))
+              .forEach(category => {
+                const option = select.createEl('option', { text: studio.categoryPath(categoryKind,category.id).join(' / '), attr: { value: category.id } });
+                if (category.id === this.selected) option.selected = true;
+              });
+            if (!this.selected && categories[0]) { this.selected = categories[0].id; select.value = this.selected; }
+            select.addEventListener('change', () => { this.selected = select.value; });
+            if (!categories.length) field.createEl('small', { text: 'Пока нет категорий. Создайте новую.' });
           } else {
-            const field = root.createDiv({ cls: 'esds-category-picker-new' });
             field.createEl('label', { text: 'Название новой категории' });
             const input = field.createEl('input', { cls: 'esds-text-input', attr: { type: 'text', maxlength: '100', placeholder: 'Введите название категории' } });
             input.value = this.newName || '';
             input.addEventListener('input', () => { this.newName = input.value; confirm.disabled = !String(this.newName || '').trim(); });
-            field.createEl('small', { text: 'Название можно изменить.' });
-            input.focus();
           }
           const actions = root.createDiv({ cls: 'esds-category-picker-actions' });
           const cancel = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Отмена', attr: { type: 'button' } });
           cancel.addEventListener('click', () => this.finish(null));
           const confirm = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: this.mode === 'existing' ? 'Выбрать категорию' : 'Создать категорию', attr: { type: 'button' } });
-          confirm.disabled = this.mode === 'existing' ? !this.selected : !String(this.newName || '').trim();
-          confirm.addEventListener('click', () => {
-            if (this.mode === 'existing') { const selectedCategory = categories.find(item => (item.id || item.name) === this.selected); if (!selectedCategory) return; const pathParts = []; let node = selectedCategory; const byId = new Map((studio.plugin.userData.categories?.[categoryKind] || []).map(item => [item.id, item])); let guard = 0; while (node && guard++ < 32) { pathParts.unshift(node.name); node = node.parentId ? byId.get(node.parentId) : null; } this.finish({ mode: 'existing', name: selectedCategory.name, categoryId: selectedCategory.id || null, path: pathParts.join('/') || selectedCategory.name }); return; }
+          confirm.disabled = this.mode === 'existing' ? (!this.selected || !categories.some(category => category.id === this.selected)) : !String(this.newName || '').trim();
+          confirm.addEventListener('click', async () => {
+            confirm.disabled = true;
+            if (this.mode === 'existing') {
+              const selectedCategory = byId.get(this.selected);
+              if (!selectedCategory) { confirm.disabled = false; return; }
+              this.finish({
+                mode: 'existing', name: selectedCategory.name, categoryId: selectedCategory.id, id: selectedCategory.id,
+                parentId: selectedCategory.parentId || '', path: studio.categoryPath(categoryKind, selectedCategory.id).join('/')
+              });
+              return;
+            }
             const name = String(this.newName || '').trim().slice(0, 100);
-            if (!name) return;
-            const finalName = esdsUniqueName(name, categories.map(item => item.name), 100);
-            if (finalName !== name) new Notice(`Категория «${name}» уже есть. Создана новая «${finalName}».`);
-            this.finish({ mode: 'new', name: finalName, autoRenamed: finalName !== name });
+            if (!name) { confirm.disabled = false; return; }
+            const created = await studio.createCategoryIn(categoryKind, name, options.parentId || '');
+            if (!created) { confirm.disabled = false; return; }
+            this.finish({
+              mode: 'new', name: created.name, categoryId: created.id, id: created.id,
+              parentId: created.parentId || '', path: studio.categoryPath(categoryKind, created.id).join('/')
+            });
           });
         }
       }(this.app);
       modal.open();
     });
   }
+
+
   async readPaletteZipEntries(buffer, options = {}) {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
