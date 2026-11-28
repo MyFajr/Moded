@@ -4515,62 +4515,166 @@ class DesignStudioModal extends Modal {
   async readPaletteZipEntries(buffer, options = {}) {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
+    const crc32 = data => {
+      let crc = -1;
+      for (const byte of data) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+      return (crc ^ -1) >>> 0;
+    };
+    const decodeName = (rawBytes, flags) => {
+      if (flags & 0x0800) {
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(rawBytes); }
+        catch (_) { throw new Error('В ZIP указана некорректная UTF-8-кодировка имени файла.'); }
+      }
+      for (const label of ['ibm437', 'ibm866', 'windows-1252']) {
+        try { return new TextDecoder(label, { fatal: true }).decode(rawBytes); } catch (_) {}
+      }
+      return new TextDecoder().decode(rawBytes);
+    };
+    const validateExtraFields = (start, length, label) => {
+      const end = start + length;
+      if (start < 0 || end > bytes.length) throw new Error('Повреждены дополнительные поля ZIP (' + label + ').');
+      let cursor = start;
+      while (cursor < end) {
+        if (cursor + 4 > end) throw new Error('Повреждены дополнительные поля ZIP (' + label + ').');
+        const tag = view.getUint16(cursor, true);
+        const size = view.getUint16(cursor + 2, true);
+        cursor += 4;
+        if (cursor + size > end) throw new Error('Повреждены дополнительные поля ZIP (' + label + ').');
+        if (tag === 0x0001) throw new Error('ZIP64 не поддерживается этим импортёром. Пересоздай архив в обычном ZIP-формате.');
+        cursor += size;
+      }
+    };
     let eocd = -1;
     for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
       if (i + 4 <= bytes.length && view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     }
     if (eocd < 0) throw new Error('ZIP-архив не распознан: отсутствует каталог ZIP.');
+    if (eocd + 22 > bytes.length) throw new Error('Повреждён заголовок конца ZIP-архива.');
+    const diskNumber = view.getUint16(eocd + 4, true);
+    const centralDisk = view.getUint16(eocd + 6, true);
+    const entriesOnDisk = view.getUint16(eocd + 8, true);
     const count = view.getUint16(eocd + 10, true);
+    const directorySize = view.getUint32(eocd + 12, true);
     const directoryOffset = view.getUint32(eocd + 16, true);
+    const commentLength = view.getUint16(eocd + 20, true);
+    if (eocd + 22 + commentLength > bytes.length) throw new Error('Повреждён комментарий конца ZIP-архива.');
+    if (diskNumber !== 0 || centralDisk !== 0 || entriesOnDisk !== count) {
+      throw new Error('Многотомные ZIP-архивы не поддерживаются.');
+    }
+    if (count === 0xffff || entriesOnDisk === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
+      throw new Error('ZIP64 не поддерживается этим импортёром. Пересоздай архив в обычном ZIP-формате.');
+    }
+    if (directoryOffset + directorySize > eocd || directoryOffset > bytes.length) {
+      throw new Error('Центральный каталог ZIP выходит за границы архива.');
+    }
     const entries = [];
-    const budget = options.budget || { totalBytes: 0, files: 0, zipCount: 0 };
+    const budget = options.budget || { totalBytes: 0, files: 0, entries: 0, zipCount: 0 };
+    budget.totalBytes = Number(budget.totalBytes) || 0;
+    budget.files = Number(budget.files) || 0;
+    budget.entries = Number(budget.entries) || 0;
+    budget.zipCount = Number(budget.zipCount) || 0;
+    budget.entries += count;
+    if (budget.entries > 5000) throw new Error('В ZIP слишком много записей (лимит 5000, включая вложенные архивы).');
     let offset = directoryOffset;
     for (let n = 0; n < count; n++) {
-      if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Повреждён центральный каталог ZIP.');
+      if (offset + 46 > directoryOffset + directorySize || view.getUint32(offset, true) !== 0x02014b50) {
+        throw new Error('Повреждён центральный каталог ZIP.');
+      }
+      const flags = view.getUint16(offset + 8, true);
       const method = view.getUint16(offset + 10, true);
+      const expectedCrc = view.getUint32(offset + 16, true);
       const compressedSize = view.getUint32(offset + 20, true);
       const uncompressedSize = view.getUint32(offset + 24, true);
       const nameLength = view.getUint16(offset + 28, true);
       const extraLength = view.getUint16(offset + 30, true);
-      const commentLength = view.getUint16(offset + 32, true);
+      const commentSize = view.getUint16(offset + 32, true);
+      const diskStart = view.getUint16(offset + 34, true);
       const localOffset = view.getUint32(offset + 42, true);
-      const rawName = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLength));
-      const name = rawName.replace(/\\/g, '/');
-      offset += 46 + nameLength + extraLength + commentLength;
+      const nameStart = offset + 46;
+      const extraStart = nameStart + nameLength;
+      const commentStart = extraStart + extraLength;
+      if (commentStart + commentSize > directoryOffset + directorySize) throw new Error('Повреждена запись центрального каталога ZIP.');
+      validateExtraFields(extraStart, extraLength, 'central directory');
+      const rawName = bytes.slice(nameStart, extraStart);
+      const decodedName = decodeName(rawName, flags);
+      const name = decodedName.replace(/\\/g, '/');
+      offset = commentStart + commentSize;
+      if (diskStart !== 0) throw new Error('Многотомные ZIP-архивы не поддерживаются.');
+      if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localOffset === 0xffffffff) {
+        throw new Error('ZIP64 не поддерживается этим импортёром. Пересоздай архив в обычном ZIP-формате.');
+      }
+      if (flags & (0x0001 | 0x0040 | 0x2000)) throw new Error('Зашифрованные ZIP-файлы не поддерживаются.');
+      if (method !== 0 && method !== 8) throw new Error('Метод сжатия ZIP (' + method + ') не поддерживается.');
       const pathParts = name.split('/').filter(part => part && part !== '.');
-      if (name.endsWith('/') || name.startsWith('/') || pathParts.some(part => part === '..')) continue;
+      if (name.startsWith('/') || /^[a-zA-Z]:\//.test(name) || pathParts.some(part => part === '..')) continue;
       const safeParts = pathParts.map(part => String(part).replace(/[<>:"|?*\\x00-\\x1f]/g, '_').trim()).filter(Boolean);
       if (!safeParts.length) continue;
+      const isDirectory = name.endsWith('/');
       const fileName = safeParts[safeParts.length - 1];
-      const directoryParts = safeParts.slice(0, -1);
+      const directoryParts = isDirectory ? safeParts : safeParts.slice(0, -1);
       const inheritedCategory = String(options.category || '').split('/').filter(Boolean);
       const categoryParts = [...inheritedCategory, ...directoryParts];
-      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
+
+      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) {
+        throw new Error('ZIP содержит повреждённый локальный заголовок: ' + name);
+      }
+      const localFlags = view.getUint16(localOffset + 6, true);
+      const localMethod = view.getUint16(localOffset + 8, true);
+      const localCrc = view.getUint32(localOffset + 14, true);
+      const localCompressedSize = view.getUint32(localOffset + 18, true);
+      const localUncompressedSize = view.getUint32(localOffset + 22, true);
       const localNameLength = view.getUint16(localOffset + 26, true);
       const localExtraLength = view.getUint16(localOffset + 28, true);
-      const dataStart = localOffset + 30 + localNameLength + localExtraLength;
-      if (dataStart + compressedSize > bytes.length) throw new Error('ZIP содержит повреждённый или обрезанный файл.');
+      const localNameStart = localOffset + 30;
+      const localExtraStart = localNameStart + localNameLength;
+      const dataStart = localExtraStart + localExtraLength;
+      if (dataStart > bytes.length || dataStart + compressedSize > bytes.length) throw new Error('ZIP содержит повреждённый или обрезанный файл: ' + name);
+      validateExtraFields(localExtraStart, localExtraLength, 'local header');
+      if (localFlags !== flags || localMethod !== method) throw new Error('Локальный заголовок не совпадает с центральным каталогом: ' + name);
+      if (localNameLength !== rawName.length) throw new Error('Имя файла в локальном заголовке не совпадает: ' + name);
+      for (let j = 0; j < rawName.length; j++) {
+        if (bytes[localNameStart + j] !== rawName[j]) throw new Error('Имя файла в локальном заголовке не совпадает: ' + name);
+      }
+      if (!(flags & 0x0008) && (localCrc !== expectedCrc || localCompressedSize !== compressedSize || localUncompressedSize !== uncompressedSize)) {
+        throw new Error('Размер или CRC локального заголовка не совпадает с каталогом ZIP: ' + name);
+      }
+      if (!isDirectory) {
+        if (uncompressedSize > 20 * 1024 * 1024) throw new Error('ZIP-файл слишком большой (лимит 20 МБ на распакованный файл): ' + name);
+        if (budget.totalBytes + uncompressedSize > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
+      }
       const compressed = bytes.slice(dataStart, dataStart + compressedSize);
       let data;
       if (method === 0) data = compressed;
-      else if (method === 8) {
-        if (typeof DecompressionStream === 'undefined') throw new Error('На этом WebView нет ZIP-дефлятора. Обнови Android System WebView и повтори импорт.');
+      else {
+        if (typeof DecompressionStream === 'undefined' || typeof Blob === 'undefined' || typeof Response === 'undefined') {
+          throw new Error('Этот Android WebView не поддерживает распаковку DEFLATE. Обнови Android System WebView или пересоздай архив без сжатия (Store).');
+        }
         try {
           const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
           data = new Uint8Array(await new Response(stream).arrayBuffer());
-        } catch (error) { throw new Error('WebView не поддерживает распаковку DEFLATE в ZIP.'); }
-      } else continue;
-      if (uncompressedSize && data.length !== uncompressedSize) throw new Error('Размер файла после распаковки не совпал: ' + name);
-      if (data.length > 20 * 1024 * 1024) throw new Error('ZIP-файл слишком большой (лимит 20 МБ на распакованный файл).');
+        } catch (error) {
+          throw new Error('Не удалось распаковать DEFLATE в WebView: ' + (error.message || 'неподдерживаемый формат потока.'));
+        }
+      }
+      if (uncompressedSize !== data.length) throw new Error('Размер файла после распаковки не совпал: ' + name);
+      if (crc32(data) !== expectedCrc) throw new Error('Проверка CRC32 не пройдена: ' + name);
+      if (isDirectory) continue;
       budget.totalBytes += data.length;
       budget.files++;
       if (budget.totalBytes > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
       if (budget.files > 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
       const lower = fileName.toLowerCase();
       const entryCategory = categoryParts.join('/') || null;
-      if (lower.endsWith('.json')) entries.push({ name: safeParts.join('/'), text: new TextDecoder().decode(data), category: entryCategory });
-      else if (lower.endsWith('.zip')) {
-        budget.zipCount = (budget.zipCount || 0) + 1;
+      if (lower.endsWith('.json')) {
+        let text;
+        try { text = new TextDecoder('utf-8', { fatal: true }).decode(data); }
+        catch (_) { throw new Error('JSON-файл не является корректным UTF-8: ' + name); }
+        entries.push({ name: safeParts.join('/'), text, category: entryCategory });
+      } else if (lower.endsWith('.zip')) {
+        budget.zipCount++;
         const depth = Number(options.depth || 0);
         if (depth >= 3) throw new Error('Слишком глубокая вложенность ZIP (максимум 3 уровня).');
         const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
@@ -4583,6 +4687,7 @@ class DesignStudioModal extends Modal {
         }
       } else entries.push({ name: safeParts.join('/'), category: entryCategory, unknown: true });
     }
+    if (offset !== directoryOffset + directorySize) throw new Error('Размер центрального каталога ZIP не совпадает с фактическим.');
     if (entries.length > 2000) throw new Error('В ZIP слишком много файлов (лимит 2000 JSON).');
     entries.zipCount = budget.zipCount || 0;
     return entries;
@@ -4811,11 +4916,19 @@ class DesignStudioModal extends Modal {
               successes++;
             } catch(error) {
               this.plugin.userData=itemBefore;
+              categoryCache.clear();
               errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'});
             }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
           }
-          if (successes > 0) {
+          if (cancelled) {
+            this.plugin.userData = before;
+            categoryCache.clear();
+            verificationTargets.length = 0;
+            successes = 0;
+            replaced = 0;
+            this.plugin.refreshGeneratedStyles();
+          } else if (successes > 0) {
             const saved = await this.plugin.saveUserLibrary();
             if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
             // Read the persisted plugin data back before reporting success.

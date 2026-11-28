@@ -58,3 +58,74 @@ test('ZIP import refreshes plugin data before taking rollback snapshot',()=>{
 test('ZIP backgrounds use their own category tree rather than palette category IDs',()=>{
  assert.match(source,/kind === 'background'\s*\? \{ path: item\.category \? \[destinationPath, item\.category\].filter\(Boolean\).join\('\/'\) : destinationPath, parentId: '' \}/);
 });
+
+function crc32(data) {
+  let crc=-1;
+  for(const byte of data){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^(crc&1?0xedb88320:0);}
+  return (crc^-1)>>>0;
+}
+function makeStoredZip(name, text, overrides={}) {
+  const nameBytes=new TextEncoder().encode(name);
+  const data=new TextEncoder().encode(text);
+  const crc=overrides.crc===undefined?crc32(data):overrides.crc;
+  const flags=overrides.flags||0, method=overrides.method===undefined?0:overrides.method;
+  const local=new Uint8Array(30+nameBytes.length+data.length), lv=new DataView(local.buffer);
+  lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,flags,true);lv.setUint16(8,method,true);
+  lv.setUint32(14,crc,true);lv.setUint32(18,data.length,true);lv.setUint32(22,data.length,true);
+  lv.setUint16(26,nameBytes.length,true);local.set(nameBytes,30);local.set(data,30+nameBytes.length);
+  const central=new Uint8Array(46+nameBytes.length),cv=new DataView(central.buffer);
+  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,flags,true);
+  cv.setUint16(10,method,true);cv.setUint32(16,crc,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);
+  cv.setUint16(28,nameBytes.length,true);central.set(nameBytes,46);
+  const end=new Uint8Array(22),ev=new DataView(end.buffer);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(8,1,true);ev.setUint16(10,1,true);
+  ev.setUint32(12,central.length,true);ev.setUint32(16,local.length,true);
+  const joined=new Uint8Array(local.length+central.length+end.length);
+  joined.set(local);joined.set(central,local.length);joined.set(end,local.length+central.length);
+  if(overrides.zip64){new DataView(joined.buffer).setUint16(local.length+central.length+10,0xffff,true);}
+  if(overrides.disk){new DataView(joined.buffer).setUint16(local.length+central.length+4,1,true);}
+  return joined.buffer;
+}
+function extractZipParser() {
+  const start=source.indexOf('async readPaletteZipEntries(buffer, options = {}) {');
+  assert.notEqual(start,-1);
+  const end=source.indexOf('\\n  async pickPaletteZip',start);
+  assert.notEqual(end,-1);
+  const method=source.slice(start,end).trim();
+  return new Function('return ({'+method+'}).readPaletteZipEntries')();
+}
+function parserContext() {
+  const context={};
+  context.readPaletteZipEntries=extractZipParser().bind(context);
+  return context;
+}
+
+test('ZIP parser accepts stored JSON, keeps UTF-8 folder paths and verifies CRC',async()=>{
+  const context=parserContext();
+  const buffer=makeStoredZip('Коллекция/Кот.json','{"name":"Cat"}',{flags:0x0800});
+  const entries=await context.readPaletteZipEntries(buffer);
+  assert.equal(entries.length,1);
+  assert.equal(entries[0].category,'Коллекция');
+  assert.equal(JSON.parse(entries[0].text).name,'Cat');
+});
+
+test('ZIP parser rejects corrupted CRC',async()=>{
+  const context=parserContext();
+  const buffer=makeStoredZip('bad.json','{}',{crc:123});
+  await assert.rejects(()=>context.readPaletteZipEntries(buffer),/CRC32/);
+});
+
+test('ZIP parser rejects encrypted, multi-volume, ZIP64 and unsupported methods',async()=>{
+  await assert.rejects(()=>parserContext().readPaletteZipEntries(makeStoredZip('x.json','{}',{flags:1})),/Зашифрованные/);
+  await assert.rejects(()=>parserContext().readPaletteZipEntries(makeStoredZip('x.json','{}',{disk:true})),/Многотомные/);
+  await assert.rejects(()=>parserContext().readPaletteZipEntries(makeStoredZip('x.json','{}',{zip64:true})),/ZIP64/);
+  await assert.rejects(()=>parserContext().readPaletteZipEntries(makeStoredZip('x.json','{}',{method:12})),/не поддерживается/);
+});
+
+test('ZIP parser rejects inconsistent local and central headers',async()=>{
+  const buffer=makeStoredZip('x.json','{}');
+  const bytes=new Uint8Array(buffer);const view=new DataView(buffer);
+  view.setUint16(8,1,true);
+  await assert.rejects(()=>parserContext().readPaletteZipEntries(buffer),/не совпадает/);
+});
+
