@@ -4277,7 +4277,7 @@ class DesignStudioModal extends Modal {
         current={id,name:uniqueName,order:categories.length*10+10,protected:false};
         if(parentId)current.parentId=parentId;
         this.plugin.userData.categories[categoryKind]=[...categories,current];
-        if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);
+        if(await this.plugin.saveUserLibrary()===false){this.plugin.userData.categories[categoryKind]=categories;throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);}
       }
       parentId=current.id;leafName=current.name;
     }
@@ -4643,7 +4643,7 @@ class DesignStudioModal extends Modal {
                 if(parentId)current.parentId=parentId;
                 this.plugin.userData.categories[categoryKind]=[...categories,current];
                 createdCategories.push(uniqueName);
-                if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);
+                if(await this.plugin.saveUserLibrary()===false){this.plugin.userData.categories[categoryKind]=categories;throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);}
               }
               parentId=current.id; leafName=current.name;
             }
