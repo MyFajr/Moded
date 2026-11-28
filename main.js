@@ -3127,6 +3127,7 @@ class DesignStudioModal extends Modal {
     }));
   }
   renderPaletteSection(parent) {
+    this.bulkPaletteSelection = this.bulkPaletteSelection || new Set();
     const frameMode = parent.createDiv({ cls: 'esds-palette-frame-mode esds-palette-frame-mode-info' });
     frameMode.createEl('strong', { text: 'Каждая палитра — законченный дизайн всей заметки.' });
     frameMode.createEl('small', { text: 'Цвета, акценты, таблицы, фон и оформление блоков уже согласованы. Выбирай категорию, затем открывай предпросмотр.' });
@@ -3141,7 +3142,7 @@ class DesignStudioModal extends Modal {
     const catBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button' } });
     catBtn.addEventListener('click', () => this.openCategoryManager('palettes'));
     const bulkToggle = toolbar.createEl('button', { cls: `esds-button esds-btn-quiet${this.bulkMode ? ' is-active' : ''}`, text: this.bulkMode ? '✕ Выйти из выделения' : '☑ Выделение палитр', attr: { type: 'button', 'aria-pressed': this.bulkMode ? 'true' : 'false' } });
-    bulkToggle.addEventListener('click', () => { this.bulkMode = !this.bulkMode; this.bulkSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
+    bulkToggle.addEventListener('click', () => { this.bulkMode = !this.bulkMode; this.bulkPaletteSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
     const search = parent.createEl('input', { cls: 'esds-text-input esds-palette-search', attr: { type: 'search', placeholder: 'Поиск по всем палитрам…' } });
     search.value = this.paletteSearchText || '';
     this.addSortSelect(parent, 'palettes');
@@ -3259,14 +3260,14 @@ class DesignStudioModal extends Modal {
       if (this.bulkMode) {
         const customMatching = matching.filter(p => (this.plugin.userData.palettes || []).some(item => item.id === p.id));
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-palette-bulk-bar' });
-        const countLabel = bulkBar.createSpan({ cls: 'esds-bulk-count', text: `Выбрано: ${customMatching.filter(p => this.bulkSelection.has('palette:' + p.id)).length} из ${customMatching.length} пользовательских палитр` });
+        const countLabel = bulkBar.createSpan({ cls: 'esds-bulk-count', text: `Выбрано: ${customMatching.filter(p => this.bulkPaletteSelection.has('palette:' + p.id)).length} из ${customMatching.length} пользовательских палитр` });
         const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
-        selectAll.addEventListener('click', () => { customMatching.forEach(p => this.bulkSelection.add('palette:' + p.id)); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
+        selectAll.addEventListener('click', () => { customMatching.forEach(p => this.bulkPaletteSelection.add('palette:' + p.id)); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
         const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
-        clear.addEventListener('click', () => { customMatching.forEach(p => this.bulkSelection.delete('palette:' + p.id)); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
+        clear.addEventListener('click', () => { customMatching.forEach(p => this.bulkPaletteSelection.delete('palette:' + p.id)); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
         const move = bulkBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить', attr: { type: 'button' } });
         move.addEventListener('click', async () => {
-          const ids = customMatching.filter(p => this.bulkSelection.has('palette:' + p.id)).map(p => p.id);
+          const ids = customMatching.filter(p => this.bulkPaletteSelection.has('palette:' + p.id)).map(p => p.id);
           if (!ids.length) { new Notice('Выберите пользовательские палитры.'); return; }
           const choice = await this.chooseCategory('palettes', { title: 'Перемещение палитр', description: 'Выберите категорию назначения.', suggestedName: selectedCategory || '' });
           if (!choice) return;
@@ -3275,12 +3276,12 @@ class DesignStudioModal extends Modal {
             const target = await this.ensureCategory('palettes', choice.name);
             (this.plugin.userData.palettes || []).forEach(p => { if (ids.includes(p.id)) { p.category = target; p.updatedAt = new Date().toISOString(); } });
             if (await this.plugin.saveUserLibrary() === false) throw new Error('Сохранение не удалось');
-            this.plugin.refreshGeneratedStyles(); this.bulkSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); new Notice('Перемещено палитр: ' + ids.length);
+            this.plugin.refreshGeneratedStyles(); this.bulkPaletteSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); new Notice('Перемещено палитр: ' + ids.length);
           } catch(error) { this.plugin.userData=before; renderDirectory((search.value || '').trim().toLocaleLowerCase()); new Notice('Ошибка перемещения: '+(error.message||'неизвестно')); }
         });
         const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button' } });
         remove.addEventListener('click', async () => {
-          const ids=customMatching.filter(p=>this.bulkSelection.has('palette:'+p.id)).map(p=>p.id);
+          const ids=customMatching.filter(p=>this.bulkPaletteSelection.has('palette:'+p.id)).map(p=>p.id);
           if(!ids.length){new Notice('Выберите пользовательские палитры.');return;}
           if(!confirm('Удалить выбранные пользовательские палитры ('+ids.length+')?'))return;
           const before=clone(this.plugin.userData);
@@ -3289,7 +3290,7 @@ class DesignStudioModal extends Modal {
             this.plugin.userData.favoriteItems=(this.plugin.userData.favoriteItems||[]).filter(entry=>!(entry.kind==='palette'&&ids.includes(entry.id)));
             if(ids.includes(this.selectedPalette.id))this.selectPalette(PALETTES[0],false);
             if(await this.plugin.saveUserLibrary()===false)throw new Error('Сохранение не удалось');
-            this.plugin.refreshGeneratedStyles();this.bulkSelection.clear();renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Удалено палитр: '+ids.length);
+            this.plugin.refreshGeneratedStyles();this.bulkPaletteSelection.clear();renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Удалено палитр: '+ids.length);
           }catch(error){this.plugin.userData=before;renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Ошибка удаления: '+(error.message||'неизвестно'));}
         });
       }
@@ -3329,6 +3330,15 @@ class DesignStudioModal extends Modal {
     });
     const heading = card.createDiv({ cls: 'esds-template-card-heading' });
     heading.createEl('strong', { text: p.name });
+    if (this.bulkMode && (this.plugin.userData.palettes || []).some(item => item.id === p.id)) {
+      const selectionLabel = heading.createEl('label', { cls: 'esds-bulk-check-wrap', attr: { 'aria-label': 'Выбрать палитру ' + p.name } });
+      const selectionBox = selectionLabel.createEl('input', { attr: { type: 'checkbox' } });
+      selectionBox.checked = this.bulkPaletteSelection.has('palette:' + p.id);
+      selectionLabel.createSpan({ cls: 'esds-bulk-check-label', text: 'выбрать' });
+      selectionBox.addEventListener('change', () => { const key='palette:'+p.id; if(selectionBox.checked)this.bulkPaletteSelection.add(key);else this.bulkPaletteSelection.delete(key); this.render(); });
+      selectionBox.addEventListener('click', event => event.stopPropagation());
+      selectionLabel.addEventListener('click', event => event.stopPropagation());
+    }
     if (selected) heading.createSpan({ cls: 'esds-template-check is-visible', text: '✓' });
     const tools = heading.createDiv({ cls: 'esds-card-manage-tools' });
     const favorite = tools.createEl('button', { cls: 'esds-icon-btn esds-item-favorite-button', text: this.isItemFavorite('palette', p.id) ? '★' : '☆', attr: { type: 'button', title: this.isItemFavorite('palette', p.id) ? 'Убрать из избранных элементов' : 'В избранные элементы' } });
