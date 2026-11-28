@@ -1703,7 +1703,12 @@ class CategoryManagerModal extends Modal {
     const byId = new Map(list.map(cat => [cat.id, cat]));
     const depthOf = cat => {
       let depth = 0, cursor = cat;
-      while (cursor.parentId && byId.has(cursor.parentId) && depth < 12) { depth += 1; cursor = byId.get(cursor.parentId); }
+      const visited = new Set([cat.id]);
+      while (cursor.parentId && byId.has(cursor.parentId) && !visited.has(cursor.parentId)) {
+        visited.add(cursor.parentId);
+        depth += 1;
+        cursor = byId.get(cursor.parentId);
+      }
       return depth;
     };
     const totalOf = cat => studio.categoryTotalItems(this.kind, itemKind, cat.id);
