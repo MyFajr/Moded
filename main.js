@@ -1890,7 +1890,7 @@ class CategoryManagerModal extends Modal {
       }
     });
 
-    const add = body.createEl('button', { cls: 'esds-button esds-btn-teal', text: '＋ Новая категория', attr: { type: 'button' } });
+    const add = body.createEl('button', { cls: 'esds-button esds-btn-teal', text: this.kind === 'blockStyles' ? '＋ Новая категория' : '＋ Новая папка', attr: { type: 'button' } });
     add.addEventListener('click', async () => {
       const name = await promptText(this.app, { title: 'Новая категория', description: 'Название для нового раздела библиотеки.', placeholder: 'Название категории', submitLabel: 'Создать' });
       if (!name || !name.trim()) return;
@@ -2178,7 +2178,7 @@ class DesignStudioModal extends Modal {
       if (forbidden.has(other.id)) return;
       actions.push([`↳ ${other.name}`, '', () => this.moveCategoryInto(categoryKind, categoryId, other.id)]);
     });
-    actions.push(['＋ Новая категория…', '', async () => {
+    actions.push([this.kind === 'blockStyles' ? '＋ Новая категория…' : '＋ Новая папка…', '', async () => {
       const name = await promptText(this.app, { title: 'Новая категория-родитель', description: `Категория «${category.name}» будет вложена в новую категорию.`, placeholder: 'Название категории', submitLabel: 'Создать' });
       if (!name || !name.trim()) return;
       const created = await this.createCategoryIn(categoryKind, name, '');
@@ -3203,7 +3203,7 @@ class DesignStudioModal extends Modal {
     zipSettingsBtn.addEventListener('click',()=>new ZipImportSettingsModal(this.app,this.plugin).open());
     const zipExportBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-teal', text: '⇩ ZIP экспорт', attr: { type: 'button' } });
     zipExportBtn.addEventListener('click', () => this.exportPaletteCategoryZip(this.paletteCategory || null));
-    const catBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button' } });
+    const catBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Папки и категории…', attr: { type: 'button' } });
     catBtn.addEventListener('click', () => this.openCategoryManager('palettes'));
     const bulkToggle = toolbar.createEl('button', { cls: `esds-button esds-btn-quiet${this.bulkPaletteMode ? ' is-active' : ''}`, text: this.bulkPaletteMode ? '✕ Выйти из выделения' : '☑ Выделение палитр', attr: { type: 'button', 'aria-pressed': this.bulkPaletteMode ? 'true' : 'false' } });
     bulkToggle.addEventListener('click', () => { this.bulkPaletteMode = !this.bulkPaletteMode; this.bulkPaletteSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
