@@ -4561,12 +4561,19 @@ class DesignStudioModal extends Modal {
                   imported.name=finalName; imported.label=finalName;
                   imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
                 }
-                await this.importJson(kind,payload);
+                await this.importJson(kind,payload,{batch:true});
                 if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
             } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
+          }
+          if (successes > 0) {
+            const saved = await this.plugin.saveUserLibrary();
+            if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
+            this.plugin.refreshGeneratedStyles();
+            this.activeView='studio'; this.activeSection='palette';
+            this.render();
           }
           report={successes,skipped,errors,invalid,replaced,cancelled,total:candidates.length,destination};
         } catch(error) {
