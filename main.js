@@ -2108,7 +2108,7 @@ class DesignStudioModal extends Modal {
     const fallback = this.getCategories(categoryKind).find(item => item.id !== categoryId && !this.categoryDescendantIds(categoryKind, categoryId).has(item.id));
     const fallbackName = fallback ? fallback.name
       : categoryKind === 'palettes' ? 'Мои палитры' : categoryKind === 'backgrounds' ? 'Мои фоны' : 'Мои стили';
-    const before = clone(this.plugin.userData);
+    const before = clone(this.plugin.userData),previousSelectedPalette=this.selectedPalette,previousSelectedBackground=this.selectedBackground,previousSelectedBlocks=this.selectedBlocks;
     const descendantIds = this.categoryDescendantIds(categoryKind, categoryId);
     const descendantNames = new Set();
     descendantIds.forEach(id => { const cat = this.getCategoryById(categoryKind, id); if (cat) descendantNames.add(cat.name); });
@@ -2153,6 +2153,7 @@ class DesignStudioModal extends Modal {
       return true;
     }
     this.plugin.userData = before;
+    this.selectedPalette=previousSelectedPalette;this.selectedBackground=previousSelectedBackground;this.selectedBlocks=previousSelectedBlocks;
     this.render();
     new Notice('Не удалось сохранить изменения библиотеки.');
     return false;
