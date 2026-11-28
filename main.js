@@ -4865,7 +4865,7 @@ class DesignStudioModal extends Modal {
       if (Number(source.schemaVersion || 1) > LIBRARY_SCHEMA) throw new Error('Library version is newer than this plugin');
       source = { ...source, palettes: Array.isArray(source.palettes) ? source.palettes : [], backgrounds: Array.isArray(source.backgrounds) ? source.backgrounds : [], blockStyles: Array.isArray(source.blockStyles) ? source.blockStyles : [] };
       if (!confirm('Заменить текущую библиотеку импортируемой? Перед заменой желательно сохранить резервную копию.')) return;
-      const restored = ensureLibraryShape(source);
+      const restored = ensureLibraryShape(LibraryModel.migrateLibraryToV4(source, DEFAULT_CATEGORIES).data);
       const unique = (items, prefix) => {
         const used = new Set();
         return items.map((item, index) => {
@@ -4894,8 +4894,11 @@ class DesignStudioModal extends Modal {
         if (!restored.backgrounds.some(bg => bg.id === p.defaultBackground) && !BACKGROUNDS.some(bg => bg.id === p.defaultBackground)) p.defaultBackground = BACKGROUNDS[0].id;
         if (!restored.blockStyles.some(b => b.id === p.defaultBlocks) && !BUILTIN_BLOCK_STYLES.some(b => b.id === p.defaultBlocks)) p.defaultBlocks = BUILTIN_BLOCK_STYLES[0].id;
       });
-      this.plugin.userData = restored;
-      await this.plugin.saveUserLibrary();
+      const saved = await this.plugin.mutateLibrary('Восстановление библиотеки', data => {
+        Object.keys(data).forEach(key => { delete data[key]; });
+        Object.assign(data, clone(restored));
+      }, { render: false });
+      if (!saved) throw new Error('Восстановление не сохранено. Исходная библиотека оставлена без изменений.');
       this.plugin.refreshGeneratedStyles();
       this.selectedPalette = this.findPalette(restored.palettes[0]?.id) || PALETTES[0];
       this.selectedBackground = this.findBackground(this.selectedPalette.defaultBackground) || BACKGROUNDS[0];
@@ -4947,9 +4950,14 @@ class DesignStudioModal extends Modal {
           !this.allBackgrounds().some(item => item.id === rawBackground.id) ? rawBackground.id : '';
         const backgroundId = existingBackground ? existingBackground.id :
           (preferredBackgroundId || esdsUniqueId(`bg-custom-${slugify(backgroundName)}`, this.allBackgrounds().map(item => item.id)));
+        const requestedGroup = String(rawBackground.group || rawBackground.category || 'Мои фоны').slice(0, 80);
+        const backgroundCategoryId = existingBackground?.categoryId || this.categoryIdForItem('backgrounds', { ...rawBackground, categoryId: undefined, group: requestedGroup, category: requestedGroup });
+        const backgroundCategory = this.getCategoryById('backgrounds', backgroundCategoryId);
         importedBackground = {
           ...clone(rawBackground), id: backgroundId, name: backgroundName, label: backgroundName,
-          group: String(rawBackground.group || rawBackground.category || 'Мои фоны').slice(0, 80),
+          categoryId: backgroundCategoryId,
+          group: backgroundCategory?.name || requestedGroup,
+          category: backgroundCategory?.name || requestedGroup,
           light: bgLight, dark: bgDark,
           textColor: isHexColor(rawBackground.textColor) ? colorToHex(rawBackground.textColor) : '#302d31',
           darkTextColor: isHexColor(rawBackground.darkTextColor) ? colorToHex(rawBackground.darkTextColor) : '#e9eaf0',
@@ -4975,9 +4983,13 @@ class DesignStudioModal extends Modal {
           !this.allBlockStyles().some(item => item.id === rawBlockStyle.id) ? rawBlockStyle.id : '';
         const styleId = existingBlockStyle ? existingBlockStyle.id :
           (preferredStyleId || esdsUniqueId(`user-blocks-${slugify(styleName) || 'imported'}`, this.allBlockStyles().map(item => item.id)));
+        const styleCategoryName = String(rawBlockStyle.category || 'Мои стили').slice(0, 80);
+        const styleCategoryId = existingBlockStyle?.categoryId || this.categoryIdForItem('blockStyles', { ...rawBlockStyle, categoryId: undefined, category: styleCategoryName });
+        const styleCategory = this.getCategoryById('blockStyles', styleCategoryId);
         importedBlockStyle = normalizeBlockStyle({
           ...clone(rawBlockStyle), id: styleId, name: styleName,
-          category: String(rawBlockStyle.category || 'Мои стили').slice(0, 80),
+          categoryId: styleCategoryId,
+          category: styleCategory?.name || styleCategoryName,
           source: 'user', createdAt: existingBlockStyle?.createdAt || importedAt, updatedAt: importedAt
         });
         this.plugin.userData.blockStyles = existingBlockStyle
@@ -4998,6 +5010,10 @@ class DesignStudioModal extends Modal {
       palette.id = existingPalette
         ? existingPalette.id
         : esdsUniqueId(`user-${slugify(palette.name)}`, this.allPalettes().map(item => item.id));
+      const paletteCategoryId = this.categoryIdForItem('palettes', palette);
+      const paletteCategory = this.getCategoryById('palettes', paletteCategoryId);
+      palette.categoryId = paletteCategoryId;
+      palette.category = paletteCategory?.name || 'Мои палитры';
       palette.createdAt = existingPalette?.createdAt || importedAt; palette.updatedAt = importedAt; palette.source = 'user';
       if (palette.name !== requestedName) new Notice(`Палитра уже существует. Импортирована как «${palette.name}».`);
       palette.defaultBackground = importedBackground ? importedBackground.id : (this.findBackground(p.defaultBackground)?.id || this.selectedBackground.id);
@@ -5033,10 +5049,13 @@ class DesignStudioModal extends Modal {
       if (!b.name && !b.label) throw new Error('Background name is required');
       if (!safeCssBackground(b.light) || !safeCssBackground(b.dark || b.light)) throw new Error('Unsafe or invalid CSS background');
       const label = b.name || b.label;
-      const group = b.group || b.category || 'Мои фоны';
+      const requestedGroup = String(b.group || b.category || 'Мои фоны').slice(0, 80);
+      const categoryId = this.categoryIdForItem('backgrounds', { ...b, categoryId: undefined, group: requestedGroup, category: requestedGroup });
+      const category = this.getCategoryById('backgrounds', categoryId);
+      const group = category?.name || 'Мои фоны';
       const importedAt = new Date().toISOString();
       const finalLabel = esdsUniqueName(label, this.allBackgrounds().map(item => item.name || item.label), 120);
-      const bg = { ...b, id: esdsUniqueId(`bg-custom-${slugify(finalLabel)}`, this.allBackgrounds().map(item => item.id)), name: finalLabel, label: finalLabel, group, createdAt: importedAt, updatedAt: importedAt, source: 'user', dark: b.dark || b.light, textColor: isHexColor(b.textColor) ? b.textColor : '#302d31', darkTextColor: isHexColor(b.darkTextColor) ? b.darkTextColor : '#e9eaf0' };
+      const bg = { ...b, id: esdsUniqueId(`bg-custom-${slugify(finalLabel)}`, this.allBackgrounds().map(item => item.id)), categoryId, name: finalLabel, label: finalLabel, category: group, group, createdAt: importedAt, updatedAt: importedAt, source: 'user', dark: b.dark || b.light, textColor: isHexColor(b.textColor) ? b.textColor : '#302d31', darkTextColor: isHexColor(b.darkTextColor) ? b.darkTextColor : '#e9eaf0' };
       if (finalLabel !== label) new Notice(`Фон уже существует. Импортирован как «${finalLabel}».`);
       this.plugin.userData.backgrounds.push(bg); this.plugin.refreshGeneratedStyles(); this.selectedBackground = bg; this.backgroundOverridden = true;
     } else if (kind === 'blockStyle' || kind === 'blocks') {
@@ -5068,11 +5087,15 @@ class DesignStudioModal extends Modal {
       let suffix = 2;
       while (occupiedIds.has(id)) id = `${idBase}-${suffix++}`;
       const importedAt = new Date().toISOString();
+      const requestedCategory = String(raw.category || 'Мои стили').slice(0, 80);
+      const categoryId = this.categoryIdForItem('blockStyles', { ...raw, categoryId: undefined, category: requestedCategory });
+      const category = this.getCategoryById('blockStyles', categoryId);
       const style = normalizeBlockStyle({
         ...raw,
         id,
         name: styleName,
-        category: String(raw.category || 'Мои стили').slice(0, 80),
+        categoryId,
+        category: category?.name || 'Мои стили',
         source: 'user',
         createdAt: importedAt,
         updatedAt: importedAt
