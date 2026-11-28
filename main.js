@@ -4662,6 +4662,7 @@ class DesignStudioModal extends Modal {
             const targetName=item.category || (kind==='background'?backgroundDestination:destination);
             const cacheKey=kind+':'+targetName;
             let target=categoryCache.get(cacheKey);
+            const replacementSnapshot=duplicate&&duplicateRule==='replace'?{palettes:[...(this.plugin.userData.palettes||[])],backgrounds:[...(this.plugin.userData.backgrounds||[])],favoriteItems:[...(this.plugin.userData.favoriteItems||[])],selectedPalette:this.selectedPalette,selectedBackground:this.selectedBackground,selectedBlocks:this.selectedBlocks}:null;
             try {
               if(!target){target=await ensureCategoryPath(categoryKindOf(kind),targetName);categoryCache.set(cacheKey,target);}
               const payload=clone(item.data), imported=payload.background || payload.palette || payload;
@@ -4690,7 +4691,7 @@ class DesignStudioModal extends Modal {
               }
               successes++;
               processedSourceSet.add(item.source); processedThisRun++;
-            } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
+            } catch(error) { if(replacementSnapshot){this.plugin.userData.palettes=replacementSnapshot.palettes;this.plugin.userData.backgrounds=replacementSnapshot.backgrounds;this.plugin.userData.favoriteItems=replacementSnapshot.favoriteItems;this.selectedPalette=replacementSnapshot.selectedPalette;this.selectedBackground=replacementSnapshot.selectedBackground;this.selectedBlocks=replacementSnapshot.selectedBlocks;try{await this.plugin.saveUserLibrary();this.plugin.refreshGeneratedStyles();}catch(rollbackError){console.error('ZIP replacement rollback failed',rollbackError);} } errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
             if(i%10===9)await new Promise(resolve=>setTimeout(resolve,0));
             if(processedThisRun>0&&processedThisRun%batchSize===0){
