@@ -4381,7 +4381,7 @@ class DesignStudioModal extends Modal {
               root.createEl('h2', { text: 'Предпросмотр импорта ZIP' });
               root.createEl('p', { text: 'Архив: ' + file.name });
               const stats = root.createDiv({ cls: 'esds-zip-import-preview-stats' });
-              [['Палитр к импорту', candidates.length], ['ZIP внутри архива', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
+              [['Палитр к импорту', candidates.filter(item => item.kind === 'palette').length], ['Фонов к импорту', candidates.filter(item => item.kind === 'background').length], ['ZIP внутри архива', entries.zipCount || nestedCategoryNames.size], ['Категорий', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
                 const card = stats.createDiv(); card.createEl('strong', { text: String(value) }); card.createEl('small', { text: label });
               });
               if (nestedCategoryNames.size) root.createEl('p', { text: 'Вложенные ZIP создадут категории: ' + Array.from(nestedCategoryNames).join(', ') });
@@ -4432,7 +4432,7 @@ class DesignStudioModal extends Modal {
           onOpen() {
             this.modalEl.addClass('esds-zip-import-progress-modal');
             const root=this.contentEl; root.createEl('h2',{text:'Импорт палитр'});
-            this.status=root.createEl('p',{text:'Подготовка…'});
+            this.status=root.createEl('p',{text:'Подготовка палитр и фонов…'});
             this.bar=root.createEl('progress',{attr:{max:String(candidates.length),value:'0'}});
             this.count=root.createEl('p',{text:'0 из '+candidates.length});
             const cancel=root.createEl('button',{text:'Отменить импорт',attr:{type:'button'}});
