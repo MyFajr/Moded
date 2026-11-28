@@ -4427,29 +4427,94 @@ class DesignStudioModal extends Modal {
                 unknownFiles.slice(0,100).forEach(name=>details.createEl('p',{text:name+' · неизвестный формат, пропущен'}));
               }
               const actions=root.createDiv();
-              const retryCandidates=candidates.filter(item=>errors.some(error=>error.file===item.source&&error.stage==='Запись'));
-              if(retryCandidates.length){
-                const retry=actions.createEl('button',{text:'Повторить ошибки ('+retryCandidates.length+')',attr:{type:'button'}});
-                retry.addEventListener('click',async()=>{
-                  retry.disabled=true;retry.textContent='Повтор…';
-                  const retryBefore=clone(studio.plugin.userData);let retried=0;const retriedSources=[];
-                  for(const item of retryCandidates){
-                    try{
-                      const kind=item.kind||'palette',targetName=item.category?[destination,item.category].filter(Boolean).join('/') : destination;
-                      const target=await ensureCategoryPath(kind==='background'?'backgrounds':'palettes',targetName);
-                      const payload=clone(item.data),raw=payload.background||payload.palette||payload;
-                      if(kind==='background'){raw.group=target.name;raw.category=target.name;raw.categoryId=target.id;payload.background=raw;}else{raw.category=target.name;raw.categoryId=target.id;payload.palette=raw;}
-                      await studio.importJson(kind,payload,{batch:true});retried++;retriedSources.push(item.source);
-                    }catch(error){console.warn('ZIP retry failed',item.source,error);}
+              const retryCandidates = candidates.filter(item => errors.some(error => error.file === item.source && error.stage === 'Запись'));
+              if (retryCandidates.length) {
+                const retry = actions.createEl('button', { text: 'Повторить ошибки (' + retryCandidates.length + ')', attr: { type: 'button' } });
+                retry.addEventListener('click', async () => {
+                  retry.disabled = true;
+                  retry.textContent = 'Повтор…';
+                  if (!(await studio.plugin.refreshLibraryFromDisk())) {
+                    retry.disabled = false;
+                    retry.textContent = 'Повторить ошибки (' + retryCandidates.length + ')';
+                    renderReport();
+                    return;
                   }
-                  if(retried){
-                    const saved=await studio.plugin.saveUserLibrary();
-                    if(saved===false){studio.plugin.userData=retryBefore;retried=0;new Notice('Повтор не сохранён; восстановлено прежнее состояние.');}
-                    else{studio.plugin.refreshGeneratedStyles();studio.render();errors.splice(0,errors.length,...errors.filter(error=>!retriedSources.includes(error.file)));successes+=retried;report.successes=successes;report.errors=errors;report.durationMs=Date.now()-importStartedAt;new Notice('Повторно импортировано: '+retried);}
+                  const retryBefore = clone(studio.plugin.userData);
+                  const retryTargets = [];
+                  const retriedSources = [];
+                  let retried = 0;
+                  for (const item of retryCandidates) {
+                    const oneBefore = clone(studio.plugin.userData);
+                    try {
+                      const kind = item.kind || 'palette';
+                      const categoryKind = kind === 'background' ? 'backgrounds' : 'palettes';
+                      const targetName = item.category
+                        ? (destinationCategoryId ? item.category : [destinationPath, item.category].filter(Boolean).join('/'))
+                        : destinationPath;
+                      const target = await ensureCategoryPath(categoryKind, targetName, destinationCategoryId || '');
+                      const payload = clone(item.data);
+                      const raw = payload.background || payload.palette || payload;
+                      const originalName = String(raw.name || raw.label || 'Imported item');
+                      if (kind === 'background') {
+                        raw.group = target.name; raw.category = target.name; raw.categoryId = target.id; payload.background = raw;
+                      } else {
+                        raw.category = target.name; raw.categoryId = target.id; payload.palette = raw;
+                      }
+                      const beforeIds = new Set((kind === 'background' ? oneBefore.backgrounds : oneBefore.palettes).map(entry => String(entry.id || '')));
+                      await studio.importJson(kind, payload, { batch: true });
+                      const afterItems = kind === 'background' ? (studio.plugin.userData.backgrounds || []) : (studio.plugin.userData.palettes || []);
+                      const inserted = afterItems.find(entry =>
+                        String(entry.categoryId || '') === String(target.id) &&
+                        (!beforeIds.has(String(entry.id || '')) || String(entry.name || entry.label || '') === originalName)
+                      );
+                      if (!inserted) throw new Error('Не найден элемент с categoryId после повторного импорта.');
+                      retryTargets.push({ kind, id: String(inserted.id), name: String(inserted.name || inserted.label || ''), categoryId: String(target.id) });
+                      retriedSources.push(item.source);
+                      retried++;
+                    } catch (error) {
+                      studio.plugin.userData = oneBefore;
+                      console.warn('ZIP retry failed', item.source, error);
+                    }
+                  }
+                  if (retried) {
+                    const saved = await studio.plugin.saveUserLibrary();
+                    if (saved === false) {
+                      studio.plugin.userData = retryBefore;
+                      retried = 0;
+                      new Notice('Повтор не сохранён; восстановлено прежнее состояние.');
+                    } else {
+                      try {
+                        const persisted = ensureLibraryShape(await studio.plugin.loadData());
+                        const missing = retryTargets.filter(target => {
+                          const items = target.kind === 'background' ? (persisted.backgrounds || []) : (persisted.palettes || []);
+                          return !items.some(entry => String(entry.id || '') === target.id &&
+                            String(entry.categoryId || '') === target.categoryId &&
+                            String(entry.name || entry.label || '') === target.name);
+                        });
+                        if (missing.length) throw new Error('После записи не найдены ID: ' + missing.map(target => target.id).join(', '));
+                        studio.plugin.refreshGeneratedStyles();
+                        studio.render();
+                        errors.splice(0, errors.length, ...errors.filter(error => !retriedSources.includes(error.file)));
+                        successes += retried;
+                        report.successes = successes;
+                        report.errors = errors;
+                        report.durationMs = Date.now() - importStartedAt;
+                        new Notice('Повторно импортировано: ' + retried);
+                      } catch (verifyError) {
+                        studio.plugin.userData = retryBefore;
+                        const rollbackSaved = await studio.plugin.saveUserLibrary();
+                        if (!rollbackSaved) studio.plugin._libraryWriteBlocked = true;
+                        retried = 0;
+                        new Notice('Повтор не прошёл проверку сохранения: ' + (verifyError.message || 'ошибка') + '. Изменения отменены.');
+                      }
+                    }
                   }
                   renderReport();
+                  retry.disabled = false;
+                  retry.textContent = 'Повторить ошибки (' + retryCandidates.length + ')';
                 });
               }
+
               actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
               actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
             };
