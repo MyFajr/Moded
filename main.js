@@ -4523,6 +4523,8 @@ class DesignStudioModal extends Modal {
         }
         if (!candidates.length && !invalid.length && !unknownFiles.length) throw new Error('В ZIP не найдено поддерживаемых элементов.');
         const seenArchive=new Map();
+        const zipSettings = this.plugin.userData.zipImportSettings || {};
+        if(zipSettings.logLevel==='verbose')console.info('ESDS ZIP scan:',{archive:file.name,entries:entries.length,palettes:candidates.filter(item=>item.kind==='palette').length,backgrounds:candidates.filter(item=>item.kind==='background').length,invalid:invalid.length,unknown:unknownFiles.length});
         const duplicateCount = candidates.filter(item => {
           const existing = item.kind === 'background' ? this.allBackgrounds() : this.allPalettes();
           const name=String(item.palette.name||item.palette.label||'').toLocaleLowerCase(),id=item.palette.id||'';
@@ -4574,7 +4576,6 @@ class DesignStudioModal extends Modal {
           categories: this.getCategories(candidates.every(item=>item.kind==='background')?'backgrounds':'palettes')
         }) : { mode: 'existing', name: manifestName || fileBase || defaultCategory || 'Импорт ZIP' };
         if (!choice) return;
-        const zipSettings = this.plugin.userData.zipImportSettings || {};
         const duplicateRule = candidates.length ? await new Promise(resolve => {
           let done = false;
           const modal = new class extends Modal {
@@ -4659,7 +4660,7 @@ class DesignStudioModal extends Modal {
               if(kind==='background') { imported.group=target; imported.category=target; payload.background=imported; }
               else { imported.category=target; payload.palette=imported; }
               if(duplicate && duplicateRule==='replace' && kind==='background') {
-                const replacement={...clone(imported),id:duplicate.id,name:oldName,label:oldName,group:target,category:target,createdAt:duplicate.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),source:'user',dark:imported.dark||imported.light,textColor:imported.textColor||'#302d31',darkTextColor:imported.darkTextColor||'#e9eaf0'};
+                const replacement={...clone(imported),id:duplicate.id,name:oldName,label:oldName,group:target,category:target,createdAt:duplicate.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),source:'user',dark:imported.dark||imported.light,textColor:isHexColor(imported.textColor)?colorToHex(imported.textColor):'#302d31',darkTextColor:isHexColor(imported.darkTextColor)?colorToHex(imported.darkTextColor):'#e9eaf0'};
                 const list=this.plugin.userData.backgrounds||[];
                 const idx=list.findIndex(entry=>entry.id===duplicate.id);
                 if(idx>=0)list[idx]=replacement;
