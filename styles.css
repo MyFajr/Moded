@@ -4565,3 +4565,100 @@ body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-28-saffron-cream,
   min-width: 22px;
   min-height: 22px;
 }
+
+/* ZIP import workflow: readable preview, mobile progress and result summary. */
+.esds-zip-import-preview-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.esds-zip-import-preview-stats > div {
+  padding: 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  background: var(--background-secondary);
+}
+.esds-zip-import-preview-stats strong {
+  display: block;
+  font-size: 1.35em;
+}
+.esds-zip-import-preview-stats small {
+  display: block;
+  margin-top: 4px;
+  opacity: .8;
+}
+.esds-zip-import-preview-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+.esds-zip-import-preview-actions button {
+  min-height: 44px;
+  flex: 1;
+}
+.esds-zip-import-progress-modal progress {
+  display: block;
+  width: 100%;
+  height: 14px;
+  margin: 14px 0;
+}
+.esds-zip-import-progress-modal button {
+  min-height: 44px;
+  width: 100%;
+}
+.esds-zip-import-preview ul {
+  max-height: 38vh;
+  overflow: auto;
+  padding-inline-start: 22px;
+}
+
+/* ZIP import settings modal: compact, touch-friendly controls. */
+.esds-zip-settings-modal .esds-zip-settings-row {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  margin:12px 0;
+}
+.esds-zip-settings-modal .esds-zip-settings-row label {
+  font-weight:600;
+}
+.esds-zip-settings-modal .esds-zip-settings-row input[type="number"],
+.esds-zip-settings-modal .esds-zip-settings-row select {
+  width:100%;
+  min-height:42px;
+}
+.esds-zip-settings-modal .esds-zip-settings-row small {
+  opacity:.72;
+}
+.esds-zip-settings-modal .esds-zip-settings-checkbox {
+  flex-direction:row;
+  align-items:center;
+  gap:12px;
+}
+.esds-zip-settings-modal .esds-zip-settings-checkbox input {
+  min-width:22px;
+  min-height:22px;
+}
+.esds-zip-settings-modal .esds-zip-settings-checkbox label {
+  font-weight:500;
+}
+.esds-palette-bulk-bar,
+.esds-background-bulk-bar {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  padding:10px;
+  margin:8px 0;
+  border:1px solid var(--background-modifier-border);
+  border-radius:12px;
+}
+.esds-palette-bulk-bar .esds-bulk-count,
+.esds-background-bulk-bar .esds-bulk-count {
+  flex-basis:100%;
+}
+.esds-palette-bulk-bar button,
+.esds-background-bulk-bar button {
+  min-height:42px;
+}
