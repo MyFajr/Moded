@@ -4769,6 +4769,7 @@ class DesignStudioModal extends Modal {
                 unknownFiles.slice(0,100).forEach(item=>details.createEl('p',{text:item.file+' · '+(item.category||'без категории')+' · неизвестный формат, пропущен'}));
               }
               const actions=root.createDiv();
+              if(successes>0){const openLocation=actions.createEl('button',{text:'Открыть место импорта',attr:{type:'button'}});openLocation.addEventListener('click',()=>{studio.activeView='studio';studio.activeSection=candidates.some(item=>item.kind==='palette')?'palette':'background';if(candidates.some(item=>item.kind==='palette'))studio.paletteCategory=destination;if(candidates.some(item=>item.kind==='background'))studio.backgroundCategory=backgroundDestination;this.close();studio.render();});}
               const retryCandidates=candidates.filter(item=>errors.some(error=>error.file===item.source&&error.stage==='Запись'));
               if(retryCandidates.length){
                 const retry=actions.createEl('button',{text:'Повторить ошибки ('+retryCandidates.length+')',attr:{type:'button'}});
