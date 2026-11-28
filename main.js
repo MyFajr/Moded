@@ -4448,42 +4448,51 @@ class DesignStudioModal extends Modal {
         }(this.app);
         progressModal.open();
         try {
-          destination = await this.ensurePaletteCategory(choice.name);
-          const categoryCache = new Map([[choice.name, destination]]);
-          const existingByName = new Map(this.allPalettes().map(item => [String(item.name||'').toLocaleLowerCase(),item]));
-          const existingById = new Map(this.allPalettes().filter(item=>item.id).map(item=>[item.id,item]));
+          destination = choice.name;
+          const categoryCache = new Map();
+          const itemArray = kind => kind === 'background' ? (this.plugin.userData.backgrounds || []) : (this.plugin.userData.palettes || []);
+          const categoryKindOf = kind => kind === 'background' ? 'backgrounds' : 'palettes';
           for (let i=0;i<candidates.length;i++) {
             if (cancelled) { skipped += candidates.length-i; break; }
-            const item=candidates[i], oldName=String(item.palette.name||'Imported palette').trim(), oldId=String(item.palette.id||'');
-            const duplicate=existingByName.get(oldName.toLocaleLowerCase()) || (oldId ? existingById.get(oldId) : null);
+            const item=candidates[i], kind=item.kind || 'palette';
+            const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
+            const oldId=String(item.palette.id || '');
+            const existing=itemArray(kind);
+            const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
             if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
-            const targetName=item.category||destination;
-            let target=categoryCache.get(targetName);
+            const targetName=item.category || destination;
+            const cacheKey=kind+':'+targetName;
+            let target=categoryCache.get(cacheKey);
             try {
-              if(!target){target=await this.ensurePaletteCategory(targetName);categoryCache.set(targetName,target);}
-              const payload=clone(item.data), palette=payload.palette||payload;
-              if(duplicate && duplicateRule==='replace') {
-                const duplicateId=duplicate.id;
-                palette.id=duplicateId;
-                palette.name=duplicate.name;
-                palette.category=target;
-                payload.palette=palette;
-                const current=this.plugin.userData.palettes||[];
-                const idx=current.findIndex(p=>p.id===duplicateId);
-                if(idx>=0) current.splice(idx,1);
-                await this.importJson('palette',payload); replaced++;
+              if(!target){target=await this.ensureCategory(categoryKindOf(kind),targetName);categoryCache.set(cacheKey,target);}
+              const payload=clone(item.data), imported=payload.background || payload.palette || payload;
+              if(kind==='background') { imported.group=target; imported.category=target; payload.background=imported; }
+              else { imported.category=target; payload.palette=imported; }
+              if(duplicate && duplicateRule==='replace' && kind==='background') {
+                const replacement={...clone(imported),id:duplicate.id,name:oldName,label:oldName,group:target,category:target,createdAt:duplicate.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),source:'user',dark:imported.dark||imported.light,textColor:imported.textColor||'#302d31',darkTextColor:imported.darkTextColor||'#e9eaf0'};
+                const list=this.plugin.userData.backgrounds||[];
+                const idx=list.findIndex(entry=>entry.id===duplicate.id);
+                if(idx>=0)list[idx]=replacement;
+                if(this.selectedBackground && this.selectedBackground.id===duplicate.id) this.selectedBackground=replacement;
+                const saved=await this.plugin.saveUserLibrary(); if(!saved)throw new Error('Не удалось сохранить заменённый фон');
+                this.plugin.refreshGeneratedStyles(); replaced++;
               } else {
-                const finalName=duplicate?esdsUniqueName(oldName,this.allPalettes().map(p=>p.name||''),100):oldName;
-                palette.name=finalName;
-                if(duplicate)palette.id=esdsUniqueId('user-'+slugify(finalName),this.allPalettes().map(p=>p.id).filter(Boolean));
-                palette.category=target; payload.palette=palette;
-                await this.importJson('palette',payload);
+                if(duplicate && duplicateRule==='replace' && kind==='palette') {
+                  imported.id=duplicate.id; imported.name=duplicate.name; imported.category=target;
+                  const list=this.plugin.userData.palettes||[], idx=list.findIndex(entry=>entry.id===duplicate.id);
+                  if(idx>=0)list.splice(idx,1);
+                } else if(duplicate) {
+                  const names=itemArray(kind).map(entry=>entry.name||entry.label||'');
+                  const finalName=esdsUniqueName(oldName,names,100);
+                  imported.name=finalName; imported.label=finalName;
+                  imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
+                }
+                await this.importJson(kind,payload);
+                if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
-              if(palette.id){existingById.set(palette.id,palette);}
-              existingByName.set(String(palette.name||'').toLocaleLowerCase(),palette);
             } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
-            progressModal.update(i+1,candidates.length,item.palette.name);
+            progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
           }
           report={successes,skipped,errors,invalid,replaced,cancelled,total:candidates.length,destination};
         } catch(error) {
