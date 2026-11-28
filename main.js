@@ -1703,7 +1703,12 @@ class CategoryManagerModal extends Modal {
     const byId = new Map(list.map(cat => [cat.id, cat]));
     const depthOf = cat => {
       let depth = 0, cursor = cat;
-      while (cursor.parentId && byId.has(cursor.parentId) && depth < 12) { depth += 1; cursor = byId.get(cursor.parentId); }
+      const visited = new Set([cat.id]);
+      while (cursor.parentId && byId.has(cursor.parentId) && !visited.has(cursor.parentId)) {
+        visited.add(cursor.parentId);
+        depth += 1;
+        cursor = byId.get(cursor.parentId);
+      }
       return depth;
     };
     const totalOf = cat => studio.categoryTotalItems(this.kind, itemKind, cat.id);
@@ -2785,14 +2790,23 @@ class DesignStudioModal extends Modal {
   renderBulkBar(parent, itemKind, categoryKind) {
     const arrayKey = categoryKind;
     const categoryField = categoryKind === 'backgrounds' ? 'group' : 'category';
-    const items = this.libraryItems(itemKind);
+    const allItems = this.libraryItems(itemKind);
+    const contextCategory = this.libraryCategory;
+    const contextQuery = String(this.librarySearchText || '').trim().toLocaleLowerCase();
+    const items = allItems.filter(item => {
+      const inCategory = !contextCategory || this.libraryCategoryName(itemKind, item) === contextCategory;
+      const searchable = String(item.name || item.label || '').toLocaleLowerCase();
+      return inCategory && (!contextQuery || searchable.includes(contextQuery));
+    });
     const selectedIds = () => [...this.bulkSelection]
+      .filter(key => key.startsWith(itemKind + ':'))
       .map(key => key.slice(key.indexOf(':') + 1))
       .filter(id => items.some(item => item.id === id));
     const bar = parent.createDiv({ cls: 'esds-bulk-bar' });
     const info = bar.createDiv({ cls: 'esds-bulk-bar-info' });
     const counter = info.createSpan({ cls: 'esds-bulk-count' });
-    const refreshCounter = () => { counter.textContent = `Выбрано: ${this.bulkSelection.size} из ${items.length}`; };
+    const contextLabel = contextCategory ? `Категория: ${contextCategory}` : (contextQuery ? 'Результаты поиска' : 'Вся библиотека');
+    const refreshCounter = () => { counter.textContent = `${contextLabel} · Выбрано: ${selectedIds().length} из ${items.length}`; };
     refreshCounter();
     this._bulkCounterEl = counter;
     const actionsBar = bar.createDiv({ cls: 'esds-bulk-bar-actions' });
@@ -2804,7 +2818,7 @@ class DesignStudioModal extends Modal {
     const selectAll = actionsBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
     selectAll.addEventListener('click', () => { items.forEach(item => this.bulkSelection.add(itemKind + ':' + item.id)); this.render(); });
     const clear = actionsBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } });
-    clear.addEventListener('click', () => { this.bulkSelection.clear(); this.render(); });
+    clear.addEventListener('click', () => { items.forEach(item => this.bulkSelection.delete(itemKind + ':' + item.id)); this.render(); });
     const moveBtn = actionsBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: '↗ Переместить', attr: { type: 'button', title: 'Переместить выбранные в другую категорию' } });
     moveBtn.addEventListener('click', async () => {
       const ids = requireSelection(); if (!ids) return;
@@ -3114,6 +3128,7 @@ class DesignStudioModal extends Modal {
     }));
   }
   renderPaletteSection(parent) {
+    this.bulkPaletteSelection = this.bulkPaletteSelection || new Set();
     const frameMode = parent.createDiv({ cls: 'esds-palette-frame-mode esds-palette-frame-mode-info' });
     frameMode.createEl('strong', { text: 'Каждая палитра — законченный дизайн всей заметки.' });
     frameMode.createEl('small', { text: 'Цвета, акценты, таблицы, фон и оформление блоков уже согласованы. Выбирай категорию, затем открывай предпросмотр.' });
@@ -3127,6 +3142,8 @@ class DesignStudioModal extends Modal {
     zipExportBtn.addEventListener('click', () => this.exportPaletteCategoryZip(this.paletteCategory || null));
     const catBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button' } });
     catBtn.addEventListener('click', () => this.openCategoryManager('palettes'));
+    const bulkToggle = toolbar.createEl('button', { cls: `esds-button esds-btn-quiet${this.bulkMode ? ' is-active' : ''}`, text: this.bulkMode ? '✕ Выйти из выделения' : '☑ Выделение палитр', attr: { type: 'button', 'aria-pressed': this.bulkMode ? 'true' : 'false' } });
+    bulkToggle.addEventListener('click', () => { this.bulkMode = !this.bulkMode; this.bulkPaletteSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
     const search = parent.createEl('input', { cls: 'esds-text-input esds-palette-search', attr: { type: 'search', placeholder: 'Поиск по всем палитрам…' } });
     search.value = this.paletteSearchText || '';
     this.addSortSelect(parent, 'palettes');
@@ -3241,6 +3258,43 @@ class DesignStudioModal extends Modal {
         header.createEl('strong', { text: selectedCategory });
       } else header.createEl('strong', { text: 'Результаты поиска по всем категориям' });
       header.createEl('small', { text: `${matching.length} элементов` });
+      if (this.bulkMode) {
+        const customMatching = matching.filter(p => (this.plugin.userData.palettes || []).some(item => item.id === p.id));
+        const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-palette-bulk-bar' });
+        const countLabel = bulkBar.createSpan({ cls: 'esds-bulk-count', text: `Выбрано: ${customMatching.filter(p => this.bulkPaletteSelection.has('palette:' + p.id)).length} из ${customMatching.length} пользовательских палитр` });
+        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
+        selectAll.addEventListener('click', () => { customMatching.forEach(p => this.bulkPaletteSelection.add('palette:' + p.id)); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
+        const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
+        clear.addEventListener('click', () => { customMatching.forEach(p => this.bulkPaletteSelection.delete('palette:' + p.id)); renderDirectory((search.value || '').trim().toLocaleLowerCase()); });
+        const move = bulkBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить', attr: { type: 'button' } });
+        move.addEventListener('click', async () => {
+          const ids = customMatching.filter(p => this.bulkPaletteSelection.has('palette:' + p.id)).map(p => p.id);
+          if (!ids.length) { new Notice('Выберите пользовательские палитры.'); return; }
+          const choice = await this.chooseCategory('palettes', { title: 'Перемещение палитр', description: 'Выберите категорию назначения.', suggestedName: selectedCategory || '' });
+          if (!choice) return;
+          const before = clone(this.plugin.userData);
+          try {
+            const target = await this.ensureCategory('palettes', choice.name);
+            (this.plugin.userData.palettes || []).forEach(p => { if (ids.includes(p.id)) { p.category = target; p.updatedAt = new Date().toISOString(); } });
+            if (await this.plugin.saveUserLibrary() === false) throw new Error('Сохранение не удалось');
+            this.plugin.refreshGeneratedStyles(); this.bulkPaletteSelection.clear(); renderDirectory((search.value || '').trim().toLocaleLowerCase()); new Notice('Перемещено палитр: ' + ids.length);
+          } catch(error) { this.plugin.userData=before; renderDirectory((search.value || '').trim().toLocaleLowerCase()); new Notice('Ошибка перемещения: '+(error.message||'неизвестно')); }
+        });
+        const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button' } });
+        remove.addEventListener('click', async () => {
+          const ids=customMatching.filter(p=>this.bulkPaletteSelection.has('palette:'+p.id)).map(p=>p.id);
+          if(!ids.length){new Notice('Выберите пользовательские палитры.');return;}
+          if(!confirm('Удалить выбранные пользовательские палитры ('+ids.length+')?'))return;
+          const before=clone(this.plugin.userData);
+          try {
+            this.plugin.userData.palettes=(this.plugin.userData.palettes||[]).filter(p=>!ids.includes(p.id));
+            this.plugin.userData.favoriteItems=(this.plugin.userData.favoriteItems||[]).filter(entry=>!(entry.kind==='palette'&&ids.includes(entry.id)));
+            if(ids.includes(this.selectedPalette.id))this.selectPalette(PALETTES[0],false);
+            if(await this.plugin.saveUserLibrary()===false)throw new Error('Сохранение не удалось');
+            this.plugin.refreshGeneratedStyles();this.bulkPaletteSelection.clear();renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Удалено палитр: '+ids.length);
+          }catch(error){this.plugin.userData=before;renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Ошибка удаления: '+(error.message||'неизвестно'));}
+        });
+      }
       if (!matching.length) { results.createEl('p', { cls: 'esds-empty', text: 'Палитры не найдены.' }); return; }
       const grid = results.createDiv({ cls: 'esds-template-card-list esds-catalog-palette-grid' });
       let rendered = 0;
@@ -3277,6 +3331,15 @@ class DesignStudioModal extends Modal {
     });
     const heading = card.createDiv({ cls: 'esds-template-card-heading' });
     heading.createEl('strong', { text: p.name });
+    if (this.bulkMode && (this.plugin.userData.palettes || []).some(item => item.id === p.id)) {
+      const selectionLabel = heading.createEl('label', { cls: 'esds-bulk-check-wrap', attr: { 'aria-label': 'Выбрать палитру ' + p.name } });
+      const selectionBox = selectionLabel.createEl('input', { attr: { type: 'checkbox' } });
+      selectionBox.checked = this.bulkPaletteSelection.has('palette:' + p.id);
+      selectionLabel.createSpan({ cls: 'esds-bulk-check-label', text: 'выбрать' });
+      selectionBox.addEventListener('change', () => { const key='palette:'+p.id; if(selectionBox.checked)this.bulkPaletteSelection.add(key);else this.bulkPaletteSelection.delete(key); this.render(); });
+      selectionBox.addEventListener('click', event => event.stopPropagation());
+      selectionLabel.addEventListener('click', event => event.stopPropagation());
+    }
     if (selected) heading.createSpan({ cls: 'esds-template-check is-visible', text: '✓' });
     const tools = heading.createDiv({ cls: 'esds-card-manage-tools' });
     const favorite = tools.createEl('button', { cls: 'esds-icon-btn esds-item-favorite-button', text: this.isItemFavorite('palette', p.id) ? '★' : '☆', attr: { type: 'button', title: this.isItemFavorite('palette', p.id) ? 'Убрать из избранных элементов' : 'В избранные элементы' } });
@@ -3469,6 +3532,10 @@ class DesignStudioModal extends Modal {
     createBtn.addEventListener('click', () => new BackgroundBuilderModal(this.app, this).open());
     const catBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button' } });
     catBtn.addEventListener('click', () => this.openCategoryManager('backgrounds'));
+    this.bulkBackgroundMode = !!this.bulkBackgroundMode;
+    this.bulkBackgroundSelection = this.bulkBackgroundSelection || new Set();
+    const bulkToggle = toolbar.createEl('button', { cls: `esds-button esds-btn-quiet${this.bulkBackgroundMode ? ' is-active' : ''}`, text: this.bulkBackgroundMode ? '✕ Выйти из выделения' : '☑ Выделение фонов', attr: { type: 'button', 'aria-pressed': this.bulkBackgroundMode ? 'true' : 'false' } });
+    bulkToggle.addEventListener('click', () => { this.bulkBackgroundMode = !this.bulkBackgroundMode; this.bulkBackgroundSelection.clear(); this.render(); });
     if (this.backgroundOverridden && this.selectedPalette && this.selectedPalette.defaultBackground) {
       const resetBg = toolbar.createEl('button', {
         cls: 'esds-button esds-btn-amber',
@@ -3556,6 +3623,44 @@ class DesignStudioModal extends Modal {
         const group = bg.group || bg.category || 'Мои фоны';
         return (!selected || !!query || group === selected) && (!query || `${name} ${group}`.toLocaleLowerCase().includes(query));
       });
+      const customFiltered = filtered.filter(bg => (this.plugin.userData.backgrounds || []).some(entry => entry.id === bg.id));
+      if (this.bulkBackgroundMode) {
+        const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-background-bulk-bar' });
+        const countLabel = bulkBar.createSpan({ cls: 'esds-bulk-count', text: `Выбрано: ${customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id)).length} из ${customFiltered.length} пользовательских фонов` });
+        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
+        selectAll.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkBackgroundSelection.add('background:' + bg.id)); render(); });
+        const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
+        clear.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkBackgroundSelection.delete('background:' + bg.id)); render(); });
+        const move = bulkBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить', attr: { type: 'button' } });
+        move.addEventListener('click', async () => {
+          const selectedIds = customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id)).map(bg => bg.id);
+          if (!selectedIds.length) { new Notice('Выберите пользовательские фоны.'); return; }
+          const choice = await this.chooseCategory('backgrounds', { title: 'Перемещение фонов', description: 'Выберите категорию назначения.', suggestedName: selected || '' });
+          if (!choice) return;
+          const before = clone(this.plugin.userData);
+          try {
+            const target = await this.ensureCategory('backgrounds', choice.name);
+            (this.plugin.userData.backgrounds || []).forEach(bg => { if (selectedIds.includes(bg.id)) { bg.group = target; bg.category = target; bg.updatedAt = new Date().toISOString(); } });
+            const saved = await this.plugin.saveUserLibrary();
+            if (!saved) throw new Error('Сохранение не удалось');
+            this.plugin.refreshGeneratedStyles(); this.bulkBackgroundSelection.clear(); this.render(); new Notice('Перемещено фонов: ' + selectedIds.length);
+          } catch (error) { this.plugin.userData = before; this.render(); new Notice('Ошибка перемещения: ' + (error.message || 'неизвестно')); }
+        });
+        const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button' } });
+        remove.addEventListener('click', async () => {
+          const selectedIds = customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id)).map(bg => bg.id);
+          if (!selectedIds.length) { new Notice('Выберите пользовательские фоны.'); return; }
+          if (!confirm('Удалить выбранные пользовательские фоны (' + selectedIds.length + ')?')) return;
+          const before = clone(this.plugin.userData);
+          try {
+            this.plugin.userData.backgrounds = (this.plugin.userData.backgrounds || []).filter(bg => !selectedIds.includes(bg.id));
+            this.plugin.userData.favoriteItems = (this.plugin.userData.favoriteItems || []).filter(entry => !(entry.kind === 'background' && selectedIds.includes(entry.id)));
+            if (selectedIds.includes(this.selectedBackground.id)) this.selectedBackground = this.findBackground(this.selectedPalette.defaultBackground) || BACKGROUNDS[0];
+            const saved = await this.plugin.saveUserLibrary(); if (!saved) throw new Error('Сохранение не удалось');
+            this.plugin.refreshGeneratedStyles(); this.bulkBackgroundSelection.clear(); this.render(); new Notice('Удалено фонов: ' + selectedIds.length);
+          } catch (error) { this.plugin.userData = before; this.render(); new Notice('Ошибка удаления: ' + (error.message || 'неизвестно')); }
+        });
+      }
       if (selected && !query) {
         const childNames = bgChildNames(selected);
         if (childNames.length) {
@@ -3604,6 +3709,14 @@ class DesignStudioModal extends Modal {
           this.setPreviewTheme(thumb, this.selectedPalette, bg, this.selectedBlocks);
           this.renderBackgroundSampleNote(thumb);
           const info = card.createDiv({ cls: 'esds-bg-template-info' });
+          if (this.bulkBackgroundMode && (this.plugin.userData.backgrounds || []).some(entry => entry.id === bg.id)) {
+            const bulkLabel = info.createEl('label', { cls: 'esds-bulk-check-wrap', attr: { 'aria-label': 'Выбрать фон ' + (bg.label || bg.name) } });
+            const bulkBox = bulkLabel.createEl('input', { attr: { type: 'checkbox' } });
+            bulkBox.checked = this.bulkBackgroundSelection.has('background:' + bg.id);
+            bulkLabel.createSpan({ cls: 'esds-bulk-check-label', text: 'выбрать' });
+            bulkBox.addEventListener('change', () => { const key = 'background:' + bg.id; if (bulkBox.checked) this.bulkBackgroundSelection.add(key); else this.bulkBackgroundSelection.delete(key); render(); });
+            bulkBox.addEventListener('click', event => event.stopPropagation());
+          }
           info.createEl('span', { text: bg.label || bg.name });
           if (bg.group) info.createEl('small', { text: bg.group });
           if (isSelected) info.createSpan({ cls: 'esds-card-check esds-bg-check', text: '✓', attr: { 'aria-label': 'Выбранный фон' } });
@@ -4212,7 +4325,7 @@ class DesignStudioModal extends Modal {
     const count = view.getUint16(eocd + 10, true);
     const directoryOffset = view.getUint32(eocd + 16, true);
     const entries = [];
-    const budget = options.budget || { totalBytes: 0, files: 0 };
+    const budget = options.budget || { totalBytes: 0, files: 0, zipCount: 0 };
     let offset = directoryOffset;
     for (let n = 0; n < count; n++) {
       if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Повреждён центральный каталог ZIP.');
@@ -4223,9 +4336,17 @@ class DesignStudioModal extends Modal {
       const extraLength = view.getUint16(offset + 30, true);
       const commentLength = view.getUint16(offset + 32, true);
       const localOffset = view.getUint32(offset + 42, true);
-      const name = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLength));
+      const rawName = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLength));
+      const name = rawName.replace(/\\/g, '/');
       offset += 46 + nameLength + extraLength + commentLength;
-      if (name.endsWith('/') || name.includes('\\')) continue;
+      const pathParts = name.split('/').filter(part => part && part !== '.');
+      if (name.endsWith('/') || name.startsWith('/') || pathParts.some(part => part === '..')) continue;
+      const safeParts = pathParts.map(part => String(part).replace(/[<>:"|?*\\x00-\\x1f]/g, '_').trim()).filter(Boolean);
+      if (!safeParts.length) continue;
+      const fileName = safeParts[safeParts.length - 1];
+      const directoryParts = safeParts.slice(0, -1);
+      const inheritedCategory = String(options.category || '').split('/').filter(Boolean);
+      const categoryParts = [...inheritedCategory, ...directoryParts];
       if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
       const localNameLength = view.getUint16(localOffset + 26, true);
       const localExtraLength = view.getUint16(localOffset + 28, true);
@@ -4247,18 +4368,25 @@ class DesignStudioModal extends Modal {
       budget.files++;
       if (budget.totalBytes > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
       if (budget.files > 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
-      const lower = name.toLowerCase();
-      if (lower.endsWith('.json')) entries.push({ name, text: new TextDecoder().decode(data), category: options.category || null });
+      const lower = fileName.toLowerCase();
+      const entryCategory = categoryParts.join('/') || null;
+      if (lower.endsWith('.json')) entries.push({ name: safeParts.join('/'), text: new TextDecoder().decode(data), category: entryCategory });
       else if (lower.endsWith('.zip')) {
+        budget.zipCount = (budget.zipCount || 0) + 1;
         const depth = Number(options.depth || 0);
         if (depth >= 3) throw new Error('Слишком глубокая вложенность ZIP (максимум 3 уровня).');
-        const base = name.split('/').pop();
-        const category = base.toLowerCase().endsWith('.zip') ? base.slice(0, -4).trim() : base;
-        const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: category || options.category || null, budget });
-        entries.push(...nested);
-      }
+        const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
+        const category = [...categoryParts, base].filter(Boolean).join('/');
+        try {
+          const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: category || options.category || null, budget });
+          entries.push(...nested);
+        } catch (error) {
+          entries.push({ name: safeParts.join('/'), category: entryCategory, archiveError: error.message || 'Ошибка вложенного ZIP' });
+        }
+      } else entries.push({ name: safeParts.join('/'), category: entryCategory, unknown: true });
     }
     if (entries.length > 2000) throw new Error('В ZIP слишком много файлов (лимит 2000 JSON).');
+    entries.zipCount = budget.zipCount || 0;
     return entries;
   }
   async pickPaletteZip(defaultCategory = null) {
@@ -4267,74 +4395,244 @@ class DesignStudioModal extends Modal {
     input.addEventListener('change', async () => {
       const file = input.files && input.files[0];
       if (!file) { input.remove(); return; }
+      let progressModal = null, cancelled = false, report = null;
+      const importStartedAt = Date.now();
+      const errors = [];
       try {
         const fileBase = String(file.name || '').replace(/\.zip$/i, '').trim() || 'Импортированная коллекция';
+        new Notice('Анализ ZIP-архива…');
         const entries = await this.readPaletteZipEntries(await file.arrayBuffer());
-        const candidates = [], errors = [], nestedCategoryNames = new Set();
+        const candidates = [], invalid = [], unknownFiles = [], nestedCategoryNames = new Set();
         let manifestName = '';
         for (const entry of entries) {
+          if (entry.unknown) { unknownFiles.push(entry.name); continue; }
+          if (entry.archiveError) { invalid.push({ file: entry.name, reason: entry.archiveError }); continue; }
           try {
             const parsed = JSON.parse(entry.text);
             if (entry.name.split('/').pop().toLowerCase() === 'collection-manifest.json') {
               if (parsed && parsed.type === 'esds-palette-collection' && typeof parsed.name === 'string') manifestName = parsed.name.trim();
               continue;
             }
-            const raw = parsed && parsed.palette ? parsed.palette : parsed;
-            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('в файле отсутствует объект палитры');
-            if (!raw.name) throw new Error('у палитры отсутствует название');
-            if (!raw.roles || typeof raw.roles !== 'object' || !ROLE_KEYS.every(key => isHexColor(raw.roles[key]))) throw new Error('неполные или неверные цветовые роли палитры ESDS');
+            const kind = parsed && (parsed.type === 'esds-background' || parsed.background) ? 'background' : 'palette';
+            const raw = kind === 'background' ? (parsed.background || parsed) : (parsed && parsed.palette ? parsed.palette : parsed);
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('в файле отсутствует объект элемента');
+            if (!(raw.name || raw.label)) throw new Error('у элемента отсутствует название');
+            if (kind === 'palette' && (!raw.roles || typeof raw.roles !== 'object' || !ROLE_KEYS.every(key => isHexColor(raw.roles[key])))) throw new Error('неполные или неверные цветовые роли палитры ESDS');
+            if (kind === 'background' && (!safeCssBackground(raw.light) || !safeCssBackground(raw.dark || raw.light))) throw new Error('недопустимые значения фона');
             const schema = Number(parsed.schemaVersion || 1);
-            if (!Number.isInteger(schema) || schema < 1 || schema > 5) throw new Error('версия палитры не поддерживается');
-            candidates.push({ data: parsed, palette: raw, category: entry.category || null });
+            if (!Number.isInteger(schema) || schema < 1 || schema > 5) throw new Error('версия элемента не поддерживается');
+            candidates.push({ data: parsed, palette: raw, kind, category: entry.category || null, source: entry.name });
             if (entry.category) nestedCategoryNames.add(entry.category);
-          } catch (error) { errors.push(entry.name + ': ' + (error.message || 'ошибка JSON')); }
+          } catch (error) { invalid.push({ file: entry.name, reason: error.message || 'Ошибка проверки JSON' }); }
         }
-        if (!candidates.length) throw new Error('В ZIP не найдено корректных JSON-палитр ESDS.');
-        const choice = await this.choosePaletteCategory({
-          title: 'Импорт ZIP-коллекции',
-          description: nestedCategoryNames.size ? 'Категории вложенных ZIP создаются автоматически по имени архива. Для JSON-файлов верхнего уровня выберите категорию.' : 'Выберите, куда добавить палитры из архива.',
-          summary: 'Палитры: ' + candidates.slice(0, 12).map(item => item.palette.name).join(' · ') + (candidates.length > 12 ? ' · и ещё ' + (candidates.length - 12) : '') + (nestedCategoryNames.size ? ' · категории ZIP: ' + Array.from(nestedCategoryNames).join(', ') : '') + (errors.length ? ' · ошибок JSON: ' + errors.length : ''),
+        if (!candidates.length) throw new Error('В ZIP не найдено корректных палитр или фонов ESDS.');
+        const duplicateCount = candidates.filter(item => {
+          const existing = item.kind === 'background' ? this.allBackgrounds() : this.allPalettes();
+          return existing.some(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === String(item.palette.name || item.palette.label || '').toLocaleLowerCase() || (item.palette.id && entry.id === item.palette.id));
+        }).length;
+        const preview = await new Promise(resolve => {
+          let done = false;
+          const modal = new class extends Modal {
+            finish(value) { if (done) return; done = true; this.close(); resolve(value); }
+            onOpen() {
+              this.modalEl.addClass('esds-zip-import-preview-modal');
+              const root = this.contentEl; root.addClass('esds-zip-import-preview'); root.empty();
+              root.createEl('h2', { text: 'Предпросмотр импорта ZIP' });
+              root.createEl('p', { text: 'Архив: ' + file.name });
+              const stats = root.createDiv({ cls: 'esds-zip-import-preview-stats' });
+              [['Палитр к импорту', candidates.filter(item => item.kind === 'palette').length], ['Фонов к импорту', candidates.filter(item => item.kind === 'background').length], ['ZIP внутри архива', entries.zipCount || nestedCategoryNames.size], ['Категорий', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Неизвестных форматов', unknownFiles.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
+                const card = stats.createDiv(); card.createEl('strong', { text: String(value) }); card.createEl('small', { text: label });
+              });
+              if (nestedCategoryNames.size) root.createEl('p', { text: 'Вложенные ZIP создадут категории: ' + Array.from(nestedCategoryNames).join(', ') });
+              if (invalid.length) root.createEl('p', { text: 'Ошибочные файлы будут пропущены, импорт остальных продолжится.' });
+              const samples = root.createEl('ul');
+              candidates.slice(0, 8).forEach(item => samples.createEl('li', { text: item.palette.name + (item.category ? ' · ' + item.category : '') }));
+              if (candidates.length > 8) root.createEl('small', { text: 'И ещё ' + (candidates.length - 8) + ' палитр…' });
+              const actions = root.createDiv({ cls: 'esds-zip-import-preview-actions' });
+              const cancel = actions.createEl('button', { text: 'Отмена', attr: { type: 'button' } });
+              cancel.addEventListener('click', () => this.finish(null));
+              const proceed = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Продолжить', attr: { type: 'button' } });
+              proceed.addEventListener('click', () => this.finish(true));
+            }
+            onClose() { if (!done) { done = true; resolve(null); } }
+          }(this.app);
+          modal.open();
+        });
+        if (!preview) return;
+        const choice = candidates.length ? await this.choosePaletteCategory({
+          title: 'Место импорта ZIP',
+          description: nestedCategoryNames.size ? 'Вложенные ZIP создают свои категории. Выберите категорию для файлов верхнего уровня.' : 'Выберите категорию для импортируемых палитр и фонов.',
+          summary: 'Элементов: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length + ' · неизвестных: ' + unknownFiles.length,
           suggestedName: manifestName || fileBase || defaultCategory || '',
           categories: this.getCategories('palettes')
-        });
+        }) : { mode: 'existing', name: manifestName || fileBase || defaultCategory || 'Импорт ZIP' };
         if (!choice) return;
-        const names = this.allPalettes().map(item => item.name || '');
-        const ids = this.allPalettes().map(item => item.id).filter(Boolean);
-        const renamed = [];
-        candidates.forEach(item => {
-          const oldName = String(item.palette.name || 'Импортированная палитра').trim();
-          const oldId = String(item.palette.id || '');
-          const nameConflict = names.some(name => String(name).toLocaleLowerCase() === oldName.toLocaleLowerCase());
-          const idConflict = !!oldId && ids.includes(oldId);
-          const finalName = nameConflict || idConflict ? esdsUniqueName(oldName, names, 100) : oldName;
-          if (finalName !== oldName) renamed.push(finalName);
-          item.palette.name = finalName;
-          if (nameConflict || idConflict) item.palette.id = esdsUniqueId('user-' + slugify(finalName), ids);
-          if (finalName) names.push(finalName);
-          if (item.palette.id) ids.push(item.palette.id);
-        });
-        if (!confirm('Добавить ' + candidates.length + ' палитр в категорию «' + choice.name + '»? Совпадения будут автоматически переименованы.')) return;
+        const duplicateRule = candidates.length ? await new Promise(resolve => {
+          let done = false;
+          const modal = new class extends Modal {
+            finish(value) { if (done) return; done = true; this.close(); resolve(value); }
+            onOpen() {
+              this.contentEl.createEl('h2', { text: 'Правило дубликатов' });
+              this.contentEl.createEl('p', { text: 'Как поступить с палитрами, совпадающими по имени или ID?' });
+              const select = this.contentEl.createEl('select');
+              [['skip','Пропустить совпадения'],['rename','Импортировать как копии (переименовать)'],['replace','Заменить существующие']].forEach(([value,label])=>select.createEl('option',{text:label,attr:{value}}));
+              const buttons=this.contentEl.createDiv();
+              buttons.createEl('button',{text:'Назад',attr:{type:'button'}}).addEventListener('click',()=>this.finish(null));
+              buttons.createEl('button',{text:'Далее',attr:{type:'button'}}).addEventListener('click',()=>this.finish(select.value));
+            }
+            onClose(){if(!done){done=true;resolve(null);}}
+          }(this.app);
+          modal.open();
+        }) : 'skip';
+        if (!duplicateRule) return;
         const before = clone(this.plugin.userData);
-        try {
-          const destination = await this.ensurePaletteCategory(choice.name);
-          const categoryCache = new Map([[choice.name, destination]]);
-          for (const item of candidates) {
-            const categoryName = item.category || destination;
-            let target = categoryCache.get(categoryName);
-            if (!target) { target = await this.ensurePaletteCategory(categoryName); categoryCache.set(categoryName, target); }
-            const payload = clone(item.data), palette = payload.palette || payload;
-            palette.category = target; payload.palette = palette;
-            await this.importJson('palette', payload);
+        let destination = null, successes = 0, skipped = 0, replaced = 0;
+        progressModal = new class extends Modal {
+          onOpen() {
+            this.modalEl.addClass('esds-zip-import-progress-modal');
+            const root=this.contentEl; root.createEl('h2',{text:'Импорт палитр'});
+            this.status=root.createEl('p',{text:'Подготовка палитр и фонов…'});
+            this.bar=root.createEl('progress',{attr:{max:String(Math.max(candidates.length,1)),value:'0'}});
+            this.count=root.createEl('p',{text:'0 из '+candidates.length});
+            const cancel=root.createEl('button',{text:'Отменить импорт',attr:{type:'button'}});
+            cancel.addEventListener('click',()=>{cancelled=true;cancel.disabled=true;cancel.textContent='Останавливаем…';});
           }
-          new Notice('ZIP импортирован: добавлено ' + candidates.length + ', категорий вложенных ZIP ' + nestedCategoryNames.size + ', автоматически переименовано ' + renamed.length + ', ошибок JSON ' + errors.length + '.');
-          if (errors.length) console.warn('ESDS ZIP import: invalid JSON entries', errors);
-          this.paletteCategory = destination; this.activeView = 'studio'; this.activeSection = 'palette'; this.render();
-        } catch (error) {
-          this.plugin.userData = before; await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); throw error;
-        }
-      } catch (error) {
-        console.error('ESDS ZIP import failed:', error);
-        new Notice('ZIP импорт не выполнен: ' + (error.message || 'неизвестная ошибка'));
+          update(done,total,current) {
+            if(!this.status)return;
+            this.status.textContent=current||'Импорт…';
+            this.bar.value=done; this.count.textContent=done+' из '+total+' · успешно '+successes+' · пропущено '+skipped+' · ошибок '+errors.length;
+          }
+        }(this.app);
+        progressModal.open();
+        try {
+          destination = choice.name;
+          const categoryCache = new Map();
+          const itemArray = kind => kind === 'background' ? (this.plugin.userData.backgrounds || []) : (this.plugin.userData.palettes || []);
+          const categoryKindOf = kind => kind === 'background' ? 'backgrounds' : 'palettes';
+          const ensureCategoryPath = async (categoryKind, path) => {
+            const segments=String(path||'').split('/').map(part=>part.trim()).filter(Boolean);
+            if(!segments.length)return await this.ensureCategory(categoryKind,path);
+            let parentId='', leafName='';
+            for(const segment of segments){
+              const categories=this.getCategories(categoryKind);
+              let current=categories.find(cat=>cat.name.toLocaleLowerCase()===segment.toLocaleLowerCase() && (parentId ? cat.parentId===parentId : !cat.parentId));
+              if(!current){
+                const uniqueName=esdsUniqueName(segment,categories.map(cat=>cat.name),100);
+                const id=esdsUniqueId(slugify(uniqueName),categories.map(cat=>cat.id));
+                current={id,name:uniqueName,order:categories.length*10+10,protected:false};
+                if(parentId)current.parentId=parentId;
+                this.plugin.userData.categories[categoryKind]=[...categories,current];
+                if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);
+              }
+              parentId=current.id; leafName=current.name;
+            }
+            return leafName;
+          };
+          for (let i=0;i<candidates.length;i++) {
+            if (cancelled) { skipped += candidates.length-i; break; }
+            const item=candidates[i], kind=item.kind || 'palette';
+            const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
+            const oldId=String(item.palette.id || '');
+            const existing=itemArray(kind);
+            const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
+            if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
+            const targetName=item.category || destination;
+            const cacheKey=kind+':'+targetName;
+            let target=categoryCache.get(cacheKey);
+            try {
+              if(!target){target=await ensureCategoryPath(categoryKindOf(kind),targetName);categoryCache.set(cacheKey,target);}
+              const payload=clone(item.data), imported=payload.background || payload.palette || payload;
+              if(kind==='background') { imported.group=target; imported.category=target; payload.background=imported; }
+              else { imported.category=target; payload.palette=imported; }
+              if(duplicate && duplicateRule==='replace' && kind==='background') {
+                const replacement={...clone(imported),id:duplicate.id,name:oldName,label:oldName,group:target,category:target,createdAt:duplicate.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),source:'user',dark:imported.dark||imported.light,textColor:imported.textColor||'#302d31',darkTextColor:imported.darkTextColor||'#e9eaf0'};
+                const list=this.plugin.userData.backgrounds||[];
+                const idx=list.findIndex(entry=>entry.id===duplicate.id);
+                if(idx>=0)list[idx]=replacement;
+                if(this.selectedBackground && this.selectedBackground.id===duplicate.id) this.selectedBackground=replacement;
+                const saved=await this.plugin.saveUserLibrary(); if(!saved)throw new Error('Не удалось сохранить заменённый фон');
+                this.plugin.refreshGeneratedStyles(); replaced++;
+              } else {
+                if(duplicate && duplicateRule==='replace' && kind==='palette') {
+                  imported.id=duplicate.id; imported.name=duplicate.name; imported.category=target;
+                  const list=this.plugin.userData.palettes||[], idx=list.findIndex(entry=>entry.id===duplicate.id);
+                  if(idx>=0)list.splice(idx,1);
+                } else if(duplicate) {
+                  const names=itemArray(kind).map(entry=>entry.name||entry.label||'');
+                  const finalName=esdsUniqueName(oldName,names,100);
+                  imported.name=finalName; imported.label=finalName;
+                  imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
+                }
+                await this.importJson(kind,payload,{batch:true});
+                if(duplicate && duplicateRule==='replace') replaced++;
+              }
+              successes++;
+            } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
+            progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
+          }
+          if (successes > 0) {
+            const saved = await this.plugin.saveUserLibrary();
+            if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
+            this.plugin.refreshGeneratedStyles();
+            this.activeView='studio'; this.activeSection='palette';
+            this.render();
+          }
+          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
+        } catch(error) {
+          this.plugin.userData=before;
+          try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
+          throw error;
+        } finally { progressModal.close(); }
+        const durationText='';
+        const studio=this;
+        const reportModal=new class extends Modal {
+          onOpen(){
+            const root=this.contentEl;
+            const renderReport=()=>{
+              root.empty();
+              root.createEl('h2',{text:cancelled?'Импорт отменён':'Импорт завершён'});
+              root.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
+              root.createEl('p',{text:'Длительность: '+Math.max(0,Math.round((report&&report.durationMs||Date.now()-importStartedAt)/1000))+' сек. · импортировано элементов: '+candidates.length});
+              if(errors.length||invalid.length||unknownFiles.length){
+                const details=root.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
+                [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
+                unknownFiles.slice(0,100).forEach(name=>details.createEl('p',{text:name+' · неизвестный формат, пропущен'}));
+              }
+              const actions=root.createDiv();
+              const retryCandidates=candidates.filter(item=>errors.some(error=>error.file===item.source&&error.stage==='Запись'));
+              if(retryCandidates.length){
+                const retry=actions.createEl('button',{text:'Повторить ошибки ('+retryCandidates.length+')',attr:{type:'button'}});
+                retry.addEventListener('click',async()=>{
+                  retry.disabled=true;retry.textContent='Повтор…';
+                  const retryBefore=clone(studio.plugin.userData);let retried=0;const retriedSources=[];
+                  for(const item of retryCandidates){
+                    try{
+                      const kind=item.kind||'palette',targetName=item.category||destination;
+                      const target=await studio.ensureCategory(kind==='background'?'backgrounds':'palettes',targetName);
+                      const payload=clone(item.data),raw=payload.background||payload.palette||payload;
+                      if(kind==='background'){raw.group=target;raw.category=target;payload.background=raw;}else{raw.category=target;payload.palette=raw;}
+                      await studio.importJson(kind,payload,{batch:true});retried++;retriedSources.push(item.source);
+                    }catch(error){console.warn('ZIP retry failed',item.source,error);}
+                  }
+                  if(retried){
+                    const saved=await studio.plugin.saveUserLibrary();
+                    if(saved===false){studio.plugin.userData=retryBefore;retried=0;new Notice('Повтор не сохранён; восстановлено прежнее состояние.');}
+                    else{studio.plugin.refreshGeneratedStyles();studio.render();errors.splice(0,errors.length,...errors.filter(error=>!retriedSources.includes(error.file)));successes+=retried;report.successes=successes;report.errors=errors;report.durationMs=Date.now()-importStartedAt;new Notice('Повторно импортировано: '+retried);}
+                  }
+                  renderReport();
+                });
+              }
+              actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
+              actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
+            };
+            renderReport();
+          }
+        }(this.app);
+        reportModal.open();
+        this.paletteCategory=destination;this.activeView='studio';this.activeSection='palette';this.render();
+      } catch(error) {
+        console.error('ESDS ZIP import failed:',error);
+        new Notice('ZIP импорт не выполнен: '+(error.message||'неизвестная ошибка'));
       } finally { input.remove(); }
     });
     input.click();
@@ -4738,7 +5036,7 @@ class DesignStudioModal extends Modal {
     this.render();
     new Notice(`Набор «${palette.name}» импортирован: палитра, фон и стиль блоков связаны между собой.`);
   }
-  async importJson(kind, data) {
+  async importJson(kind, data, options = {}) {
     if (kind === 'themePack') return this.importThemePack(data);
     let previousBlockStyles = null;
     let importedBlockStyle = false;
@@ -4907,7 +5205,7 @@ class DesignStudioModal extends Modal {
       this.plugin.userData.palettes = existingPalette
         ? currentPalettes.map(item => item.id === existingPalette.id ? palette : item)
         : [...currentPalettes, palette];
-      this.plugin.refreshGeneratedStyles();
+      if (!options.batch) this.plugin.refreshGeneratedStyles();
       this.selectedPalette = palette;
       this.selectedBackground = this.findBackground(palette.defaultBackground) || this.selectedBackground;
       this.selectedBlocks = this.findBlockStyle(palette.defaultBlocks) || this.selectedBlocks;
@@ -4969,6 +5267,7 @@ class DesignStudioModal extends Modal {
     } else {
       throw new Error('Unknown import kind');
     }
+    if (!options.batch) {
     const saved = await this.plugin.saveUserLibrary();
     if (saved === false) {
       if (previousPaletteState) {
@@ -4988,6 +5287,7 @@ class DesignStudioModal extends Modal {
     this.activeSection = kind === 'palette' ? 'palette' : (kind === 'background' ? 'background' : 'blocks');
     this.render();
     new Notice(kind === 'blockStyle' || kind === 'blocks' ? 'Стиль блоков добавлен в библиотеку. Выбери его карточку, чтобы сделать основным.' : 'Оформление импортировано и добавлено в библиотеку.');
+    }
   }
   async exportItem(kind) {
     let item, payload;
