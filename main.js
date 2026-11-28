@@ -4658,8 +4658,8 @@ class DesignStudioModal extends Modal {
                 current={id,name:uniqueName,order:categories.length*10+10,protected:false};
                 if(parentId)current.parentId=parentId;
                 this.plugin.userData.categories[categoryKind]=[...categories,current];
-                createdCategories.push(uniqueName);
                 if(await this.plugin.saveUserLibrary()===false){this.plugin.userData.categories[categoryKind]=categories;throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);}
+                createdCategories.push(uniqueName);
               }
               parentId=current.id; leafName=current.name;
             }
