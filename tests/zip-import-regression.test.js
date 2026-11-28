@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 function resolver(mock) {
- const start=source.indexOf('const ensureCategoryPath = async (categoryKind, path) => {');
+ const start=source.indexOf('const ensureCategoryPath = async (categoryKind, path, baseParentId = \'\') => {');
  assert.notEqual(start,-1);
  const end=source.indexOf('\n          };',start);
  assert.notEqual(end,-1);
@@ -25,4 +25,22 @@ test('same leaf names in separate branches are disambiguated',async()=>{
 });
 test('persisted verification checks full path and item ID',()=>{
  assert.match(source,/target\.categoryPath \|\| target\.category/);assert.match(source,/String\(item\.id \|\| ''\) === target\.id/);assert.match(source,/parentId \? cat\.parentId === parentId : !\(cat\.parentId \|\| ''\)/);
+});
+
+test('ZIP nested folders are created under the selected existing category ID',async()=>{
+ const m=studio();m.plugin.userData.categories.palettes=[{id:'destination',name:'Chosen destination',parentId:''}];
+ const resolve=resolver(m);const leaf=await resolve('palettes','Nested/Leaf','destination');
+ const cats=m.plugin.userData.categories.palettes;
+ assert.equal(cats.find(x=>x.name==='Nested').parentId,'destination');
+ assert.equal(cats.find(x=>x.name==='Leaf').parentId,cats.find(x=>x.name==='Nested').id);
+ assert.equal(leaf,'Leaf');
+});
+test('existing category chooser preserves ID and full path for ZIP import',()=>{
+ assert.match(source,/this\.selected = match \? \(match\.id \|\| match\.name\)/);
+ assert.match(source,/categoryId: selectedCategory\.id \|\| null, path: pathParts\.join\('\/'\)/);
+ assert.match(source,/destinationCategoryId = choice\.categoryId \|\| null/);
+ assert.match(source,/destinationCategoryId \? \(item\.category \? await ensureCategoryPath\(categoryKindOf\(kind\),targetName,destinationCategoryId\) : \{name:destination,id:destinationCategoryId\}/);
+});
+test('ZIP background replacement is included in persistence verification',()=>{
+ assert.match(source,/verificationTargets\.push\(\{kind,id:String\(replacement\.id\),name:String\(replacement\.name\|\|replacement\.label\|\|oldName\),category:target\.name,categoryId:target\.id,categoryPath:categoryPath\.join\('\/'\)\}\)/);
 });
