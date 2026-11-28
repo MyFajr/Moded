@@ -259,9 +259,13 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
       if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
       const originalItemId = typeof item.id === 'string' || typeof item.id === 'number' ? String(item.id).trim() : '';
       const duplicateItemId = !!originalItemId && seenItemIds.has(originalItemId);
+      const itemLabel = String(item.name || item.label || kind + '-item');
+      const generatedIdBase = kind === 'palettes' ? 'user-' + slug(itemLabel)
+        : kind === 'backgrounds' ? 'bg-custom-' + slug(itemLabel)
+          : 'user-blocks-' + slug(itemLabel);
       const itemId = originalItemId && !duplicateItemId
         ? originalItemId
-        : uniqueId(originalItemId || item.name || item.label || kind + '-item', seenItemIds);
+        : uniqueId(originalItemId || generatedIdBase, seenItemIds);
       seenItemIds.add(itemId);
       item.id = itemId;
       if (!originalItemId) report.issues.push({ type: 'missing-item-id', kind, itemId, name: String(item.name || item.label || '') });
