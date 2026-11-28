@@ -4606,6 +4606,8 @@ class DesignStudioModal extends Modal {
                 const idx=list.findIndex(entry=>entry.id===duplicate.id);
                 if(idx>=0)list[idx]=replacement;
                 if(this.selectedBackground && this.selectedBackground.id===duplicate.id) this.selectedBackground=replacement;
+                const categoryPath=[];let categoryNode=this.getCategoryById(categoryKindOf(kind),target.id);let categoryGuard=0;while(categoryNode&&categoryGuard++<32){categoryPath.unshift(categoryNode.name);categoryNode=categoryNode.parentId?this.getCategoryById(categoryKindOf(kind),categoryNode.parentId):null;}
+                verificationTargets.push({kind,id:String(replacement.id),name:String(replacement.name||replacement.label||oldName),category:target.name,categoryId:target.id,categoryPath:categoryPath.join('/')});
                 const saved=await this.plugin.saveUserLibrary(); if(!saved)throw new Error('Не удалось сохранить заменённый фон');
                 this.plugin.refreshGeneratedStyles(); replaced++;
               } else {
