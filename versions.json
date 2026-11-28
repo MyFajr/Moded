@@ -106,5 +106,9 @@
     "minAppVersion": "1.5.0",
     "description": "Collision-safe library management for palettes, backgrounds and block styles; automatic duplicate renaming; complete category actions; reliable bulk import and selection handling."
   },
-  "0.9.29": "1.5.0"
+  "0.9.29": "1.5.0",
+  "0.9.34": {
+    "minAppVersion": "1.5.0",
+    "description": "Android-friendly ZIP import, nested archive categories, bulk palette/background management, checkpoints and reports."
+  }
 }
