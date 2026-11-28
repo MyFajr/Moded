@@ -377,6 +377,19 @@ test('fallback categories are created for orphan items and all items have catego
   assert.equal(Model.validateLibraryV4(result.data).valid, true);
 });
 
+
+test('diagnostic command exports raw categories, environment, mismatch and tree statistics', () => {
+  assert.match(mainSource, /ESDS: экспорт диагностики/);
+  assert.match(mainSource, /loadData\(\)[\s\S]{0,300}includesRealNames/);
+  assert.match(mainSource, /duplicateNamesAcrossBranches/);
+  assert.match(mainSource, /displayNameMismatches/);
+  assert.match(mainSource, /descendantOnlyCategories/);
+  assert.match(mainSource, /reportSizeBytes/);
+  assert.match(mainSource, /obsidianVersion/);
+  assert.match(mainSource, /webView/);
+  assert.match(mainSource, /order: Number\.isFinite\(Number\(node\?\.order\)\)/);
+});
+
 test('production main.js embeds the exact tested category model', () => {
   const prefix = 'const LibraryModel = (() => {';
   const start = mainSource.indexOf(prefix);

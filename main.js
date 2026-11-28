@@ -7013,103 +7013,254 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
   openStudio() { const modal = new DesignStudioModal(this.app, this); this.activeStudioModal = modal; modal.open(); }
   async exportLibraryDiagnostics() {
     try {
+      // Read the actual stored settings before ensureLibraryShape or migration changes them.
       const raw = await this.loadData();
       if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
         throw new Error('data.json не удалось прочитать; диагностика по пустым данным запрещена.');
       }
       const includeNames = confirm('Диагностика содержит названия ваших палитр, фонов и категорий. Включить реальные названия в локальный JSON-отчёт? Нажмите «Отмена», чтобы экспортировать анонимизированный отчёт.');
+      const now = new Date();
+      const generatedAt = now.toISOString();
+      const userAgent = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+      const platformLabel = /android/i.test(userAgent) ? 'Android'
+        : /iphone|ipad|ipod/i.test(userAgent) ? 'iOS'
+          : /windows/i.test(userAgent) ? 'Windows'
+            : /macintosh|mac os/i.test(userAgent) ? 'macOS'
+              : /linux/i.test(userAgent) ? 'Linux' : 'unknown';
+      const chromeVersion = (userAgent.match(/(?:Chrome|CriOS)\/([0-9.]+)/i) || [])[1] || null;
       const kinds = ['palettes', 'backgrounds', 'blockStyles'];
       const details = {};
       let problemCount = 0;
+      const collectionStats = {};
+
       for (const kind of kinds) {
         const categories = raw.categories && Array.isArray(raw.categories[kind]) ? raw.categories[kind] : [];
-        const items = Array.isArray(raw[kind]) ? raw[kind] : [];
-        const categoryIds = new Set(categories.filter(node => node && node.id).map(node => String(node.id)));
-        const duplicateIds = [];
+        const itemKey = kind;
+        const items = Array.isArray(raw[itemKey]) ? raw[itemKey] : [];
+        const categoryById = new Map();
         const idGroups = new Map();
+        const nameGroups = new Map();
         const siblingNameGroups = new Map();
+        const emptyCategoryIds = [];
+        const invalidCategoryIds = [];
+
+        for (const node of categories) {
+          if (!node || typeof node !== 'object' || Array.isArray(node)) continue;
+          const id = typeof node.id === 'string' ? node.id.trim() : '';
+          if (!id) {
+            invalidCategoryIds.push({ id: node.id === undefined ? null : node.id, name: includeNames ? (node.name || '') : undefined });
+            continue;
+          }
+          if (!idGroups.has(id)) idGroups.set(id, []);
+          idGroups.get(id).push(node);
+          if (!categoryById.has(id)) categoryById.set(id, node);
+          const normalizedName = String(node.name || '').trim().toLocaleLowerCase();
+          if (normalizedName) {
+            if (!nameGroups.has(normalizedName)) nameGroups.set(normalizedName, []);
+            nameGroups.get(normalizedName).push(node);
+            const parentId = typeof node.parentId === 'string' ? node.parentId : '';
+            const siblingKey = parentId + '\u0000' + normalizedName;
+            if (!siblingNameGroups.has(siblingKey)) siblingNameGroups.set(siblingKey, []);
+            siblingNameGroups.get(siblingKey).push(node);
+          }
+        }
+
+        const duplicateCategoryIds = [];
+        idGroups.forEach((nodes, id) => {
+          if (nodes.length > 1) duplicateCategoryIds.push({
+            id,
+            count: nodes.length,
+            names: includeNames ? nodes.map(node => String(node.name || '')) : undefined
+          });
+        });
+        const duplicateSiblingNames = [];
+        siblingNameGroups.forEach((nodes, key) => {
+          if (nodes.length > 1) duplicateSiblingNames.push({
+            parentId: key.split('\u0000')[0] || '',
+            name: includeNames ? String(nodes[0].name || '') : undefined,
+            categoryIds: nodes.map(node => String(node.id || ''))
+          });
+        });
+        const duplicateNamesAcrossBranches = [];
+        nameGroups.forEach(nodes => {
+          const parents = new Set(nodes.map(node => String(node.parentId || '')));
+          if (nodes.length > 1 && parents.size > 1) duplicateNamesAcrossBranches.push({
+            name: includeNames ? String(nodes[0].name || '') : undefined,
+            categoryIds: nodes.map(node => String(node.id || '')),
+            parentIds: nodes.map(node => String(node.parentId || ''))
+          });
+        });
+
+        const orphanParents = [];
+        const selfParents = [];
+        const cycles = [];
+        const categoryPath = node => {
+          const parts = [];
+          const seen = new Set();
+          let current = node;
+          while (current && current.id && !seen.has(String(current.id)) && parts.length < 64) {
+            seen.add(String(current.id));
+            parts.unshift(String(includeNames ? (current.name || '') : current.id));
+            current = current.parentId ? categoryById.get(String(current.parentId)) : null;
+          }
+          return parts.join('/');
+        };
         for (const node of categories) {
           if (!node || typeof node !== 'object') continue;
           const id = String(node.id || '');
-          if (id) {
-            if (!idGroups.has(id)) idGroups.set(id, []);
-            idGroups.get(id).push(String(node.name || ''));
-          }
           const parentId = typeof node.parentId === 'string' ? node.parentId : '';
-          const key = parentId + '|' + String(node.name || '').trim().toLocaleLowerCase();
-          if (!siblingNameGroups.has(key)) siblingNameGroups.set(key, []);
-          siblingNameGroups.get(key).push(id || '[missing-id]');
-        }
-        idGroups.forEach((names, id) => { if (names.length > 1) duplicateIds.push({ id, names: includeNames ? names : undefined, count: names.length }); });
-        const duplicateSiblingNames = [];
-        siblingNameGroups.forEach((ids, key) => {
-          if (ids.length > 1) duplicateSiblingNames.push({
-            parentId: key.split('|')[0] || '',
-            name: includeNames ? key.slice(key.indexOf('|') + 1) : undefined,
-            categoryIds: ids
-          });
-        });
-        const orphanParents = categories.filter(node => node && node.parentId && !categoryIds.has(String(node.parentId)))
-          .map(node => ({ id: node.id || null, parentId: node.parentId, name: includeNames ? node.name : undefined }));
-        const orphanItems = [];
-        const itemWithoutId = [];
-        const categoryReferenceCounts = new Map();
-        for (const item of items) {
-          if (!item || typeof item !== 'object') continue;
-          const id = typeof item.categoryId === 'string' ? item.categoryId : '';
-          if (!item.id) itemWithoutId.push({ name: includeNames ? (item.name || item.label || '') : undefined });
-          if (!id || !categoryIds.has(id)) {
-            orphanItems.push({
-              id: item.id || null,
-              name: includeNames ? (item.name || item.label || '') : undefined,
-              categoryId: id || null,
-              legacyCategory: includeNames ? (item.group || item.category || '') : undefined
-            });
-          } else categoryReferenceCounts.set(id, (categoryReferenceCounts.get(id) || 0) + 1);
-        }
-        const emptyCategories = categories.filter(node => node && node.id && !categoryReferenceCounts.get(String(node.id)))
-          .map(node => ({ id: node.id, name: includeNames ? node.name : undefined, parentId: node.parentId || '' }));
-        const cycles = [];
-        const byId = new Map(categories.filter(node => node && node.id).map(node => [String(node.id), node]));
-        for (const node of categories) {
-          if (!node || !node.id) continue;
-          const seen = new Set([String(node.id)]);
-          let cursor = node;
-          while (cursor && cursor.parentId && byId.has(String(cursor.parentId))) {
-            const parentId = String(cursor.parentId);
-            if (seen.has(parentId)) { cycles.push({ categoryId: node.id, at: parentId }); break; }
-            seen.add(parentId);
-            cursor = byId.get(parentId);
+          if (parentId && parentId === id) selfParents.push({ id: id || null, name: includeNames ? (node.name || '') : undefined });
+          else if (parentId && !categoryById.has(parentId)) orphanParents.push({ id: id || null, parentId, name: includeNames ? (node.name || '') : undefined });
+          if (id) {
+            const seen = new Set([id]);
+            let current = node;
+            while (current && current.parentId && categoryById.has(String(current.parentId))) {
+              const nextId = String(current.parentId);
+              if (seen.has(nextId)) {
+                cycles.push({ categoryId: id, at: nextId });
+                break;
+              }
+              seen.add(nextId);
+              current = categoryById.get(nextId);
+            }
           }
         }
-        details[kind] = {
-          categories: categories.map(node => ({
-            id: node?.id || null,
-            name: includeNames ? (node?.name || '') : undefined,
-            parentId: typeof node?.parentId === 'string' ? node.parentId : null,
-            protected: node?.protected === true
-          })),
-          items: items.map(item => ({
-            id: item?.id || null,
-            name: includeNames ? (item?.name || item?.label || '') : undefined,
-            categoryId: typeof item?.categoryId === 'string' ? item.categoryId : null,
-            category: includeNames ? (item?.category || item?.group || '') : undefined
-          })),
-          orphanParents,
-          orphanItems,
-          duplicateCategoryIds: duplicateIds,
-          duplicateSiblingNames,
-          itemWithoutId,
-          categoryCycles: cycles,
-          emptyCategories
+
+        const directCounts = new Map(categories.filter(node => node && node.id).map(node => [String(node.id), 0]));
+        const orphanItems = [];
+        const itemsWithoutCategoryId = [];
+        const itemsWithoutId = [];
+        const itemIdGroups = new Map();
+        const displayNameMismatches = [];
+        for (const item of items) {
+          if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+          const itemId = typeof item.id === 'string' ? item.id.trim() : '';
+          if (!itemId) itemsWithoutId.push({ name: includeNames ? (item.name || item.label || '') : undefined });
+          else {
+            if (!itemIdGroups.has(itemId)) itemIdGroups.set(itemId, []);
+            itemIdGroups.get(itemId).push(item);
+          }
+          const categoryId = typeof item.categoryId === 'string' ? item.categoryId : '';
+          if (!categoryId) {
+            itemsWithoutCategoryId.push({
+              id: itemId || null,
+              name: includeNames ? (item.name || item.label || '') : undefined,
+              category: includeNames ? (item.category || '') : undefined,
+              group: includeNames ? (item.group || '') : undefined
+            });
+            continue;
+          }
+          const category = categoryById.get(categoryId);
+          if (!category) {
+            orphanItems.push({ id: itemId || null, categoryId, name: includeNames ? (item.name || item.label || '') : undefined });
+            continue;
+          }
+          directCounts.set(categoryId, (directCounts.get(categoryId) || 0) + 1);
+          const expected = String(category.name || '').trim();
+          const fields = kind === 'backgrounds' ? ['group', 'category'] : ['category'];
+          const mismatched = fields.filter(field => typeof item[field] === 'string'
+            && item[field].trim() && item[field].trim() !== expected);
+          if (mismatched.length) displayNameMismatches.push({
+            id: itemId || null,
+            categoryId,
+            fields: mismatched,
+            actual: includeNames ? Object.fromEntries(mismatched.map(field => [field, item[field]])) : undefined,
+            expected: includeNames ? expected : undefined
+          });
+        }
+        const duplicateItemIds = [];
+        itemIdGroups.forEach((rows, id) => { if (rows.length > 1) duplicateItemIds.push({ id, count: rows.length }); });
+
+        const descendantIds = (rootId) => {
+          const found = new Set();
+          const queue = [String(rootId)];
+          while (queue.length) {
+            const parentId = queue.shift();
+            for (const child of categories) {
+              if (!child || String(child.parentId || '') !== parentId || !child.id) continue;
+              const childId = String(child.id);
+              if (found.has(childId) || childId === String(rootId)) continue;
+              found.add(childId);
+              queue.push(childId);
+            }
+          }
+          return found;
         };
-        problemCount += orphanParents.length + orphanItems.length + duplicateIds.length + duplicateSiblingNames.length + itemWithoutId.length + cycles.length;
+        const categoryCounts = categories.filter(node => node && node.id).map(node => {
+          const id = String(node.id);
+          const direct = directCounts.get(id) || 0;
+          const descendants = descendantIds(id);
+          let aggregate = direct;
+          descendants.forEach(childId => { aggregate += directCounts.get(childId) || 0; });
+          const path = categoryPath(node);
+          return {
+            id,
+            name: includeNames ? String(node.name || '') : undefined,
+            parentId: String(node.parentId || ''),
+            path: includeNames ? path : undefined,
+            order: Number.isFinite(Number(node.order)) ? Number(node.order) : null,
+            protected: node.protected === true,
+            directItems: direct,
+            aggregateItems: aggregate,
+            hasItemsOnlyInDescendants: direct === 0 && aggregate > 0
+          };
+        });
+        const emptyCategories = categoryCounts.filter(node => node.aggregateItems === 0)
+          .map(node => ({ id: node.id, name: node.name, parentId: node.parentId, path: node.path }));
+        const descendantOnlyCategories = categoryCounts.filter(node => node.hasItemsOnlyInDescendants)
+          .map(node => ({ id: node.id, name: node.name, parentId: node.parentId, path: node.path, aggregateItems: node.aggregateItems }));
+        const categoryExport = categories.map(node => ({
+          id: node?.id || null,
+          name: includeNames ? (node?.name || '') : undefined,
+          parentId: typeof node?.parentId === 'string' ? node.parentId : '',
+          protected: node?.protected === true,
+          order: Number.isFinite(Number(node?.order)) ? Number(node.order) : null
+        }));
+        const itemExport = items.map(item => ({
+          id: item?.id || null,
+          name: includeNames ? (item?.name || item?.label || '') : undefined,
+          categoryId: typeof item?.categoryId === 'string' ? item.categoryId : null,
+          category: includeNames ? (item?.category || '') : undefined,
+          group: kind === 'backgrounds' && includeNames ? (item?.group || '') : undefined
+        }));
+        details[kind] = {
+          categories: categoryExport,
+          items: itemExport,
+          invalidCategoryIds,
+          duplicateCategoryIds,
+          duplicateSiblingNames,
+          duplicateNamesAcrossBranches,
+          orphanParents,
+          selfParents,
+          categoryCycles: cycles,
+          itemsWithoutId,
+          duplicateItemIds,
+          itemsWithoutCategoryId,
+          orphanItems,
+          displayNameMismatches,
+          categoryCounts,
+          emptyCategories,
+          descendantOnlyCategories
+        };
+        collectionStats[kind] = {
+          items: items.length,
+          categories: categories.length,
+          itemsWithCategoryId: items.length - itemsWithoutCategoryId.length,
+          invalidCategoryReferences: orphanItems.length,
+          categoriesWithoutAnyItems: emptyCategories.length
+        };
+        problemCount += invalidCategoryIds.length + duplicateCategoryIds.length + duplicateSiblingNames.length
+          + duplicateNamesAcrossBranches.length + orphanParents.length + selfParents.length + cycles.length
+          + itemsWithoutId.length + duplicateItemIds.length + itemsWithoutCategoryId.length
+          + orphanItems.length + displayNameMismatches.length;
       }
+
       let migrationPreview = null;
       try {
         const migrated = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES);
+        const validation = LibraryModel.validateLibraryV4(migrated.data);
         migrationPreview = {
-          valid: LibraryModel.validateLibraryV4(migrated.data).valid,
+          valid: validation.valid,
           schemaFrom: migrated.report.schemaFrom,
           assignedById: migrated.report.assignedById,
           assignedByPath: migrated.report.assignedByPath,
@@ -7123,35 +7274,50 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       } catch (error) {
         migrationPreview = { valid: false, error: error.message || 'Ошибка миграции' };
       }
+
       const report = {
         plugin: 'English Study Design Studio',
-        generatedAt: new Date().toISOString(),
+        pluginVersion: this.manifest && this.manifest.version || null,
+        generatedAt,
         sourceSchemaVersion: raw.schemaVersion || 1,
         requiredSchemaVersion: 4,
         includesRealNames: includeNames,
+        environment: {
+          obsidianVersion: this.app && this.app.version || null,
+          platform: platformLabel,
+          isMobile: !!(this.app && this.app.isMobile),
+          userAgent: userAgent || null,
+          webView: { engine: chromeVersion ? 'Chromium' : null, version: chromeVersion }
+        },
         counts: {
           palettes: (raw.palettes || []).length,
           backgrounds: (raw.backgrounds || []).length,
           blockStyles: (raw.blockStyles || []).length,
           categories: kinds.reduce((sum, kind) => sum + ((raw.categories && raw.categories[kind]) || []).length, 0)
         },
+        collectionStats,
         categories: details,
         migrationPreview,
-        problemCount
+        problemCount,
+        reportSizeBytes: 0
       };
-      const adapter = this.app.vault.adapter, folder = 'ESDS Exports';
+      const adapter = this.app.vault.adapter;
+      const folder = 'ESDS Exports';
       if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const stamp = generatedAt.replace(/[-:]/g, '').replace(/\.\d{3}Z$/, '').replace('T', '-');
+      let serialized = JSON.stringify(report, null, 2);
+      for (let pass = 0; pass < 3; pass++) {
+        report.reportSizeBytes = new TextEncoder().encode(serialized).length;
+        serialized = JSON.stringify(report, null, 2);
+      }
       const path = folder + '/esds-diagnostics-' + stamp + '.json';
-      await adapter.write(path, JSON.stringify(report, null, 2));
+      await adapter.write(path, serialized);
       new Notice('Диагностика сохранена: ' + path + ' · проблем найдено: ' + problemCount);
     } catch (error) {
       console.error('ESDS diagnostics export failed:', error);
       new Notice('Не удалось экспортировать диагностику: ' + (error.message || 'ошибка чтения/записи.'));
     }
   }
-
-
   async exportLibrary() {
     try {
       const adapter = this.app.vault.adapter;
