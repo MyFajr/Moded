@@ -4424,6 +4424,7 @@ class DesignStudioModal extends Modal {
         const candidates = [], invalid = [], unknownFiles = [], nestedCategoryNames = new Set();
         let manifestName = '';
         for (const entry of entries) {
+          if (entry.category) nestedCategoryNames.add(entry.category);
           if (entry.unknown) { unknownFiles.push(entry.name); continue; }
           if (entry.archiveError) { invalid.push({ file: entry.name, reason: entry.archiveError }); continue; }
           try {
@@ -4465,7 +4466,7 @@ class DesignStudioModal extends Modal {
               if (nestedCategoryNames.size) root.createEl('p', { text: 'Вложенные ZIP создадут категории: ' + Array.from(nestedCategoryNames).join(', ') });
               if (invalid.length) root.createEl('p', { text: 'Ошибочные файлы будут пропущены, импорт остальных продолжится.' });
               const samples = root.createEl('ul');
-              candidates.slice(0, 8).forEach(item => samples.createEl('li', { text: item.palette.name + (item.category ? ' · ' + item.category : '') }));
+              candidates.slice(0, 8).forEach(item => samples.createEl('li', { text: (item.kind === 'background' ? (item.palette.label || item.palette.name) : item.palette.name) + (item.kind === 'background' ? ' · фон' : ' · палитра') + (item.category ? ' · ' + item.category : '') }));
               if (candidates.length > 8) root.createEl('small', { text: 'И ещё ' + (candidates.length - 8) + ' палитр…' });
               const actions = root.createDiv({ cls: 'esds-zip-import-preview-actions' });
               const cancel = actions.createEl('button', { text: 'Отмена', attr: { type: 'button' } });
@@ -4492,7 +4493,7 @@ class DesignStudioModal extends Modal {
             finish(value) { if (done) return; done = true; this.close(); resolve(value); }
             onOpen() {
               this.contentEl.createEl('h2', { text: 'Правило дубликатов' });
-              this.contentEl.createEl('p', { text: 'Как поступить с палитрами, совпадающими по имени или ID?' });
+              this.contentEl.createEl('p', { text: 'Как поступить с элементами, совпадающими по имени или ID?' });
               const select = this.contentEl.createEl('select');
               [['skip','Пропустить совпадения'],['rename','Импортировать как копии (переименовать)'],['replace','Заменить существующие']].forEach(([value,label])=>select.createEl('option',{text:label,attr:{value}}));
               const buttons=this.contentEl.createDiv();
