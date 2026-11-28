@@ -4415,7 +4415,7 @@ class DesignStudioModal extends Modal {
       const fileName = safeParts[safeParts.length - 1];
       const directoryParts = safeParts.slice(0, -1);
       const inheritedCategory = String(options.category || '').split('/').filter(Boolean);
-      const categoryParts = [...inheritedCategory, ...directoryParts];
+      const categoryParts = zipSettings.preserveNested === false ? inheritedCategory : [...inheritedCategory, ...directoryParts];
       if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
       const localNameLength = view.getUint16(localOffset + 26, true);
       const localExtraLength = view.getUint16(localOffset + 28, true);
@@ -4445,10 +4445,11 @@ class DesignStudioModal extends Modal {
       if (lower.endsWith('.json')) entries.push({ name: safeParts.join('/'), text: new TextDecoder().decode(data), category: entryCategory });
       else if (lower.endsWith('.zip')) {
         budget.zipCount = (budget.zipCount || 0) + 1;
+        if(zipSettings.importNestedZip===false){entries.push({name:safeParts.join('/'),category:entryCategory,unknown:true});continue;}
         const depth = Number(options.depth || 0);
         if (depth >= maxDepth) throw new Error('Слишком глубокая вложенность ZIP (максимум ' + maxDepth + ' уровней).');
         const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
-        const category = [...categoryParts, base].filter(Boolean).join('/');
+        const category = zipSettings.preserveNested === false ? base : [...categoryParts, base].filter(Boolean).join('/');
         try {
           const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: category || options.category || null, budget });
           entries.push(...nested);
@@ -4546,6 +4547,7 @@ class DesignStudioModal extends Modal {
           categories: this.getCategories('palettes')
         }) : { mode: 'existing', name: manifestName || fileBase || defaultCategory || 'Импорт ZIP' };
         if (!choice) return;
+        const zipSettings = this.plugin.userData.zipImportSettings || {};
         const duplicateRule = candidates.length ? await new Promise(resolve => {
           let done = false;
           const modal = new class extends Modal {
@@ -4555,6 +4557,7 @@ class DesignStudioModal extends Modal {
               this.contentEl.createEl('p', { text: 'Как поступить с элементами, совпадающими по имени или ID?' });
               const select = this.contentEl.createEl('select');
               [['skip','Пропустить совпадения'],['rename','Импортировать как копии (переименовать)'],['replace','Заменить существующие']].forEach(([value,label])=>select.createEl('option',{text:label,attr:{value}}));
+              select.value=zipSettings.duplicateRule||'skip';
               const buttons=this.contentEl.createDiv();
               buttons.createEl('button',{text:'Назад',attr:{type:'button'}}).addEventListener('click',()=>this.finish(null));
               buttons.createEl('button',{text:'Далее',attr:{type:'button'}}).addEventListener('click',()=>this.finish(select.value));
@@ -4587,6 +4590,7 @@ class DesignStudioModal extends Modal {
         try {
           destination = choice.name;
           const categoryCache = new Map();
+          const batchSize=Math.max(10,Math.min(100,Number(zipSettings.batchSize)||25));
           const itemArray = kind => kind === 'background' ? (this.plugin.userData.backgrounds || []) : (this.plugin.userData.palettes || []);
           const categoryKindOf = kind => kind === 'background' ? 'backgrounds' : 'palettes';
           const ensureCategoryPath = async (categoryKind, path) => {
@@ -4653,7 +4657,7 @@ class DesignStudioModal extends Modal {
               processedSourceSet.add(item.source); processedThisRun++;
             } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
-            if(processedThisRun>0&&processedThisRun%25===0){
+            if(processedThisRun>0&&processedThisRun%batchSize===0){
               this.plugin.userData.zipImportCheckpoint={signature:archiveSignature,archiveName:file.name,processed:[...processedSourceSet],updatedAt:new Date().toISOString()};
               if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить промежуточный импорт');
               await new Promise(resolve=>setTimeout(resolve,0));
