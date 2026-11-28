@@ -4329,7 +4329,7 @@ class DesignStudioModal extends Modal {
         const category = [...categoryParts, base].filter(Boolean).join('/');
         const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: category || options.category || null, budget });
         entries.push(...nested);
-      }
+      } else entries.push({ name: safeParts.join('/'), category: entryCategory, unknown: true });
     }
     if (entries.length > 2000) throw new Error('В ZIP слишком много файлов (лимит 2000 JSON).');
     entries.zipCount = budget.zipCount || 0;
@@ -4347,9 +4347,10 @@ class DesignStudioModal extends Modal {
         const fileBase = String(file.name || '').replace(/\.zip$/i, '').trim() || 'Импортированная коллекция';
         new Notice('Анализ ZIP-архива…');
         const entries = await this.readPaletteZipEntries(await file.arrayBuffer());
-        const candidates = [], invalid = [], nestedCategoryNames = new Set();
+        const candidates = [], invalid = [], unknownFiles = [], nestedCategoryNames = new Set();
         let manifestName = '';
         for (const entry of entries) {
+          if (entry.unknown) { unknownFiles.push(entry.name); continue; }
           try {
             const parsed = JSON.parse(entry.text);
             if (entry.name.split('/').pop().toLowerCase() === 'collection-manifest.json') {
