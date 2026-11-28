@@ -4584,6 +4584,7 @@ class DesignStudioModal extends Modal {
           throw error;
         } finally { progressModal.close(); }
         const durationText='';
+        const studio=this;
         const reportModal=new class extends Modal {
           onOpen(){
             const root=this.contentEl;
@@ -4603,20 +4604,20 @@ class DesignStudioModal extends Modal {
                 const retry=actions.createEl('button',{text:'Повторить ошибки ('+retryCandidates.length+')',attr:{type:'button'}});
                 retry.addEventListener('click',async()=>{
                   retry.disabled=true;retry.textContent='Повтор…';
-                  const retryBefore=clone(this.plugin.userData);let retried=0;
+                  const retryBefore=clone(studio.plugin.userData);let retried=0;const retriedSources=[];
                   for(const item of retryCandidates){
                     try{
                       const kind=item.kind||'palette',targetName=item.category||destination;
-                      const target=await this.ensureCategory(kind==='background'?'backgrounds':'palettes',targetName);
+                      const target=await studio.ensureCategory(kind==='background'?'backgrounds':'palettes',targetName);
                       const payload=clone(item.data),raw=payload.background||payload.palette||payload;
                       if(kind==='background'){raw.group=target;raw.category=target;payload.background=raw;}else{raw.category=target;payload.palette=raw;}
-                      await this.importJson(kind,payload,{batch:true});retried++;
+                      await studio.importJson(kind,payload,{batch:true});retried++;retriedSources.push(item.source);
                     }catch(error){console.warn('ZIP retry failed',item.source,error);}
                   }
                   if(retried){
-                    const saved=await this.plugin.saveUserLibrary();
-                    if(saved===false){this.plugin.userData=retryBefore;retried=0;new Notice('Повтор не сохранён; восстановлено прежнее состояние.');}
-                    else{this.plugin.refreshGeneratedStyles();this.render();errors.splice(0,errors.length,...errors.filter(error=>!retryCandidates.some(item=>item.source===error.file)));successes+=retried;report.successes=successes;report.errors=errors;report.durationMs=Date.now()-importStartedAt;new Notice('Повторно импортировано: '+retried);}
+                    const saved=await studio.plugin.saveUserLibrary();
+                    if(saved===false){studio.plugin.userData=retryBefore;retried=0;new Notice('Повтор не сохранён; восстановлено прежнее состояние.');}
+                    else{studio.plugin.refreshGeneratedStyles();studio.render();errors.splice(0,errors.length,...errors.filter(error=>!retriedSources.includes(error.file)));successes+=retried;report.successes=successes;report.errors=errors;report.durationMs=Date.now()-importStartedAt;new Notice('Повторно импортировано: '+retried);}
                   }
                   renderReport();
                 });
