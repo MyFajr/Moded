@@ -4457,15 +4457,15 @@ class DesignStudioModal extends Modal {
           modal.open();
         });
         if (!preview) return;
-        const choice = await this.choosePaletteCategory({
+        const choice = candidates.length ? await this.choosePaletteCategory({
           title: 'Место импорта ZIP',
-          description: nestedCategoryNames.size ? 'Вложенные ZIP создают свои категории. Выберите категорию для файлов верхнего уровня.' : 'Выберите категорию для импортируемых палитр.',
-          summary: 'Палитр: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length,
+          description: nestedCategoryNames.size ? 'Вложенные ZIP создают свои категории. Выберите категорию для файлов верхнего уровня.' : 'Выберите категорию для импортируемых палитр и фонов.',
+          summary: 'Элементов: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length + ' · неизвестных: ' + unknownFiles.length,
           suggestedName: manifestName || fileBase || defaultCategory || '',
           categories: this.getCategories('palettes')
-        });
+        }) : { mode: 'existing', name: manifestName || fileBase || defaultCategory || 'Импорт ZIP' };
         if (!choice) return;
-        const duplicateRule = await new Promise(resolve => {
+        const duplicateRule = candidates.length ? await new Promise(resolve => {
           let done = false;
           const modal = new class extends Modal {
             finish(value) { if (done) return; done = true; this.close(); resolve(value); }
@@ -4481,7 +4481,7 @@ class DesignStudioModal extends Modal {
             onClose(){if(!done){done=true;resolve(null);}}
           }(this.app);
           modal.open();
-        });
+        }) : 'skip';
         if (!duplicateRule) return;
         const before = clone(this.plugin.userData);
         let destination = null, successes = 0, skipped = 0, replaced = 0;
