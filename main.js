@@ -4996,7 +4996,7 @@ class DesignStudioModal extends Modal {
     this.render();
     new Notice(`Набор «${palette.name}» импортирован: палитра, фон и стиль блоков связаны между собой.`);
   }
-  async importJson(kind, data) {
+  async importJson(kind, data, options = {}) {
     if (kind === 'themePack') return this.importThemePack(data);
     let previousBlockStyles = null;
     let importedBlockStyle = false;
@@ -5165,7 +5165,7 @@ class DesignStudioModal extends Modal {
       this.plugin.userData.palettes = existingPalette
         ? currentPalettes.map(item => item.id === existingPalette.id ? palette : item)
         : [...currentPalettes, palette];
-      this.plugin.refreshGeneratedStyles();
+      if (!options.batch) this.plugin.refreshGeneratedStyles();
       this.selectedPalette = palette;
       this.selectedBackground = this.findBackground(palette.defaultBackground) || this.selectedBackground;
       this.selectedBlocks = this.findBlockStyle(palette.defaultBlocks) || this.selectedBlocks;
@@ -5227,6 +5227,7 @@ class DesignStudioModal extends Modal {
     } else {
       throw new Error('Unknown import kind');
     }
+    if (!options.batch) {
     const saved = await this.plugin.saveUserLibrary();
     if (saved === false) {
       if (previousPaletteState) {
@@ -5246,6 +5247,7 @@ class DesignStudioModal extends Modal {
     this.activeSection = kind === 'palette' ? 'palette' : (kind === 'background' ? 'background' : 'blocks');
     this.render();
     new Notice(kind === 'blockStyle' || kind === 'blocks' ? 'Стиль блоков добавлен в библиотеку. Выбери его карточку, чтобы сделать основным.' : 'Оформление импортировано и добавлено в библиотеку.');
+    }
   }
   async exportItem(kind) {
     let item, payload;
