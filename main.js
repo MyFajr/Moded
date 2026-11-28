@@ -3643,20 +3643,26 @@ class DesignStudioModal extends Modal {
 
   async reorderBlockStyle(id, direction) {
     const list = this.plugin.userData.blockStyles || [];
-    // Work on sorted view within same category
-    const style = list.find(s => s.id === id);
+    const style = list.find(item => item.id === id);
     if (!style) return;
-    const cat = style.category || 'Мои стили';
-    const sameCat = list.filter(s => (s.category || 'Мои стили') === cat).sort((a, b) => (a.order || 0) - (b.order || 0));
-    const idx = sameCat.findIndex(s => s.id === id);
-    const targetIdx = idx + direction;
-    if (targetIdx < 0 || targetIdx >= sameCat.length) return;
-    const other = sameCat[targetIdx];
-    const tmp = style.order != null ? style.order : idx;
-    style.order = other.order != null ? other.order : targetIdx;
-    other.order = tmp;
-    await this.plugin.saveUserLibrary();
-    this.render();
+    const categoryId = this.categoryIdForItem('blockStyles', style);
+    const sameCategory = list.filter(item => this.categoryIdForItem('blockStyles', item) === categoryId)
+      .sort((a, b) => (a.order || 0) - (b.order || 0));
+    const index = sameCategory.findIndex(item => item.id === id);
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= sameCategory.length) return;
+    const otherId = sameCategory[targetIndex].id;
+    const saved = await this.plugin.mutateLibrary('Изменение порядка стилей блоков', data => {
+      const entries = data.blockStyles || [];
+      const current = entries.find(item => item.id === id);
+      const other = entries.find(item => item.id === otherId);
+      if (!current || !other || this.categoryIdForItem('blockStyles', current) !== categoryId ||
+          this.categoryIdForItem('blockStyles', other) !== categoryId) throw new Error('Категория стиля изменилась.');
+      const temporary = current.order;
+      current.order = other.order;
+      other.order = temporary;
+    }, { render: false });
+    if (saved) this.render();
   }
 
   openBlockStyleMenu(block, anchorEl) {
@@ -4601,11 +4607,12 @@ class DesignStudioModal extends Modal {
   async importBulkExport(data) {
     const items = (data.items || []).filter(item => item && typeof item === 'object');
     if (!items.length) { new Notice('В файле экспорта нет элементов.'); return; }
-    if (!confirm(`Импортировать ${items.length} элементов? Совпадающие названия будут автоматически переименованы. Все корректные элементы будут сохранены.`)) return;
+    if (!confirm('Импортировать ' + items.length + ' элементов? Совпадающие названия будут автоматически переименованы. Все корректные элементы будут сохранены.')) return;
     const names = { palette: this.allPalettes().map(x => x.name), background: this.allBackgrounds().map(x => x.name || x.label), blockStyle: this.allBlockStyles().map(x => x.name) };
     let added = 0, renamed = 0, failed = 0;
     const before = clone(this.plugin.userData);
     for (const source of items) {
+      const itemBefore = clone(this.plugin.userData);
       try {
         const payload = clone(source);
         const kind = payload.type === 'esds-background' ? 'background' : payload.type === 'esds-block-style' ? 'blockStyle' : 'palette';
@@ -4621,14 +4628,29 @@ class DesignStudioModal extends Modal {
         if (payload[key]) payload[key] = item;
         else if (kind === 'blockStyle' && payload.style) payload.style = item;
         else Object.assign(payload, item);
-        await this.importJson(kind, payload);
+        await this.importJson(kind, payload, { batch: true });
         added++;
-      } catch (error) { failed++; console.warn('ESDS bulk import item failed:', error); }
+      } catch (error) {
+        this.plugin.userData = itemBefore;
+        failed++;
+        console.warn('ESDS bulk import item failed:', error);
+      }
     }
-    if (failed && !added) { this.plugin.userData = before; await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); throw new Error(`Не удалось импортировать элементы: ${failed}. Проверьте формат файла.`); }
-    this.plugin.refreshGeneratedStyles(); this.render();
-    new Notice(`Импорт завершён: добавлено ${added}, автоматически переименовано ${renamed}, ошибок ${failed}. Дубликаты не пропускались.`);
+    if (!added) {
+      this.plugin.userData = before;
+      throw new Error('Не удалось импортировать элементы: ' + failed + '. Проверьте формат файла.');
+    }
+    const saved = await this.plugin.saveUserLibrary();
+    if (saved === false) {
+      this.plugin.userData = before;
+      this.plugin.refreshGeneratedStyles();
+      throw new Error('Пакетный импорт не сохранён. Исходная библиотека восстановлена.');
+    }
+    this.plugin.refreshGeneratedStyles();
+    this.render();
+    new Notice('Импорт завершён: добавлено ' + added + ', автоматически переименовано ' + renamed + ', ошибок ' + failed + '. Дубликаты не пропускались.');
   }
+
   pickJson(kind) {
     const input = this.contentEl.createEl('input', { attr: { type: 'file', accept: '.json,.esds-theme.json,application/json', ...(kind === 'palette' ? { multiple: 'multiple' } : {}) } });
     input.style.display = 'none';
@@ -4677,19 +4699,30 @@ class DesignStudioModal extends Modal {
           if (!confirm('Добавить или обновить ' + parsedItems.length + ' палитр в категории «' + choice.name + '»? Новые совпадающие названия будут автоматически переименованы.')) return;
           const before = clone(this.plugin.userData);
           try {
-            const destination = await this.ensurePaletteCategory(choice.name);
+            const destination = choice.categoryId
+              ? this.getCategoryById('palettes', choice.categoryId)
+              : await this.ensurePaletteCategory(choice.name);
+            if (!destination) throw new Error('Категория назначения больше не существует.');
             for (const item of parsedItems) {
               const payload = clone(item.data), palette = payload.palette || payload;
-              palette.category = destination;
+              palette.categoryId = destination.id;
+              palette.category = destination.name;
               if (payload.palette) payload.palette = palette;
-              else payload.category = destination;
-              await this.importJson('palette', payload);
+              else Object.assign(payload, palette);
+              await this.importJson('palette', payload, { batch: true });
             }
+            const saved = await this.plugin.saveUserLibrary();
+            if (saved === false) throw new Error('Пакетный импорт не сохранён.');
             new Notice('Импорт завершён: добавлено ' + parsedItems.length + ', автоматически переименовано ' + renamed.length + ', ошибок файлов ' + errors.length + '.');
             if (errors.length) console.warn('ESDS multi-file import: skipped files', errors);
-            this.paletteCategory = destination; this.activeView = 'studio'; this.activeSection = 'palette'; this.render();
+            this.paletteCategoryId = destination.id; this.paletteCategory = destination.name;
+            this.activeView = 'studio'; this.activeSection = 'palette'; this.render();
           } catch (error) {
-            this.plugin.userData = before; await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); throw error;
+            this.plugin.userData = before;
+            const restored = await this.plugin.saveUserLibrary();
+            if (!restored) this.plugin._libraryWriteBlocked = true;
+            this.plugin.refreshGeneratedStyles();
+            throw error;
           }
           return;
         }
@@ -5049,7 +5082,7 @@ class DesignStudioModal extends Modal {
         if (Object.keys(cleanFrames).length) palette.calloutFrames = cleanFrames; else delete palette.calloutFrames;
       } else delete palette.calloutFrames;
       palette.swatches = palette.swatches || ROLE_KEYS.slice(0,5).map(k => palette.roles[k]);
-      if (p.category) palette.category = p.category;
+      palette.category = paletteCategory?.name || 'Мои палитры';
       this.plugin.userData.palettes = existingPalette
         ? currentPalettes.map(item => item.id === existingPalette.id ? palette : item)
         : [...currentPalettes, palette];
