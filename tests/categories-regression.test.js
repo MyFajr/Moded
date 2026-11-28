@@ -188,8 +188,8 @@ test('moving category rejects cycles and preserves child item IDs', () => {
   const root = Model.createCategory(data, 'palettes', 'Root');
   const child = Model.createCategory(data, 'palettes', 'Child', root.id);
   const grandchild = Model.createCategory(data, 'palettes', 'Grandchild', child.id);
-  assert.throws(() => Model.moveCategory(data, 'palettes', root.id, grandchild.id), /own sub-tree/);
-  const moved = Model.moveCategory(data, 'palettes', 'Grandchild', '');
+  assert.throws(() => Model.moveCategory(data, 'palettes', root.id, grandchild.id), /собственного поддерева/);
+  const moved = Model.moveCategory(data, 'palettes', grandchild.id, '');
   assert.equal(moved.parentId, '');
 });
 
