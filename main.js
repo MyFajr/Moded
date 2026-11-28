@@ -4354,20 +4354,23 @@ class DesignStudioModal extends Modal {
               if (parsed && parsed.type === 'esds-palette-collection' && typeof parsed.name === 'string') manifestName = parsed.name.trim();
               continue;
             }
-            const raw = parsed && parsed.palette ? parsed.palette : parsed;
-            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('в файле отсутствует объект палитры');
-            if (!raw.name) throw new Error('у палитры отсутствует название');
-            if (!raw.roles || typeof raw.roles !== 'object' || !ROLE_KEYS.every(key => isHexColor(raw.roles[key]))) throw new Error('неполные или неверные цветовые роли ESDS');
+            const kind = parsed && (parsed.type === 'esds-background' || parsed.background) ? 'background' : 'palette';
+            const raw = kind === 'background' ? (parsed.background || parsed) : (parsed && parsed.palette ? parsed.palette : parsed);
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('в файле отсутствует объект элемента');
+            if (!(raw.name || raw.label)) throw new Error('у элемента отсутствует название');
+            if (kind === 'palette' && (!raw.roles || typeof raw.roles !== 'object' || !ROLE_KEYS.every(key => isHexColor(raw.roles[key])))) throw new Error('неполные или неверные цветовые роли палитры ESDS');
+            if (kind === 'background' && (!safeCssBackground(raw.light) || !safeCssBackground(raw.dark || raw.light))) throw new Error('недопустимые значения фона');
             const schema = Number(parsed.schemaVersion || 1);
-            if (!Number.isInteger(schema) || schema < 1 || schema > 5) throw new Error('версия палитры не поддерживается');
-            candidates.push({ data: parsed, palette: raw, category: entry.category || null, source: entry.name });
+            if (!Number.isInteger(schema) || schema < 1 || schema > 5) throw new Error('версия элемента не поддерживается');
+            candidates.push({ data: parsed, palette: raw, kind, category: entry.category || null, source: entry.name });
             if (entry.category) nestedCategoryNames.add(entry.category);
           } catch (error) { invalid.push({ file: entry.name, reason: error.message || 'Ошибка проверки JSON' }); }
         }
-        if (!candidates.length) throw new Error('В ZIP не найдено корректных JSON-палитр ESDS.');
-        const duplicateNames = new Set(this.allPalettes().map(item => String(item.name || '').toLocaleLowerCase()));
-        const duplicateIds = new Set(this.allPalettes().map(item => item.id).filter(Boolean));
-        const duplicateCount = candidates.filter(item => duplicateNames.has(String(item.palette.name || '').toLocaleLowerCase()) || (item.palette.id && duplicateIds.has(item.palette.id))).length;
+        if (!candidates.length) throw new Error('В ZIP не найдено корректных палитр или фонов ESDS.');
+        const duplicateCount = candidates.filter(item => {
+          const existing = item.kind === 'background' ? this.allBackgrounds() : this.allPalettes();
+          return existing.some(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === String(item.palette.name || item.palette.label || '').toLocaleLowerCase() || (item.palette.id && entry.id === item.palette.id));
+        }).length;
         const preview = await new Promise(resolve => {
           let done = false;
           const modal = new class extends Modal {
