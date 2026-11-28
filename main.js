@@ -4434,8 +4434,22 @@ class DesignStudioModal extends Modal {
         if (typeof DecompressionStream === 'undefined') throw new Error('На этом WebView нет ZIP-дефлятора. Обнови Android System WebView и повтори импорт.');
         try {
           const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-          data = new Uint8Array(await new Response(stream).arrayBuffer());
-        } catch (error) { throw new Error('WebView не поддерживает распаковку DEFLATE в ZIP.'); }
+          const reader=stream.getReader(),chunks=[];
+          let total=0;
+          while(true){
+            const part=await reader.read();
+            if(part.done)break;
+            total+=part.value.length;
+            if(total>maxFileBytes){await reader.cancel();throw new Error('ZIP-файл превышает лимит распаковки '+Math.round(maxFileBytes/1024/1024)+' МБ.');}
+            chunks.push(part.value);
+          }
+          data=new Uint8Array(total);
+          let writeOffset=0;
+          chunks.forEach(chunk=>{data.set(chunk,writeOffset);writeOffset+=chunk.length;});
+        } catch (error) {
+          if(error&&String(error.message||'').includes('лимит распаковки'))throw error;
+          throw new Error('WebView не поддерживает распаковку DEFLATE в ZIP.');
+        }
       } else continue;
       if (uncompressedSize && data.length !== uncompressedSize) throw new Error('Размер файла после распаковки не совпал: ' + name);
       if (data.length > maxFileBytes) throw new Error('ZIP-файл слишком большой (лимит ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ на распакованный файл).');
