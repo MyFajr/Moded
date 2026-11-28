@@ -4672,8 +4672,9 @@ class DesignStudioModal extends Modal {
             if(processedSourceSet.has(item.source)){skipped++;progressModal.update(i+1,candidates.length,'Ранее импортировано: '+item.source);continue;}
             const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
             const oldId=String(item.palette.id || '');
-            const existing=itemArray(kind);
-            const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
+            const existing=itemArray(kind),allExisting=kind==='background'?this.allBackgrounds():this.allPalettes();
+            const duplicate=allExisting.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
+            const duplicateIsUser=!!duplicate&&existing.some(entry=>entry.id===duplicate.id);
             if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
             const targetName=item.category || (kind==='background'?backgroundDestination:destination);
             const cacheKey=kind+':'+targetName;
@@ -4684,7 +4685,7 @@ class DesignStudioModal extends Modal {
               const payload=clone(item.data), imported=payload.background || payload.palette || payload;
               if(kind==='background') { imported.group=target; imported.category=target; payload.background=imported; }
               else { imported.category=target; payload.palette=imported; }
-              if(duplicate && duplicateRule==='replace' && kind==='background') {
+              if(duplicate && duplicateRule==='replace' && kind==='background' && duplicateIsUser) {
                 const replacement={...clone(imported),id:duplicate.id,name:oldName,label:oldName,group:target,category:target,createdAt:duplicate.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString(),source:'user',dark:imported.dark||imported.light,textColor:isHexColor(imported.textColor)?colorToHex(imported.textColor):'#302d31',darkTextColor:isHexColor(imported.darkTextColor)?colorToHex(imported.darkTextColor):'#e9eaf0'};
                 const list=this.plugin.userData.backgrounds||[];
                 const idx=list.findIndex(entry=>entry.id===duplicate.id);
@@ -4692,15 +4693,15 @@ class DesignStudioModal extends Modal {
                 if(this.selectedBackground && this.selectedBackground.id===duplicate.id) this.selectedBackground=replacement;
                 replaced++;
               } else {
-                if(duplicate && duplicateRule==='replace' && kind==='palette') {
+                if(duplicate && duplicateRule==='replace' && kind==='palette' && duplicateIsUser) {
                   imported.id=duplicate.id; imported.name=duplicate.name; imported.category=target;
                   const list=this.plugin.userData.palettes||[], idx=list.findIndex(entry=>entry.id===duplicate.id);
                   if(idx>=0)list.splice(idx,1);
                 } else if(duplicate) {
-                  const names=itemArray(kind).map(entry=>entry.name||entry.label||'');
+                  const names=allExisting.map(entry=>entry.name||entry.label||'');
                   const finalName=esdsUniqueName(oldName,names,100);
                   imported.name=finalName; imported.label=finalName;
-                  imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
+                  imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),allExisting.map(entry=>entry.id).filter(Boolean));
                 }
                 await this.importJson(kind,payload,{batch:true});
                 if(duplicate && duplicateRule==='replace') replaced++;
