@@ -4425,7 +4425,7 @@ class DesignStudioModal extends Modal {
             if (entry.category) nestedCategoryNames.add(entry.category);
           } catch (error) { invalid.push({ file: entry.name, reason: error.message || 'Ошибка проверки JSON' }); }
         }
-        if (!candidates.length) throw new Error('В ZIP не найдено корректных палитр или фонов ESDS.');
+        if (!candidates.length && !invalid.length && !unknownFiles.length) throw new Error('В ZIP не найдено поддерживаемых элементов.');
         const duplicateCount = candidates.filter(item => {
           const existing = item.kind === 'background' ? this.allBackgrounds() : this.allPalettes();
           return existing.some(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === String(item.palette.name || item.palette.label || '').toLocaleLowerCase() || (item.palette.id && entry.id === item.palette.id));
