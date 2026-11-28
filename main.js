@@ -4720,7 +4720,20 @@ class DesignStudioModal extends Modal {
                 });
               }
               actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
-              actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
+              actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
+              if((this.plugin.userData.zipImportSettings||{}).saveReport!==false){
+                const saveReportBtn=actions.createEl('button',{text:'Сохранить отчёт в хранилище',attr:{type:'button'}});
+                saveReportBtn.addEventListener('click',async()=>{
+                  try{
+                    const adapter=this.app.vault.adapter,folder='ESDS Exports';
+                    if(!(await adapter.exists(folder)))await adapter.mkdir(folder);
+                    const safeName=slugify(file.name||'zip-import')||'zip-import';
+                    const path=folder+'/zip-import-report-'+safeName+'-'+Date.now()+'.json';
+                    await adapter.write(path,JSON.stringify(report,null,2));
+                    new Notice('Отчёт сохранён: '+path);
+                  }catch(error){new Notice('Не удалось сохранить отчёт: '+(error.message||'ошибка'));}
+                });
+              }
             };
             renderReport();
           }
