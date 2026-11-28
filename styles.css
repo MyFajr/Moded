@@ -4612,3 +4612,53 @@ body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-28-saffron-cream,
   overflow: auto;
   padding-inline-start: 22px;
 }
+
+/* ZIP import settings modal: compact, touch-friendly controls. */
+.esds-zip-settings-modal .esds-zip-settings-row {
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  margin:12px 0;
+}
+.esds-zip-settings-modal .esds-zip-settings-row label {
+  font-weight:600;
+}
+.esds-zip-settings-modal .esds-zip-settings-row input[type="number"],
+.esds-zip-settings-modal .esds-zip-settings-row select {
+  width:100%;
+  min-height:42px;
+}
+.esds-zip-settings-modal .esds-zip-settings-row small {
+  opacity:.72;
+}
+.esds-zip-settings-modal .esds-zip-settings-checkbox {
+  flex-direction:row;
+  align-items:center;
+  gap:12px;
+}
+.esds-zip-settings-modal .esds-zip-settings-checkbox input {
+  min-width:22px;
+  min-height:22px;
+}
+.esds-zip-settings-modal .esds-zip-settings-checkbox label {
+  font-weight:500;
+}
+.esds-palette-bulk-bar,
+.esds-background-bulk-bar {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  padding:10px;
+  margin:8px 0;
+  border:1px solid var(--background-modifier-border);
+  border-radius:12px;
+}
+.esds-palette-bulk-bar .esds-bulk-count,
+.esds-background-bulk-bar .esds-bulk-count {
+  flex-basis:100%;
+}
+.esds-palette-bulk-bar button,
+.esds-background-bulk-bar button {
+  min-height:42px;
+}
