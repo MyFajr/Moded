@@ -4450,6 +4450,11 @@ class DesignStudioModal extends Modal {
           const existing = item.kind === 'background' ? this.allBackgrounds() : this.allPalettes();
           return existing.some(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === String(item.palette.name || item.palette.label || '').toLocaleLowerCase() || (item.palette.id && entry.id === item.palette.id));
         }).length;
+        const archiveSignature=file.name+':'+file.size+':'+file.lastModified;
+        const savedCheckpoint=this.plugin.userData.zipImportCheckpoint;
+        const resumeCheckpoint=savedCheckpoint&&savedCheckpoint.signature===archiveSignature?savedCheckpoint:null;
+        const processedSourceSet=new Set(resumeCheckpoint&&Array.isArray(resumeCheckpoint.processed)?resumeCheckpoint.processed:[]);
+        const resumedCount=processedSourceSet.size;
         const preview = await new Promise(resolve => {
           let done = false;
           const modal = new class extends Modal {
@@ -4548,9 +4553,11 @@ class DesignStudioModal extends Modal {
             }
             return leafName;
           };
+          this.plugin.userData.zipImportCheckpoint={signature:archiveSignature,archiveName:file.name,processed:[...processedSourceSet],updatedAt:new Date().toISOString()};
           for (let i=0;i<candidates.length;i++) {
             if (cancelled) { skipped += candidates.length-i; break; }
             const item=candidates[i], kind=item.kind || 'palette';
+            if(processedSourceSet.has(item.source)){skipped++;progressModal.update(i+1,candidates.length,'Ранее импортировано: '+item.source);continue;}
             const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
             const oldId=String(item.palette.id || '');
             const existing=itemArray(kind);
@@ -4587,10 +4594,18 @@ class DesignStudioModal extends Modal {
                 if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
+              processedSourceSet.add(item.source);
             } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
+            if(successes>0&&successes%25===0){
+              this.plugin.userData.zipImportCheckpoint={signature:archiveSignature,archiveName:file.name,processed:[...processedSourceSet],updatedAt:new Date().toISOString()};
+              if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить промежуточный импорт');
+              await new Promise(resolve=>setTimeout(resolve,0));
+            }
           }
-          if (successes > 0) {
+          if (successes > 0 || cancelled || this.plugin.userData.zipImportCheckpoint) {
+            if(!cancelled)delete this.plugin.userData.zipImportCheckpoint;
+            else this.plugin.userData.zipImportCheckpoint={signature:archiveSignature,archiveName:file.name,processed:[...processedSourceSet],updatedAt:new Date().toISOString()};
             const saved = await this.plugin.saveUserLibrary();
             if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
             this.plugin.refreshGeneratedStyles();
@@ -4598,7 +4613,7 @@ class DesignStudioModal extends Modal {
             if(candidates.some(item=>item.kind==='palette'))this.paletteCategory=destination;else this.backgroundCategory=destination;
             this.render();
           }
-          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
+          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,resumedCount,durationMs:Date.now()-importStartedAt};
         } catch(error) {
           this.plugin.userData=before;
           try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
