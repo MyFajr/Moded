@@ -2088,9 +2088,9 @@ class DesignStudioModal extends Modal {
     let outcome = null;
     const ok = await this.plugin.mutateLibrary('Удаление категории', data => {
       outcome = LibraryModel.deleteCategory(data, categoryKind, categoryId, { items: itemPolicy, children: childPolicy });
-    }, { render: false });
+    }, { render: false, checkFresh: true });
     if (!ok) return false;
-    if (categoryKind === 'palettes' && removed.has(this.paletteCategoryId)) {
+    if (categoryKind === 'palettes' && removed.has(this.paletteCategoryId))
       this.paletteCategoryId = category.parentId || null;
       this.paletteCategory = this.getCategoryById('palettes', this.paletteCategoryId)?.name || null;
     }
@@ -5926,6 +5926,19 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         return true;
       } catch (error) {
         this.userData = clone(rollback);
+        try {
+          await this.saveData(rollback);
+          const restoredRaw = await this.loadData();
+          if (!restoredRaw || JSON.stringify(ensureLibraryShape(restoredRaw)) !== JSON.stringify(ensureLibraryShape(rollback))) {
+            throw new Error('Диск не подтвердил восстановление резервного состояния.');
+          }
+          this._libraryBaselineData = clone(rollback);
+          this._libraryBaseline = JSON.stringify(rollback);
+        } catch (rollbackError) {
+          this._libraryWriteBlocked = true;
+          console.error('ESDS disk rollback failed:', rollbackError);
+          new Notice('Не удалось подтвердить откат на диске. Запись заблокирована, чтобы не затереть данные.');
+        }
         console.error('ESDS library mutation failed (' + label + '):', error);
         new Notice(label + ': ' + (error && error.message ? error.message : 'не удалось сохранить библиотеку. Изменения отменены.'));
         return false;
@@ -5937,7 +5950,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
   async mutateLibrary(label, mutator, options = {}) {
     const previous = this._libraryMutationQueue || Promise.resolve();
     const task = previous.catch(() => {}).then(async () => {
-      const before = clone(this.userData);
+      let rollback = clone(this.userData);
       try {
         if (this._libraryWriteBlocked) throw new Error('Запись временно заблокирована до успешной синхронизации библиотеки.');
         if (options.checkFresh === true) {
@@ -5949,9 +5962,10 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
             this._libraryBaseline = JSON.stringify(fresh);
           }
         }
+        rollback = clone(this.userData);
         await mutator(this.userData);
         const expected = ensureLibraryShape(this.userData);
-        expected.libraryRevision = Math.max(Number(expected.libraryRevision) || 0, Number(before.libraryRevision) || 0) + 1;
+        expected.libraryRevision = Math.max(Number(expected.libraryRevision) || 0, Number(rollback.libraryRevision) || 0) + 1;
         const validation = LibraryModel.validateLibraryV4(expected);
         if (!validation.valid) throw new Error('Проверка библиотеки не пройдена: ' + validation.errors.slice(0, 5).join(' '));
         await this.saveData(expected);
@@ -5968,7 +5982,20 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         if (options.render !== false && this.activeStudioModal) this.activeStudioModal.render();
         return true;
       } catch (error) {
-        this.userData = before;
+        this.userData = clone(rollback);
+        try {
+          await this.saveData(rollback);
+          const restoredRaw = await this.loadData();
+          if (!restoredRaw || JSON.stringify(ensureLibraryShape(restoredRaw)) !== JSON.stringify(ensureLibraryShape(rollback))) {
+            throw new Error('Диск не подтвердил восстановление резервного состояния.');
+          }
+          this._libraryBaselineData = clone(rollback);
+          this._libraryBaseline = JSON.stringify(rollback);
+        } catch (rollbackError) {
+          this._libraryWriteBlocked = true;
+          console.error('ESDS disk rollback failed:', rollbackError);
+          new Notice('Не удалось подтвердить откат на диске. Запись заблокирована, чтобы не затереть данные.');
+        }
         console.error('ESDS library mutation failed (' + label + '):', error);
         new Notice(label + ': ' + (error && error.message ? error.message : 'изменения отменены.'));
         return false;
@@ -5977,6 +6004,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     this._libraryMutationQueue = task.catch(() => {});
     return task;
   }
+
   async onExternalSettingsChange() {
     if (this._externalSettingsTimer) window.clearTimeout(this._externalSettingsTimer);
     this._externalSettingsTimer = window.setTimeout(async () => {
