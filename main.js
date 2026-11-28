@@ -4466,9 +4466,9 @@ class DesignStudioModal extends Modal {
         const depth = Number(options.depth || 0);
         if (depth >= maxDepth) throw new Error('Слишком глубокая вложенность ZIP (максимум ' + maxDepth + ' уровней).');
         const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
-        const category = zipSettings.preserveNested === false ? base : [...categoryParts, base].filter(Boolean).join('/');
+        const category = zipSettings.preserveNested === false ? '' : [...categoryParts, base].filter(Boolean).join('/');
         try {
-          const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: category || options.category || null, budget });
+          const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: zipSettings.preserveNested === false ? null : (category || options.category || null), budget });
           entries.push(...nested);
         } catch (error) {
           entries.push({ name: safeParts.join('/'), category: entryCategory, archiveError: error.message || 'Ошибка вложенного ZIP' });
