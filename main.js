@@ -2888,6 +2888,7 @@ class DesignStudioModal extends Modal {
         if (!saved) { this.plugin.userData = before; this.render(); new Notice('Не удалось сохранить изменения библиотеки.'); return; }
         this.plugin.refreshGeneratedStyles();
         this.bulkSelection.clear();
+        this.libraryCategory = target;
         this.render();
         new Notice(`Перемещено в «${target}»: ${ids.length}.`);
       } catch (error) { this.plugin.userData = before; this.render(); new Notice('Не удалось переместить: ' + (error.message || 'ошибка')); }
