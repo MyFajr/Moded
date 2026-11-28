@@ -1704,10 +1704,11 @@ class ZipImportSettingsModal extends Modal {
     const importNested=checkbox('Обрабатывать вложенные ZIP', 'importNestedZip',true);
     const preserveNested=checkbox('Сохранять структуру папок и вложенных архивов', 'preserveNested',true);
     const saveReport=checkbox('Предлагать сохранение итогового отчёта', 'saveReport',true);
+    const validateCrc=checkbox('Проверять целостность ZIP-файлов (CRC)', 'validateCrc',true);
     const actions=root.createDiv({cls:'esds-zip-import-preview-actions'});
     actions.createEl('button',{text:'Отмена',attr:{type:'button'}}).addEventListener('click',()=>this.close());
     actions.createEl('button',{cls:'esds-button esds-primary esds-btn-teal',text:'Сохранить',attr:{type:'button'}}).addEventListener('click',async()=>{
-      this.plugin.userData.zipImportSettings={batchSize:batchSize(),maxDepth:maxDepth(),maxTotalMB:maxTotalMB(),maxFileMB:maxFileMB(),duplicateRule:duplicateRule(),logLevel:logLevel(),importNestedZip:importNested(),preserveNested:preserveNested(),saveReport:saveReport()};
+      this.plugin.userData.zipImportSettings={batchSize:batchSize(),maxDepth:maxDepth(),maxTotalMB:maxTotalMB(),maxFileMB:maxFileMB(),duplicateRule:duplicateRule(),logLevel:logLevel(),importNestedZip:importNested(),preserveNested:preserveNested(),saveReport:saveReport(),validateCrc:validateCrc()};
       const saved=await this.plugin.saveUserLibrary();
       if(saved===false){new Notice('Настройки не сохранены.');return;}
       this.close();new Notice('Настройки ZIP-импорта сохранены.');
@@ -4410,11 +4411,21 @@ class DesignStudioModal extends Modal {
     const directoryOffset = view.getUint32(eocd + 16, true);
     const entries = [];
     const budget = options.budget || { totalBytes: 0, files: 0, zipCount: 0, maxTotalBytes };
+    if(zipSettings.validateCrc!==false&&!budget.crcTable){
+      budget.crcTable=new Array(256);
+      for(let crcIndex=0;crcIndex<256;crcIndex++){let crcValue=crcIndex;for(let bit=0;bit<8;bit++)crcValue=(crcValue&1)?(0xedb88320^(crcValue>>>1)):(crcValue>>>1);budget.crcTable[crcIndex]=crcValue>>>0;}
+    }
+    const calculateCrc=data=>{
+      let crc=0xffffffff;
+      for(let byteIndex=0;byteIndex<data.length;byteIndex++)crc=(crc>>>8)^budget.crcTable[(crc^data[byteIndex])&255];
+      return (crc^0xffffffff)>>>0;
+    };
     let offset = directoryOffset;
     for (let n = 0; n < count; n++) {
       if(n%50===49)await new Promise(resolve=>setTimeout(resolve,0));
       if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Повреждён центральный каталог ZIP.');
       const flags = view.getUint16(offset + 8, true);
+      const expectedCrc = view.getUint32(offset + 16, true);
       const method = view.getUint16(offset + 10, true);
       const compressedSize = view.getUint32(offset + 20, true);
       const uncompressedSize = view.getUint32(offset + 24, true);
@@ -4467,6 +4478,7 @@ class DesignStudioModal extends Modal {
         }
       } else { entries.push({name:safeParts.join('/'),category:entryCategory,unknown:true}); continue; }
       if (uncompressedSize && data.length !== uncompressedSize) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Размер файла после распаковки не совпал'}); continue; }
+      if(zipSettings.validateCrc!==false&&calculateCrc(data)!==expectedCrc){entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'CRC не совпадает: файл повреждён'});continue;}
       if (data.length > maxFileBytes) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'ZIP-файл слишком большой (лимит ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ на распакованный файл)'}); continue; }
       budget.totalBytes += data.length;
       budget.files++;
