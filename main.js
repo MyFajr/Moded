@@ -1680,9 +1680,10 @@ class ZipImportSettingsModal extends Modal {
     const settings=this.plugin.userData.zipImportSettings||{};
     const makeNumber=(label,key,def,min,max,unit)=>{
       const row=root.createDiv({cls:'esds-zip-settings-row'});
-      row.createEl('label',{text:label});
-      const id='zip-settings-'+key,input=row.createEl('input',{attr:{id,type:'number',min:String(min),max:String(max),step:'1'}});
-      const label=row.createEl('label',{attr:{for:id},text:label});input.value=String(settings[key]??def);
+      const id='zip-settings-'+key;
+      row.createEl('label',{attr:{for:id,text:label}});
+      const input=row.createEl('input',{attr:{id,type:'number',min:String(min),max:String(max),step:'1'}});
+      input.value=String(settings[key]??def);
       row.createEl('small',{text:'Допустимо '+min+'–'+max+(unit?' '+unit:'')});
       return ()=>Math.max(min,Math.min(max,Number(input.value)||def));
     };
@@ -1692,7 +1693,7 @@ class ZipImportSettingsModal extends Modal {
     const maxFileMB=makeNumber('Лимит одного файла','maxFileMB',20,5,50,'МБ');
     const makeSelect=(label,key,def,options)=>{
       const row=root.createDiv({cls:'esds-zip-settings-row'});const id='zip-settings-'+key;row.createEl('label',{attr:{for:id,text:label}});
-      const select=row.createEl('select');options.forEach(([value,text])=>select.createEl('option',{text,attr:{value}}));select.value=settings[key]||def;return ()=>select.value;
+      const select=row.createEl('select',{attr:{id}});options.forEach(([value,text])=>select.createEl('option',{text,attr:{value}}));select.value=settings[key]||def;return ()=>select.value;
     };
     const duplicateRule=makeSelect('Правило дубликатов','duplicateRule','skip',[['skip','Пропускать совпадения'],['rename','Импортировать копии'],['replace','Заменять существующие']]);
     const logLevel=makeSelect('Уровень журнала','logLevel','summary',[['summary','Краткий'],['verbose','Подробный']]);
