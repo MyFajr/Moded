@@ -4559,13 +4559,22 @@ class DesignStudioModal extends Modal {
         const seenArchive=new Map();
         const zipSettings = this.plugin.userData.zipImportSettings || {};
         if(zipSettings.logLevel==='verbose')console.info('ESDS ZIP scan:',{archive:file.name,entries:entries.length,palettes:candidates.filter(item=>item.kind==='palette').length,backgrounds:candidates.filter(item=>item.kind==='background').length,invalid:invalid.length,unknown:unknownFiles.length});
+        const signatureFor=(kind,item)=>kind==='background'
+          ? 'background:'+String(item.light||'')+'|'+String(item.dark||item.light||'')
+          : 'palette:'+ROLE_KEYS.map(key=>String(item.roles&&item.roles[key]||'').toLowerCase()).join('|')+'|'+JSON.stringify(item.callouts||{})+'|'+JSON.stringify(item.calloutFills||{})+'|'+JSON.stringify(item.calloutTexts||{})+'|'+JSON.stringify(item.calloutBorders||{})+'|'+String(item.defaultBackground||'')+'|'+String(item.defaultBlocks||'');
+        const seenArchive=new Map();
         const duplicateCount = candidates.filter(item => {
           const existing = item.kind === 'background' ? this.allBackgrounds() : this.allPalettes();
-          const name=String(item.palette.name||item.palette.label||'').toLocaleLowerCase(),id=item.palette.id||'';
-          const seen=seenArchive.get(item.kind)||{names:new Set(),ids:new Set()};
-          const duplicate=seen.names.has(name)||(id&&seen.ids.has(id))||existing.some(entry=>String(entry.name||entry.label||'').toLocaleLowerCase()===name||(id&&entry.id===id));
-          seen.names.add(name);if(id)seen.ids.add(id);seenArchive.set(item.kind,seen);
+          const signature=signatureFor(item.kind,item.palette),id=item.palette.id||'';
+          const seen=seenArchive.get(item.kind)||{signatures:new Set(),ids:new Set(),names:new Set()};
+          const duplicate=seen.signatures.has(signature)||(id&&seen.ids.has(id))||existing.some(entry=>signatureFor(item.kind,entry)===signature||(id&&entry.id===id));
+          seen.signatures.add(signature);if(id)seen.ids.add(id);seen.names.add(String(item.palette.name||item.palette.label||'').toLocaleLowerCase());seenArchive.set(item.kind,seen);
           return duplicate;
+        }).length;
+        const nameConflictCount=candidates.filter(item=>{
+          const existing=item.kind==='background'?this.allBackgrounds():this.allPalettes();
+          const name=String(item.palette.name||item.palette.label||'').toLocaleLowerCase(),signature=signatureFor(item.kind,item.palette),id=item.palette.id||'';
+          return existing.some(entry=>String(entry.name||entry.label||'').toLocaleLowerCase()===name&&signatureFor(item.kind,entry)!==signature&&(!id||entry.id!==id));
         }).length;
         const archiveSignature=file.name+':'+file.size+':'+file.lastModified+':'+archiveHash;
         const savedCheckpoint=this.plugin.userData.zipImportCheckpoint;
@@ -4583,7 +4592,7 @@ class DesignStudioModal extends Modal {
               root.createEl('h2', { text: 'Предпросмотр импорта ZIP' });
               root.createEl('p', { text: 'Архив: ' + file.name });
               const stats = root.createDiv({ cls: 'esds-zip-import-preview-stats' });
-              [['Палитр к импорту', candidates.filter(item => item.kind === 'palette').length], ['Фонов к импорту', candidates.filter(item => item.kind === 'background').length], ['ZIP внутри архива', entries.zipCount || nestedCategoryNames.size], ['Категорий', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Неизвестных форматов', unknownFiles.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
+              [['Палитр к импорту', candidates.filter(item => item.kind === 'palette').length], ['Фонов к импорту', candidates.filter(item => item.kind === 'background').length], ['ZIP внутри архива', entries.zipCount || nestedCategoryNames.size], ['Категорий', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Неизвестных форматов', unknownFiles.length], ['Дубликатов по ID/содержимому', duplicateCount], ['Конфликтов имён', nameConflictCount]].forEach(([label, value]) => {
                 const card = stats.createDiv(); card.createEl('strong', { text: String(value) }); card.createEl('small', { text: label });
               });
               if (nestedCategoryNames.size) root.createEl('p', { text: 'Вложенные ZIP создадут категории: ' + Array.from(nestedCategoryNames).join(', ') });
@@ -4608,7 +4617,7 @@ class DesignStudioModal extends Modal {
         const choice = candidates.length ? await this.chooseCategory(candidates.every(item=>item.kind==='background')?'backgrounds':'palettes',{
           title: 'Место импорта ZIP',
           description: nestedCategoryNames.size ? 'Вложенные ZIP создают свои категории. Выберите категорию для файлов верхнего уровня.' : 'Выберите категорию для импортируемых палитр и фонов.',
-          summary: 'Элементов: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length + ' · неизвестных: ' + unknownFiles.length,
+          summary: 'Элементов: ' + candidates.length + ' · дубликатов ID/содержимого: ' + duplicateCount + ' · конфликтов имён: ' + nameConflictCount + ' · ошибок проверки: ' + invalid.length + ' · неизвестных: ' + unknownFiles.length,
           suggestedName: manifestName || fileBase || defaultCategory || '',
           categories: this.getCategories(candidates.every(item=>item.kind==='background')?'backgrounds':'palettes')
         }) : { mode: 'existing', name: manifestName || fileBase || defaultCategory || 'Импорт ZIP' };
@@ -4692,7 +4701,8 @@ class DesignStudioModal extends Modal {
             const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
             const oldId=String(item.palette.id || '');
             const existing=itemArray(kind),allExisting=kind==='background'?this.allBackgrounds():this.allPalettes();
-            const duplicate=allExisting.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
+            const candidateSignature=signatureFor(kind,item.palette);
+            const duplicate=allExisting.find(entry => (oldId && entry.id === oldId) || signatureFor(kind,entry)===candidateSignature);
             const duplicateIsUser=!!duplicate&&existing.some(entry=>entry.id===duplicate.id);
             if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
             const targetName=item.category || (kind==='background'?backgroundDestination:destination);
