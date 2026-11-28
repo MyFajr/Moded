@@ -4510,6 +4510,8 @@ class DesignStudioModal extends Modal {
           const itemArray = kind => kind === 'background' ? (this.plugin.userData.backgrounds || []) : (this.plugin.userData.palettes || []);
           const categoryKindOf = kind => kind === 'background' ? 'backgrounds' : 'palettes';
           const ensureCategoryPath = async (categoryKind, path) => {
+            if (!this.plugin.userData.categories || typeof this.plugin.userData.categories !== 'object') this.plugin.userData.categories = {};
+            if (!Array.isArray(this.plugin.userData.categories[categoryKind])) this.plugin.userData.categories[categoryKind] = [];
             const segments=String(path||'').split('/').map(part=>part.trim()).filter(Boolean);
             if(!segments.length)return await this.ensureCategory(categoryKind,path);
             let parentId='', leafName='';
@@ -4522,7 +4524,6 @@ class DesignStudioModal extends Modal {
                 current={id,name:uniqueName,order:categories.length*10+10,protected:false};
                 if(parentId)current.parentId=parentId;
                 this.plugin.userData.categories[categoryKind]=[...categories,current];
-                if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);
               }
               parentId=current.id; leafName=current.name;
             }
@@ -4536,7 +4537,7 @@ class DesignStudioModal extends Modal {
             const existing=itemArray(kind);
             const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
             if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
-            const targetName=item.category || destination;
+            const targetName=item.category ? [destination, item.category].filter(Boolean).join('/') : destination;
             const cacheKey=kind+':'+targetName;
             let target=categoryCache.get(cacheKey);
             try {
@@ -4574,7 +4575,7 @@ class DesignStudioModal extends Modal {
             const saved = await this.plugin.saveUserLibrary();
             if (saved === false) throw new Error('Не удалось сохранить импортированные элементы. Выполнен откат изменений.');
             this.plugin.refreshGeneratedStyles();
-            this.activeView='studio'; this.activeSection='palette';
+            this.activeView='studio'; this.activeSection='palette'; this.paletteCategory=destination; this.bulkPaletteSelection.clear();
             this.render();
           }
           report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
@@ -4607,8 +4608,8 @@ class DesignStudioModal extends Modal {
                   const retryBefore=clone(studio.plugin.userData);let retried=0;const retriedSources=[];
                   for(const item of retryCandidates){
                     try{
-                      const kind=item.kind||'palette',targetName=item.category||destination;
-                      const target=await studio.ensureCategory(kind==='background'?'backgrounds':'palettes',targetName);
+                      const kind=item.kind||'palette',targetName=item.category?[destination,item.category].filter(Boolean).join('/') : destination;
+                      const target=await ensureCategoryPath(kind==='background'?'backgrounds':'palettes',targetName);
                       const payload=clone(item.data),raw=payload.background||payload.palette||payload;
                       if(kind==='background'){raw.group=target;raw.category=target;payload.background=raw;}else{raw.category=target;payload.palette=raw;}
                       await studio.importJson(kind,payload,{batch:true});retried++;retriedSources.push(item.source);
