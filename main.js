@@ -2372,14 +2372,20 @@ class DesignStudioModal extends Modal {
   }
   async activateBlockStyle(block, rerender = true) {
     const chosen = block && this.findBlockStyle(block.id) || BUILTIN_BLOCK_STYLES[0];
+    const saved = await this.plugin.mutateLibrary('Выбор стиля блоков', data => {
+      data.activeBlockStyleId = chosen.id;
+    }, { render: false });
+    if (!saved) {
+      new Notice('Стиль блоков не изменён: сохранение библиотеки не подтверждено.');
+      return false;
+    }
     this.selectedBlocks = chosen;
-    this.plugin.userData.activeBlockStyleId = chosen.id;
-    await this.plugin.saveUserLibrary();
     if (rerender) {
       this.activeView = 'studio';
       this.activeSection = 'blocks';
       this.render();
     }
+    return true;
   }
   allPalettes() { return [...PALETTES, ...(this.plugin.userData.palettes || [])]; }
   allBackgrounds() { return [...BACKGROUNDS, ...(this.plugin.userData.backgrounds || [])]; }
@@ -2943,14 +2949,17 @@ class DesignStudioModal extends Modal {
     return (this.plugin.userData.favoriteItems || []).some(item => item.kind === kind && item.id === id);
   }
   async toggleItemFavorite(kind, item) {
-    if (!Array.isArray(this.plugin.userData.favoriteItems)) this.plugin.userData.favoriteItems = [];
-    const list = this.plugin.userData.favoriteItems;
-    const index = list.findIndex(entry => entry.kind === kind && entry.id === item.id);
-    if (index >= 0) list.splice(index, 1);
-    else list.unshift({ kind, id: item.id, name: item.name || item.label || item.id, addedAt: new Date().toISOString() });
-    await this.plugin.saveUserLibrary();
-    new Notice(index >= 0 ? 'Удалено из избранных элементов.' : 'Добавлено в избранные элементы.');
+    const exists = (this.plugin.userData.favoriteItems || []).some(entry => entry.kind === kind && entry.id === item.id);
+    const saved = await this.plugin.mutateLibrary(exists ? 'Удаление из избранного' : 'Добавление в избранное', data => {
+      if (!Array.isArray(data.favoriteItems)) data.favoriteItems = [];
+      const index = data.favoriteItems.findIndex(entry => entry.kind === kind && entry.id === item.id);
+      if (index >= 0) data.favoriteItems.splice(index, 1);
+      else data.favoriteItems.unshift({ kind, id: item.id, name: item.name || item.label || item.id, addedAt: new Date().toISOString() });
+    }, { render: false });
+    if (!saved) return false;
+    new Notice(exists ? 'Удалено из избранного.' : 'Добавлено в избранное.');
     this.render();
+    return true;
   }
   renderFavoriteItems(parent) {
     const saved = (this.plugin.userData.favoriteItems || []).filter(entry =>
@@ -3015,8 +3024,10 @@ class DesignStudioModal extends Modal {
         open.addEventListener('click', () => group.open(item, group.items.map(row => row.item)));
         const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral esds-favorite-remove-button', text: 'Убрать', attr: { type: 'button', title: 'Убрать из избранного', 'aria-label': 'Убрать из избранного' } });
         remove.addEventListener('click', async () => {
-          this.plugin.userData.favoriteItems = (this.plugin.userData.favoriteItems || []).filter(savedItem => !(savedItem.kind === entry.kind && savedItem.id === entry.id));
-          await this.plugin.saveUserLibrary();
+          const saved = await this.plugin.mutateLibrary('Удаление из избранного', data => {
+            data.favoriteItems = (data.favoriteItems || []).filter(savedItem => !(savedItem.kind === entry.kind && savedItem.id === entry.id));
+          }, { render: false });
+          if (!saved) return;
           card.remove();
           const remaining = list.querySelectorAll('.esds-favorite-card').length;
           groupCount.setText(String(remaining));
@@ -3104,9 +3115,10 @@ class DesignStudioModal extends Modal {
         const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Убрать', attr: { type: 'button' } });
         remove.addEventListener('click', async event => {
           event.stopPropagation();
-          this.plugin.userData.favorites.splice(index, 1);
-          await this.plugin.saveUserLibrary();
-          this.render();
+          const saved = await this.plugin.mutateLibrary('Удаление сочетания из избранного', data => {
+            data.favorites = (data.favorites || []).filter(entry => entry.key !== combo.key);
+          }, { render: false });
+          if (saved) this.render();
         });
       }
     });
@@ -4307,25 +4319,36 @@ class DesignStudioModal extends Modal {
         const retained = currentClasses.filter(name => !this.isOwnedClass(name));
         fm.cssclasses = [...new Set([...retained, ...selected])];
       });
+      const combo = this.currentCombo();
+      const saved = await this.plugin.mutateLibrary('Применение оформления', data => {
+        data.activeBlockStyleId = this.selectedBlocks.id;
+        data.frameSource = 'palette';
+        const recent = Array.isArray(data.recent) ? data.recent : [];
+        data.recent = [combo, ...recent.filter(item => item && item.key !== combo.key)].slice(0, 10);
+      }, { render: false });
+      if (!saved) {
+        new Notice('Оформление заметки применено, но сохранение библиотеки не подтверждено. Повтори действие после проверки Sync.');
+        return false;
+      }
       this.plugin.setCalloutStylesDisabledForFile(file, false);
-      this.plugin.userData.activeBlockStyleId = this.selectedBlocks.id;
-      this.plugin.userData.frameSource = 'palette';
       this.frameSource = 'palette';
-      await this.plugin.saveUserLibrary();
-      await this.recordRecent();
       new Notice('Палитра применена: ' + this.selectedPalette.name + '. Геометрия рамок взята из палитры.');
       return true;
     } catch (error) {
       console.error('English Study Design Studio:', error);
-      new Notice('Не удалось изменить cssclasses. Проверь доступ к заметке.');
+      new Notice(error && error.message
+        ? 'Не удалось полностью сохранить применение оформления: ' + error.message
+        : 'Не удалось изменить cssclasses. Проверь доступ к заметке.');
       return false;
     }
   }
 
   async recordRecent() {
     const combo = this.currentCombo();
-    this.plugin.userData.recent = [combo, ...this.plugin.userData.recent.filter(x => x.key !== combo.key)].slice(0, 10);
-    await this.plugin.saveUserLibrary();
+    return this.plugin.mutateLibrary('Запись недавнего оформления', data => {
+      const recent = Array.isArray(data.recent) ? data.recent : [];
+      data.recent = [combo, ...recent.filter(item => item && item.key !== combo.key)].slice(0, 10);
+    }, { render: false });
   }
   currentCombo() {
     const bgName = this.selectedBackground.label || this.selectedBackground.name;
@@ -4337,9 +4360,11 @@ class DesignStudioModal extends Modal {
   }
   async addFavorite() {
     const combo = this.currentCombo();
-    if (this.isFavorite()) return false;
-    this.plugin.userData.favorites.unshift(combo);
-    await this.plugin.saveUserLibrary();
+    const saved = await this.plugin.mutateLibrary('Добавление сочетания в избранное', data => {
+      if (!Array.isArray(data.favorites)) data.favorites = [];
+      if (!data.favorites.some(item => item.key === combo.key)) data.favorites.unshift(combo);
+    }, { render: false });
+    if (!saved) return false;
     new Notice('Сочетание добавлено в избранное.');
     return true;
   }
@@ -7290,10 +7315,10 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           webView: { engine: chromeVersion ? 'Chromium' : null, version: chromeVersion }
         },
         counts: {
-          palettes: (raw.palettes || []).length,
-          backgrounds: (raw.backgrounds || []).length,
-          blockStyles: (raw.blockStyles || []).length,
-          categories: kinds.reduce((sum, kind) => sum + ((raw.categories && raw.categories[kind]) || []).length, 0)
+          palettes: Array.isArray(raw.palettes) ? raw.palettes.length : 0,
+          backgrounds: Array.isArray(raw.backgrounds) ? raw.backgrounds.length : 0,
+          blockStyles: Array.isArray(raw.blockStyles) ? raw.blockStyles.length : 0,
+          categories: kinds.reduce((sum, kind) => sum + (raw.categories && Array.isArray(raw.categories[kind]) ? raw.categories[kind].length : 0), 0)
         },
         collectionStats,
         categories: details,
