@@ -4454,6 +4454,7 @@ class DesignStudioModal extends Modal {
         const savedCheckpoint=this.plugin.userData.zipImportCheckpoint;
         const resumeCheckpoint=savedCheckpoint&&savedCheckpoint.signature===archiveSignature?savedCheckpoint:null;
         const processedSourceSet=new Set(resumeCheckpoint&&Array.isArray(resumeCheckpoint.processed)?resumeCheckpoint.processed:[]);
+        let processedThisRun=0;
         const resumedCount=processedSourceSet.size;
         const preview = await new Promise(resolve => {
           let done = false;
@@ -4594,10 +4595,10 @@ class DesignStudioModal extends Modal {
                 if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
-              processedSourceSet.add(item.source);
+              processedSourceSet.add(item.source); processedThisRun++;
             } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
             progressModal.update(i+1,candidates.length,(kind==='background'?'Фон: ':'Палитра: ')+oldName);
-            if(successes>0&&successes%25===0){
+            if(processedThisRun>0&&processedThisRun%25===0){
               this.plugin.userData.zipImportCheckpoint={signature:archiveSignature,archiveName:file.name,processed:[...processedSourceSet],updatedAt:new Date().toISOString()};
               if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить промежуточный импорт');
               await new Promise(resolve=>setTimeout(resolve,0));
@@ -4628,7 +4629,7 @@ class DesignStudioModal extends Modal {
               root.empty();
               root.createEl('h2',{text:cancelled?'Импорт отменён':'Импорт завершён'});
               root.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
-              root.createEl('p',{text:'Длительность: '+Math.max(0,Math.round((report&&report.durationMs||Date.now()-importStartedAt)/1000))+' сек. · импортировано элементов: '+candidates.length});
+              root.createEl('p',{text:'Длительность: '+Math.max(0,Math.round((report&&report.durationMs||Date.now()-importStartedAt)/1000))+' сек. · элементов в архиве: '+candidates.length+' · возобновлено: '+resumedCount});
               if(errors.length||invalid.length||unknownFiles.length){
                 const details=root.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
                 [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
