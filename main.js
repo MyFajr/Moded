@@ -4477,7 +4477,12 @@ class DesignStudioModal extends Modal {
       try {
         const fileBase = String(file.name || '').replace(/\.zip$/i, '').trim() || 'Импортированная коллекция';
         new Notice('Анализ ZIP-архива…');
-        const entries = await this.readPaletteZipEntries(await file.arrayBuffer());
+        const archiveBuffer=await file.arrayBuffer();
+        let archiveHash=2166136261;
+        const archiveBytes=new Uint8Array(archiveBuffer);
+        for(let hashIndex=0;hashIndex<archiveBytes.length;hashIndex+=1024){archiveHash=Math.imul(archiveHash^archiveBytes[hashIndex],16777619)>>>0;}
+        if(archiveBytes.length)archiveHash=Math.imul(archiveHash^archiveBytes[archiveBytes.length-1],16777619)>>>0;
+        const entries = await this.readPaletteZipEntries(archiveBuffer);
         const candidates = [], invalid = [], unknownFiles = [], nestedCategoryNames = new Set();
         let manifestName = '';
         for (const entry of entries) {
@@ -4503,11 +4508,16 @@ class DesignStudioModal extends Modal {
           } catch (error) { invalid.push({ file: entry.name, reason: error.message || 'Ошибка проверки JSON' }); }
         }
         if (!candidates.length && !invalid.length && !unknownFiles.length) throw new Error('В ZIP не найдено поддерживаемых элементов.');
+        const seenArchive=new Map();
         const duplicateCount = candidates.filter(item => {
           const existing = item.kind === 'background' ? this.allBackgrounds() : this.allPalettes();
-          return existing.some(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === String(item.palette.name || item.palette.label || '').toLocaleLowerCase() || (item.palette.id && entry.id === item.palette.id));
+          const name=String(item.palette.name||item.palette.label||'').toLocaleLowerCase(),id=item.palette.id||'';
+          const seen=seenArchive.get(item.kind)||{names:new Set(),ids:new Set()};
+          const duplicate=seen.names.has(name)||(id&&seen.ids.has(id))||existing.some(entry=>String(entry.name||entry.label||'').toLocaleLowerCase()===name||(id&&entry.id===id));
+          seen.names.add(name);if(id)seen.ids.add(id);seenArchive.set(item.kind,seen);
+          return duplicate;
         }).length;
-        const archiveSignature=file.name+':'+file.size+':'+file.lastModified;
+        const archiveSignature=file.name+':'+file.size+':'+file.lastModified+':'+archiveHash;
         const savedCheckpoint=this.plugin.userData.zipImportCheckpoint;
         const resumeCheckpoint=savedCheckpoint&&savedCheckpoint.signature===archiveSignature?savedCheckpoint:null;
         const processedSourceSet=new Set(resumeCheckpoint&&Array.isArray(resumeCheckpoint.processed)?resumeCheckpoint.processed:[]);
