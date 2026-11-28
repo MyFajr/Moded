@@ -380,6 +380,21 @@ test('migration assigns stable IDs to old items with missing or duplicate IDs', 
   assert.deepEqual(again.data, result.data);
 });
 
+
+test('generated legacy item IDs retain the CSS prefix for each collection type', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [], backgrounds: [], blockStyles: [] },
+    palettes: [{ name: 'Old palette', category: 'Мои палитры' }],
+    backgrounds: [{ name: 'Old background', group: 'Мои фоны' }],
+    blockStyles: [{ name: 'Old block style', category: 'Мои стили' }]
+  }, defaults);
+  assert.match(result.data.palettes[0].id, /^user-/);
+  assert.match(result.data.backgrounds[0].id, /^bg-custom-/);
+  assert.match(result.data.blockStyles[0].id, /^user-blocks-/);
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+});
+
 test('validator rejects items with missing categoryId and categories with dangling parentId', () => {
   const data = library();
   data.palettes.push({ id: 'missing-link', name: 'Bad' });
