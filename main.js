@@ -4286,9 +4286,17 @@ class DesignStudioModal extends Modal {
       const extraLength = view.getUint16(offset + 30, true);
       const commentLength = view.getUint16(offset + 32, true);
       const localOffset = view.getUint32(offset + 42, true);
-      const name = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLength));
+      const rawName = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLength));
+      const name = rawName.replace(/\\/g, '/');
       offset += 46 + nameLength + extraLength + commentLength;
-      if (name.endsWith('/') || name.includes('\\')) continue;
+      const pathParts = name.split('/').filter(part => part && part !== '.');
+      if (name.endsWith('/') || name.startsWith('/') || pathParts.some(part => part === '..')) continue;
+      const safeParts = pathParts.map(part => String(part).replace(/[<>:"|?*\\x00-\\x1f]/g, '_').trim()).filter(Boolean);
+      if (!safeParts.length) continue;
+      const fileName = safeParts[safeParts.length - 1];
+      const directoryParts = safeParts.slice(0, -1);
+      const inheritedCategory = String(options.category || '').split('/').filter(Boolean);
+      const categoryParts = [...inheritedCategory, ...directoryParts];
       if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) continue;
       const localNameLength = view.getUint16(localOffset + 26, true);
       const localExtraLength = view.getUint16(localOffset + 28, true);
@@ -4310,13 +4318,14 @@ class DesignStudioModal extends Modal {
       budget.files++;
       if (budget.totalBytes > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
       if (budget.files > 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
-      const lower = name.toLowerCase();
-      if (lower.endsWith('.json')) entries.push({ name, text: new TextDecoder().decode(data), category: options.category || null });
+      const lower = fileName.toLowerCase();
+      const entryCategory = categoryParts.join('/') || null;
+      if (lower.endsWith('.json')) entries.push({ name: safeParts.join('/'), text: new TextDecoder().decode(data), category: entryCategory });
       else if (lower.endsWith('.zip')) {
         const depth = Number(options.depth || 0);
         if (depth >= 3) throw new Error('Слишком глубокая вложенность ZIP (максимум 3 уровня).');
-        const base = name.split('/').pop();
-        const category = base.toLowerCase().endsWith('.zip') ? base.slice(0, -4).trim() : base;
+        const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
+        const category = [...categoryParts, base].filter(Boolean).join('/');
         const nested = await this.readPaletteZipEntries(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength), { depth: depth + 1, category: category || options.category || null, budget });
         entries.push(...nested);
       }
