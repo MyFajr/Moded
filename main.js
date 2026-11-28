@@ -4267,10 +4267,13 @@ class DesignStudioModal extends Modal {
     input.addEventListener('change', async () => {
       const file = input.files && input.files[0];
       if (!file) { input.remove(); return; }
+      let progressModal = null, cancelled = false, report = null;
+      const errors = [];
       try {
-        const fileBase = String(file.name || '').replace(/\.zip$/i, '').trim() || 'Импортированная коллекция';
+        const fileBase = String(file.name || '').replace(/\\.zip$/i, '').trim() || 'Импортированная коллекция';
+        new Notice('Анализ ZIP-архива…');
         const entries = await this.readPaletteZipEntries(await file.arrayBuffer());
-        const candidates = [], errors = [], nestedCategoryNames = new Set();
+        const candidates = [], invalid = [], nestedCategoryNames = new Set();
         let manifestName = '';
         for (const entry of entries) {
           try {
@@ -4282,59 +4285,154 @@ class DesignStudioModal extends Modal {
             const raw = parsed && parsed.palette ? parsed.palette : parsed;
             if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('в файле отсутствует объект палитры');
             if (!raw.name) throw new Error('у палитры отсутствует название');
-            if (!raw.roles || typeof raw.roles !== 'object' || !ROLE_KEYS.every(key => isHexColor(raw.roles[key]))) throw new Error('неполные или неверные цветовые роли палитры ESDS');
+            if (!raw.roles || typeof raw.roles !== 'object' || !ROLE_KEYS.every(key => isHexColor(raw.roles[key]))) throw new Error('неполные или неверные цветовые роли ESDS');
             const schema = Number(parsed.schemaVersion || 1);
             if (!Number.isInteger(schema) || schema < 1 || schema > 5) throw new Error('версия палитры не поддерживается');
-            candidates.push({ data: parsed, palette: raw, category: entry.category || null });
+            candidates.push({ data: parsed, palette: raw, category: entry.category || null, source: entry.name });
             if (entry.category) nestedCategoryNames.add(entry.category);
-          } catch (error) { errors.push(entry.name + ': ' + (error.message || 'ошибка JSON')); }
+          } catch (error) { invalid.push({ file: entry.name, reason: error.message || 'Ошибка проверки JSON' }); }
         }
         if (!candidates.length) throw new Error('В ZIP не найдено корректных JSON-палитр ESDS.');
+        const duplicateNames = new Set(this.allPalettes().map(item => String(item.name || '').toLocaleLowerCase()));
+        const duplicateIds = new Set(this.allPalettes().map(item => item.id).filter(Boolean));
+        const duplicateCount = candidates.filter(item => duplicateNames.has(String(item.palette.name || '').toLocaleLowerCase()) || (item.palette.id && duplicateIds.has(item.palette.id))).length;
+        const preview = await new Promise(resolve => {
+          let done = false;
+          const modal = new class extends Modal {
+            finish(value) { if (done) return; done = true; this.close(); resolve(value); }
+            onOpen() {
+              this.modalEl.addClass('esds-zip-import-preview-modal');
+              const root = this.contentEl; root.addClass('esds-zip-import-preview'); root.empty();
+              root.createEl('h2', { text: 'Предпросмотр импорта ZIP' });
+              root.createEl('p', { text: 'Архив: ' + file.name });
+              const stats = root.createDiv({ cls: 'esds-zip-import-preview-stats' });
+              [['Палитр к импорту', candidates.length], ['ZIP внутри архива', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
+                const card = stats.createDiv(); card.createEl('strong', { text: String(value) }); card.createEl('small', { text: label });
+              });
+              if (nestedCategoryNames.size) root.createEl('p', { text: 'Вложенные ZIP создадут категории: ' + Array.from(nestedCategoryNames).join(', ') });
+              if (invalid.length) root.createEl('p', { text: 'Ошибочные файлы будут пропущены, импорт остальных продолжится.' });
+              const samples = root.createEl('ul');
+              candidates.slice(0, 8).forEach(item => samples.createEl('li', { text: item.palette.name + (item.category ? ' · ' + item.category : '') }));
+              if (candidates.length > 8) root.createEl('small', { text: 'И ещё ' + (candidates.length - 8) + ' палитр…' });
+              const actions = root.createDiv({ cls: 'esds-zip-import-preview-actions' });
+              const cancel = actions.createEl('button', { text: 'Отмена', attr: { type: 'button' } });
+              cancel.addEventListener('click', () => this.finish(null));
+              const proceed = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Продолжить', attr: { type: 'button' } });
+              proceed.addEventListener('click', () => this.finish(true));
+            }
+            onClose() { if (!done) { done = true; resolve(null); } }
+          }(this.app);
+          modal.open();
+        });
+        if (!preview) return;
         const choice = await this.choosePaletteCategory({
-          title: 'Импорт ZIP-коллекции',
-          description: nestedCategoryNames.size ? 'Категории вложенных ZIP создаются автоматически по имени архива. Для JSON-файлов верхнего уровня выберите категорию.' : 'Выберите, куда добавить палитры из архива.',
-          summary: 'Палитры: ' + candidates.slice(0, 12).map(item => item.palette.name).join(' · ') + (candidates.length > 12 ? ' · и ещё ' + (candidates.length - 12) : '') + (nestedCategoryNames.size ? ' · категории ZIP: ' + Array.from(nestedCategoryNames).join(', ') : '') + (errors.length ? ' · ошибок JSON: ' + errors.length : ''),
+          title: 'Место импорта ZIP',
+          description: nestedCategoryNames.size ? 'Вложенные ZIP создают свои категории. Выберите категорию для файлов верхнего уровня.' : 'Выберите категорию для импортируемых палитр.',
+          summary: 'Палитр: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length,
           suggestedName: manifestName || fileBase || defaultCategory || '',
           categories: this.getCategories('palettes')
         });
         if (!choice) return;
-        const names = this.allPalettes().map(item => item.name || '');
-        const ids = this.allPalettes().map(item => item.id).filter(Boolean);
-        const renamed = [];
-        candidates.forEach(item => {
-          const oldName = String(item.palette.name || 'Импортированная палитра').trim();
-          const oldId = String(item.palette.id || '');
-          const nameConflict = names.some(name => String(name).toLocaleLowerCase() === oldName.toLocaleLowerCase());
-          const idConflict = !!oldId && ids.includes(oldId);
-          const finalName = nameConflict || idConflict ? esdsUniqueName(oldName, names, 100) : oldName;
-          if (finalName !== oldName) renamed.push(finalName);
-          item.palette.name = finalName;
-          if (nameConflict || idConflict) item.palette.id = esdsUniqueId('user-' + slugify(finalName), ids);
-          if (finalName) names.push(finalName);
-          if (item.palette.id) ids.push(item.palette.id);
+        const duplicateRule = await new Promise(resolve => {
+          let done = false;
+          const modal = new class extends Modal {
+            finish(value) { if (done) return; done = true; this.close(); resolve(value); }
+            onOpen() {
+              this.contentEl.createEl('h2', { text: 'Правило дубликатов' });
+              this.contentEl.createEl('p', { text: 'Как поступить с палитрами, совпадающими по имени или ID?' });
+              const select = this.contentEl.createEl('select');
+              [['skip','Пропустить совпадения'],['rename','Импортировать как копии (переименовать)'],['replace','Заменить существующие']].forEach(([value,label])=>select.createEl('option',{text:label,attr:{value}}));
+              const buttons=this.contentEl.createDiv();
+              buttons.createEl('button',{text:'Назад',attr:{type:'button'}}).addEventListener('click',()=>this.finish(null));
+              buttons.createEl('button',{text:'Далее',attr:{type:'button'}}).addEventListener('click',()=>this.finish(select.value));
+            }
+            onClose(){if(!done){done=true;resolve(null);}}
+          }(this.app);
+          modal.open();
         });
-        if (!confirm('Добавить ' + candidates.length + ' палитр в категорию «' + choice.name + '»? Совпадения будут автоматически переименованы.')) return;
+        if (!duplicateRule) return;
         const before = clone(this.plugin.userData);
-        try {
-          const destination = await this.ensurePaletteCategory(choice.name);
-          const categoryCache = new Map([[choice.name, destination]]);
-          for (const item of candidates) {
-            const categoryName = item.category || destination;
-            let target = categoryCache.get(categoryName);
-            if (!target) { target = await this.ensurePaletteCategory(categoryName); categoryCache.set(categoryName, target); }
-            const payload = clone(item.data), palette = payload.palette || payload;
-            palette.category = target; payload.palette = palette;
-            await this.importJson('palette', payload);
+        let destination = null, successes = 0, skipped = 0, replaced = 0;
+        progressModal = new class extends Modal {
+          onOpen() {
+            this.modalEl.addClass('esds-zip-import-progress-modal');
+            const root=this.contentEl; root.createEl('h2',{text:'Импорт палитр'});
+            this.status=root.createEl('p',{text:'Подготовка…'});
+            this.bar=root.createEl('progress',{attr:{max:String(candidates.length),value:'0'}});
+            this.count=root.createEl('p',{text:'0 из '+candidates.length});
+            const cancel=root.createEl('button',{text:'Отменить импорт',attr:{type:'button'}});
+            cancel.addEventListener('click',()=>{cancelled=true;cancel.disabled=true;cancel.textContent='Останавливаем…';});
           }
-          new Notice('ZIP импортирован: добавлено ' + candidates.length + ', категорий вложенных ZIP ' + nestedCategoryNames.size + ', автоматически переименовано ' + renamed.length + ', ошибок JSON ' + errors.length + '.');
-          if (errors.length) console.warn('ESDS ZIP import: invalid JSON entries', errors);
-          this.paletteCategory = destination; this.activeView = 'studio'; this.activeSection = 'palette'; this.render();
-        } catch (error) {
-          this.plugin.userData = before; await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); throw error;
-        }
-      } catch (error) {
-        console.error('ESDS ZIP import failed:', error);
-        new Notice('ZIP импорт не выполнен: ' + (error.message || 'неизвестная ошибка'));
+          update(done,total,current) {
+            if(!this.status)return;
+            this.status.textContent=current||'Импорт…';
+            this.bar.value=done; this.count.textContent=done+' из '+total+' · успешно '+successes+' · пропущено '+skipped+' · ошибок '+errors.length;
+          }
+        }(this.app);
+        progressModal.open();
+        try {
+          destination = await this.ensurePaletteCategory(choice.name);
+          const categoryCache = new Map([[choice.name, destination]]);
+          const existingByName = new Map(this.allPalettes().map(item => [String(item.name||'').toLocaleLowerCase(),item]));
+          const existingById = new Map(this.allPalettes().filter(item=>item.id).map(item=>[item.id,item]));
+          for (let i=0;i<candidates.length;i++) {
+            if (cancelled) { skipped += candidates.length-i; break; }
+            const item=candidates[i], oldName=String(item.palette.name||'Imported palette').trim(), oldId=String(item.palette.id||'');
+            const duplicate=existingByName.get(oldName.toLocaleLowerCase()) || (oldId ? existingById.get(oldId) : null);
+            if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
+            const targetName=item.category||destination;
+            let target=categoryCache.get(targetName);
+            try {
+              if(!target){target=await this.ensurePaletteCategory(targetName);categoryCache.set(targetName,target);}
+              const payload=clone(item.data), palette=payload.palette||payload;
+              if(duplicate && duplicateRule==='replace') {
+                const duplicateId=duplicate.id;
+                palette.id=duplicateId;
+                palette.name=duplicate.name;
+                palette.category=target;
+                payload.palette=palette;
+                const current=this.plugin.userData.palettes||[];
+                const idx=current.findIndex(p=>p.id===duplicateId);
+                if(idx>=0) current.splice(idx,1);
+                await this.importJson('palette',payload); replaced++;
+              } else {
+                const finalName=duplicate?esdsUniqueName(oldName,this.allPalettes().map(p=>p.name||''),100):oldName;
+                palette.name=finalName;
+                if(duplicate)palette.id=esdsUniqueId('user-'+slugify(finalName),this.allPalettes().map(p=>p.id).filter(Boolean));
+                palette.category=target; payload.palette=palette;
+                await this.importJson('palette',payload);
+              }
+              successes++;
+              if(palette.id){existingById.set(palette.id,palette);}
+              existingByName.set(String(palette.name||'').toLocaleLowerCase(),palette);
+            } catch(error) { errors.push({file:item.source,stage:'Запись',reason:error.message||'Ошибка импорта'}); }
+            progressModal.update(i+1,candidates.length,item.palette.name);
+          }
+          report={successes,skipped,errors,invalid,replaced,cancelled,total:candidates.length,destination};
+        } catch(error) {
+          this.plugin.userData=before;
+          try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
+          throw error;
+        } finally { progressModal.close(); }
+        const durationText='';
+        const reportModal=new class extends Modal {
+          onOpen(){
+            this.contentEl.createEl('h2',{text:cancelled?'Импорт отменён':'Импорт завершён'});
+            this.contentEl.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · заменено: '+replaced});
+            if(errors.length||invalid.length){
+              const details=this.contentEl.createEl('details');details.createEl('summary',{text:'Журнал ошибок ('+(errors.length+invalid.length)+')'});
+              [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
+            }
+            const actions=this.contentEl.createDiv();
+            actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
+            actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
+          }
+        }(this.app);
+        reportModal.open();
+        this.paletteCategory=destination;this.activeView='studio';this.activeSection='palette';this.render();
+      } catch(error) {
+        console.error('ESDS ZIP import failed:',error);
+        new Notice('ZIP импорт не выполнен: '+(error.message||'неизвестная ошибка'));
       } finally { input.remove(); }
     });
     input.click();
