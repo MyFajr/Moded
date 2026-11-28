@@ -4414,6 +4414,7 @@ class DesignStudioModal extends Modal {
     for (let n = 0; n < count; n++) {
       if(n%50===49)await new Promise(resolve=>setTimeout(resolve,0));
       if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Повреждён центральный каталог ZIP.');
+      const flags = view.getUint16(offset + 8, true);
       const method = view.getUint16(offset + 10, true);
       const compressedSize = view.getUint32(offset + 20, true);
       const uncompressedSize = view.getUint32(offset + 24, true);
@@ -4433,6 +4434,7 @@ class DesignStudioModal extends Modal {
       const inheritedCategory = String(options.category || '').split('/').filter(Boolean);
       const categoryParts = zipSettings.preserveNested === false ? inheritedCategory : [...inheritedCategory, ...directoryParts];
       const entryCategory = categoryParts.join('/') || null;
+      if (flags & 1) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Зашифрованные ZIP-файлы не поддерживаются'}); continue; }
       if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) { entries.push({name:safeParts.join('/'),category:entryCategory,archiveError:'Неверный локальный ZIP-заголовок'}); continue; }
       const localNameLength = view.getUint16(localOffset + 26, true);
       const localExtraLength = view.getUint16(localOffset + 28, true);
