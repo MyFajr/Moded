@@ -3334,14 +3334,14 @@ class DesignStudioModal extends Modal {
           const ids=customMatching.filter(p=>this.bulkPaletteSelection.has('palette:'+p.id)).map(p=>p.id);
           if(!ids.length){new Notice('Выберите пользовательские палитры.');return;}
           if(!confirm('Удалить выбранные пользовательские палитры ('+ids.length+')?'))return;
-          const before=clone(this.plugin.userData);
+          const before=clone(this.plugin.userData),previousSelectedPalette=this.selectedPalette;
           try {
             this.plugin.userData.palettes=(this.plugin.userData.palettes||[]).filter(p=>!ids.includes(p.id));
             this.plugin.userData.favoriteItems=(this.plugin.userData.favoriteItems||[]).filter(entry=>!(entry.kind==='palette'&&ids.includes(entry.id)));
             if(ids.includes(this.selectedPalette.id))this.selectPalette(PALETTES[0],false);
             if(await this.plugin.saveUserLibrary()===false)throw new Error('Сохранение не удалось');
             this.plugin.refreshGeneratedStyles();this.bulkPaletteSelection.clear();renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Удалено палитр: '+ids.length);
-          }catch(error){this.plugin.userData=before;renderDirectory((search.value||'').trim().toLocaleLowerCase());new Notice('Ошибка удаления: '+(error.message||'неизвестно'));}
+          }catch(error){this.plugin.userData=before;this.selectedPalette=previousSelectedPalette;renderDirectory((search.value||'').trim().toLocaleLowerCase();new Notice('Ошибка удаления: '+(error.message||'неизвестно'));}
         });
       }
       if (!matching.length) { results.createEl('p', { cls: 'esds-empty', text: 'Палитры не найдены.' }); return; }
@@ -3707,7 +3707,7 @@ class DesignStudioModal extends Modal {
             if (selectedIds.includes(this.selectedBackground.id)) this.selectedBackground = this.findBackground(this.selectedPalette.defaultBackground) || BACKGROUNDS[0];
             const saved = await this.plugin.saveUserLibrary(); if (!saved) throw new Error('Сохранение не удалось');
             this.plugin.refreshGeneratedStyles(); this.bulkBackgroundSelection.clear(); this.render(); new Notice('Удалено фонов: ' + selectedIds.length);
-          } catch (error) { this.plugin.userData = before; this.render(); new Notice('Ошибка удаления: ' + (error.message || 'неизвестно')); }
+          } catch (error) { this.plugin.userData = before; this.selectedBackground=previousSelectedBackground; this.render(); new Notice('Ошибка удаления: ' + (error.message || 'неизвестно')); }
         });
       }
       if (selected && !query) {
