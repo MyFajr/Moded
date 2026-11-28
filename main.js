@@ -4227,13 +4227,16 @@ class DesignStudioModal extends Modal {
           modal.open();
         });
         if (!preview) return;
-        const choice = candidates.length ? await this.choosePaletteCategory({
+        const defaultCategoryNode = typeof defaultCategory === 'string' ? this.getCategoryById('palettes', defaultCategory) : null;
+        const defaultCategoryName = defaultCategoryNode?.name || (typeof defaultCategory === 'string' ? '' : String(defaultCategory || ''));
+        const choice = await this.choosePaletteCategory({
           title: 'Место импорта ZIP',
           description: nestedCategoryNames.size ? 'Вложенные ZIP создают свои категории. Выберите категорию для файлов верхнего уровня.' : 'Выберите категорию для импортируемых палитр и фонов.',
           summary: 'Элементов: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length + ' · неизвестных: ' + unknownFiles.length,
-          suggestedName: manifestName || fileBase || defaultCategory || '',
+          suggestedCategoryId: defaultCategoryNode?.id || '',
+          suggestedName: manifestName || fileBase || defaultCategoryName || '',
           categories: this.getCategories('palettes')
-        }) : { mode: 'existing', name: manifestName || fileBase || defaultCategory || 'Импорт ZIP' };
+        });
         if (!choice) return;
         const duplicateRule = candidates.length ? await new Promise(resolve => {
           let done = false;
@@ -4283,23 +4286,33 @@ class DesignStudioModal extends Modal {
           const ensureCategoryPath = async (categoryKind, path, baseParentId = '') => {
             if (!this.plugin.userData.categories || typeof this.plugin.userData.categories !== 'object') this.plugin.userData.categories = {};
             if (!Array.isArray(this.plugin.userData.categories[categoryKind])) this.plugin.userData.categories[categoryKind] = [];
-            const segments=String(path||'').split('/').map(part=>part.trim()).filter(Boolean);
-            if(!segments.length){const name=await this.ensureCategory(categoryKind,path);const node=this.getCategories(categoryKind).find(cat=>cat.name===name);return {name,id:node?.id||''};}
-            let parentId=baseParentId || '', leafName='';
-            for(const segment of segments){
-              const categories=this.getCategories(categoryKind);
-              let current=categories.find(cat=>cat.name.toLocaleLowerCase()===segment.toLocaleLowerCase() && (parentId ? cat.parentId===parentId : !(cat.parentId || '')));
-              if(!current){
-                const siblingNames=categories.map(cat=>cat.name);
-                const uniqueName=esdsUniqueName(segment,siblingNames,100);
-                const id=esdsUniqueId(slugify(uniqueName),categories.map(cat=>cat.id));
-                current={id,name:uniqueName,order:categories.length*10+10,protected:false,parentId:parentId || ''};
-                this.plugin.userData.categories[categoryKind]=[...categories,current];
-              }
-              parentId=current.id; leafName=current.name;
+            const segments = String(path || '').split('/').map(part => part.trim()).filter(Boolean);
+            if (!segments.length) {
+              const base = baseParentId ? this.getCategoryById(categoryKind, baseParentId) : null;
+              if (base) return { name: base.name, id: base.id };
+              const fallback = await this.ensureCategory(categoryKind, path || LibraryModel.fallbackNameFor(categoryKind), '');
+              return { name: fallback.name, id: fallback.id };
             }
-            return {name:leafName,id:parentId};
+            let parentId = baseParentId || '', leafName = '';
+            for (const segment of segments) {
+              const categories = this.getCategories(categoryKind);
+              let current = categories.find(cat =>
+                cat.name.toLocaleLowerCase() === segment.toLocaleLowerCase() &&
+                (cat.parentId || '') === (parentId || '')
+              );
+              if (!current) {
+                const siblingNames = categories.filter(cat => (cat.parentId || '') === (parentId || '')).map(cat => cat.name);
+                const uniqueName = esdsUniqueName(segment, siblingNames, 100);
+                const id = esdsUniqueId(slugify(uniqueName), categories.map(cat => cat.id));
+                current = { id, name: uniqueName, order: categories.filter(cat => (cat.parentId || '') === (parentId || '')).length * 10 + 10, protected: false, parentId: parentId || '' };
+                this.plugin.userData.categories[categoryKind] = [...categories, current];
+              }
+              parentId = current.id;
+              leafName = current.name;
+            }
+            return { name: leafName, id: parentId };
           };
+
           for (let i=0;i<candidates.length;i++) {
             if (cancelled) { skipped += candidates.length-i; break; }
             const item=candidates[i], kind=item.kind || 'palette';
@@ -4324,7 +4337,7 @@ class DesignStudioModal extends Modal {
                 if(this.selectedBackground && this.selectedBackground.id===duplicate.id) this.selectedBackground=replacement;
                 const categoryPath=[];let categoryNode=this.getCategoryById(categoryKindOf(kind),target.id);let categoryGuard=0;while(categoryNode&&categoryGuard++<32){categoryPath.unshift(categoryNode.name);categoryNode=categoryNode.parentId?this.getCategoryById(categoryKindOf(kind),categoryNode.parentId):null;}
                 verificationTargets.push({kind,id:String(replacement.id),name:String(replacement.name||replacement.label||oldName),category:target.name,categoryId:target.id,categoryPath:categoryPath.join('/')});
-                const saved=await this.plugin.saveUserLibrary(); if(!saved)throw new Error('Не удалось сохранить заменённый фон');
+                
                 this.plugin.refreshGeneratedStyles(); replaced++;
               } else {
                 if(duplicate && duplicateRule==='replace' && kind==='palette') {
@@ -4371,7 +4384,11 @@ class DesignStudioModal extends Modal {
               }
               const items = target.kind === 'background' ? (persisted.backgrounds || []) : (persisted.palettes || []);
               const itemCategory = target.kind === 'background' ? (item => item.group || item.category || '') : (item => item.category || '');
-              if (!items.some(item => String(item.id || '') === target.id && String(item.name || item.label || '') === target.name && itemCategory(item) === pathParts[pathParts.length - 1] && (!target.categoryId || !item.categoryId || String(item.categoryId) === String(target.categoryId)))) missing.push('Элемент: ' + target.name + ' · категория ' + target.category + ' · ID ' + target.id);
+              if (!items.some(item => String(item.id || '') === target.id
+                && String(item.name || item.label || '') === target.name
+                && itemCategory(item) === pathParts[pathParts.length - 1]
+                && String(item.categoryId || '') === String(target.categoryId || '')
+              )) missing.push('Элемент: ' + target.name + ' · категория ' + target.category + ' · ID ' + target.id);
             });
             if (missing.length) throw new Error('Проверка сохранения ZIP-импорта не пройдена: ' + missing.slice(0,8).join('; '));
             this.plugin.refreshGeneratedStyles();
@@ -4411,7 +4428,7 @@ class DesignStudioModal extends Modal {
                       const kind=item.kind||'palette',targetName=item.category?[destination,item.category].filter(Boolean).join('/') : destination;
                       const target=await ensureCategoryPath(kind==='background'?'backgrounds':'palettes',targetName);
                       const payload=clone(item.data),raw=payload.background||payload.palette||payload;
-                      if(kind==='background'){raw.group=target;raw.category=target;payload.background=raw;}else{raw.category=target;payload.palette=raw;}
+                      if(kind==='background'){raw.group=target.name;raw.category=target.name;raw.categoryId=target.id;payload.background=raw;}else{raw.category=target.name;raw.categoryId=target.id;payload.palette=raw;}
                       await studio.importJson(kind,payload,{batch:true});retried++;retriedSources.push(item.source);
                     }catch(error){console.warn('ZIP retry failed',item.source,error);}
                   }
