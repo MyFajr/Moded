@@ -4618,6 +4618,7 @@ class DesignStudioModal extends Modal {
     } catch (error) { console.error(error); new Notice('Не удалось сохранить JSON-файл экспорта.'); }
   }
   async importBulkExport(data) {
+    if (!(await this.plugin.refreshLibraryFromDisk())) return;
     const items = (data.items || []).filter(item => item && typeof item === 'object');
     if (!items.length) { new Notice('В файле экспорта нет элементов.'); return; }
     if (!confirm('Импортировать ' + items.length + ' элементов? Совпадающие названия будут автоматически переименованы. Все корректные элементы будут сохранены.')) return;
@@ -4672,6 +4673,7 @@ class DesignStudioModal extends Modal {
       if (!files.length) { input.remove(); return; }
       try {
         if (kind === 'palette') {
+          if (!(await this.plugin.refreshLibraryFromDisk())) return;
           const parsedItems = [], errors = [];
           for (const file of files) {
             try {
@@ -4739,6 +4741,7 @@ class DesignStudioModal extends Modal {
           }
           return;
         }
+        if (!(await this.plugin.refreshLibraryFromDisk())) return;
         const data = JSON.parse(await files[0].text());
         if (data && data.type === 'esds-export' && Array.isArray(data.items)) { await this.importBulkExport(data); return; }
         await this.importJson(kind, data);
@@ -6240,64 +6243,143 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
   async exportLibraryDiagnostics() {
     try {
       const raw = await this.loadData();
-      if (!raw || typeof raw !== 'object') throw new Error('data.json не удалось прочитать; диагностика по пустым данным запрещена.');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        throw new Error('data.json не удалось прочитать; диагностика по пустым данным запрещена.');
+      }
       const includeNames = confirm('Диагностика содержит названия ваших палитр, фонов и категорий. Включить реальные названия в локальный JSON-отчёт? Нажмите «Отмена», чтобы экспортировать анонимизированный отчёт.');
-      const data = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES).data;
       const kinds = ['palettes', 'backgrounds', 'blockStyles'];
       const details = {};
+      let problemCount = 0;
       for (const kind of kinds) {
-        const categories = data.categories[kind] || [];
-        const items = data[kind] || [];
-        const ids = new Set(categories.map(node => node.id));
-        const duplicateNames = [];
-        const bySibling = new Map();
+        const categories = raw.categories && Array.isArray(raw.categories[kind]) ? raw.categories[kind] : [];
+        const items = Array.isArray(raw[kind]) ? raw[kind] : [];
+        const categoryIds = new Set(categories.filter(node => node && node.id).map(node => String(node.id)));
+        const duplicateIds = [];
+        const idGroups = new Map();
+        const siblingNameGroups = new Map();
         for (const node of categories) {
-          const key = (node.parentId || '') + '|' + node.name.toLocaleLowerCase();
-          if (!bySibling.has(key)) bySibling.set(key, []);
-          bySibling.get(key).push(node.id);
+          if (!node || typeof node !== 'object') continue;
+          const id = String(node.id || '');
+          if (id) {
+            if (!idGroups.has(id)) idGroups.set(id, []);
+            idGroups.get(id).push(String(node.name || ''));
+          }
+          const parentId = typeof node.parentId === 'string' ? node.parentId : '';
+          const key = parentId + '|' + String(node.name || '').trim().toLocaleLowerCase();
+          if (!siblingNameGroups.has(key)) siblingNameGroups.set(key, []);
+          siblingNameGroups.get(key).push(id || '[missing-id]');
         }
-        bySibling.forEach((nodeIds, key) => { if (nodeIds.length > 1) duplicateNames.push({ key: includeNames ? key : '[anonymized]', categoryIds: nodeIds }); });
+        idGroups.forEach((names, id) => { if (names.length > 1) duplicateIds.push({ id, names: includeNames ? names : undefined, count: names.length }); });
+        const duplicateSiblingNames = [];
+        siblingNameGroups.forEach((ids, key) => {
+          if (ids.length > 1) duplicateSiblingNames.push({
+            parentId: key.split('|')[0] || '',
+            name: includeNames ? key.slice(key.indexOf('|') + 1) : undefined,
+            categoryIds: ids
+          });
+        });
+        const orphanParents = categories.filter(node => node && node.parentId && !categoryIds.has(String(node.parentId)))
+          .map(node => ({ id: node.id || null, parentId: node.parentId, name: includeNames ? node.name : undefined }));
+        const orphanItems = [];
+        const itemWithoutId = [];
+        const categoryReferenceCounts = new Map();
+        for (const item of items) {
+          if (!item || typeof item !== 'object') continue;
+          const id = typeof item.categoryId === 'string' ? item.categoryId : '';
+          if (!item.id) itemWithoutId.push({ name: includeNames ? (item.name || item.label || '') : undefined });
+          if (!id || !categoryIds.has(id)) {
+            orphanItems.push({
+              id: item.id || null,
+              name: includeNames ? (item.name || item.label || '') : undefined,
+              categoryId: id || null,
+              legacyCategory: includeNames ? (item.group || item.category || '') : undefined
+            });
+          } else categoryReferenceCounts.set(id, (categoryReferenceCounts.get(id) || 0) + 1);
+        }
+        const emptyCategories = categories.filter(node => node && node.id && !categoryReferenceCounts.get(String(node.id)))
+          .map(node => ({ id: node.id, name: includeNames ? node.name : undefined, parentId: node.parentId || '' }));
+        const cycles = [];
+        const byId = new Map(categories.filter(node => node && node.id).map(node => [String(node.id), node]));
+        for (const node of categories) {
+          if (!node || !node.id) continue;
+          const seen = new Set([String(node.id)]);
+          let cursor = node;
+          while (cursor && cursor.parentId && byId.has(String(cursor.parentId))) {
+            const parentId = String(cursor.parentId);
+            if (seen.has(parentId)) { cycles.push({ categoryId: node.id, at: parentId }); break; }
+            seen.add(parentId);
+            cursor = byId.get(parentId);
+          }
+        }
         details[kind] = {
           categories: categories.map(node => ({
-            id: node.id, name: includeNames ? node.name : undefined,
-            parentId: node.parentId, protected: node.protected === true
+            id: node?.id || null,
+            name: includeNames ? (node?.name || '') : undefined,
+            parentId: typeof node?.parentId === 'string' ? node.parentId : null,
+            protected: node?.protected === true
           })),
           items: items.map(item => ({
-            id: item.id, name: includeNames ? (item.name || item.label || '') : undefined,
-            categoryId: item.categoryId || null,
-            category: includeNames ? (item.category || item.group || '') : undefined
+            id: item?.id || null,
+            name: includeNames ? (item?.name || item?.label || '') : undefined,
+            categoryId: typeof item?.categoryId === 'string' ? item.categoryId : null,
+            category: includeNames ? (item?.category || item?.group || '') : undefined
           })),
-          orphanParents: categories.filter(node => node.parentId && !ids.has(node.parentId)).map(node => ({ id: node.id, parentId: node.parentId })),
-          orphanItems: items.filter(item => !item.categoryId || !ids.has(item.categoryId)).map(item => ({ id: item.id, name: includeNames ? (item.name || item.label || '') : undefined, categoryId: item.categoryId || null })),
-          duplicateSiblingNames: duplicateNames,
-          emptyCategories: categories.filter(node => !(items.some(item => item.categoryId === node.id))).map(node => node.id)
+          orphanParents,
+          orphanItems,
+          duplicateCategoryIds: duplicateIds,
+          duplicateSiblingNames,
+          itemWithoutId,
+          categoryCycles: cycles,
+          emptyCategories
         };
+        problemCount += orphanParents.length + orphanItems.length + duplicateIds.length + duplicateSiblingNames.length + itemWithoutId.length + cycles.length;
+      }
+      let migrationPreview = null;
+      try {
+        const migrated = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES);
+        migrationPreview = {
+          valid: LibraryModel.validateLibraryV4(migrated.data).valid,
+          schemaFrom: migrated.report.schemaFrom,
+          assignedById: migrated.report.assignedById,
+          assignedByPath: migrated.report.assignedByPath,
+          assignedByName: migrated.report.assignedByName,
+          fallbackItems: migrated.report.fallbackItems,
+          repairedParents: migrated.report.repairedParents,
+          issues: includeNames ? migrated.report.issues : migrated.report.issues.map(issue => ({
+            type: issue.type, kind: issue.kind, id: issue.id || null, oldId: issue.oldId || null, newId: issue.newId || null
+          }))
+        };
+      } catch (error) {
+        migrationPreview = { valid: false, error: error.message || 'Ошибка миграции' };
       }
       const report = {
         plugin: 'English Study Design Studio',
         generatedAt: new Date().toISOString(),
         sourceSchemaVersion: raw.schemaVersion || 1,
-        currentSchemaVersion: raw.schemaVersion === 4 ? 4 : 'migration-needed',
+        requiredSchemaVersion: 4,
         includesRealNames: includeNames,
         counts: {
-          palettes: (raw.palettes || []).length, backgrounds: (raw.backgrounds || []).length,
+          palettes: (raw.palettes || []).length,
+          backgrounds: (raw.backgrounds || []).length,
           blockStyles: (raw.blockStyles || []).length,
           categories: kinds.reduce((sum, kind) => sum + ((raw.categories && raw.categories[kind]) || []).length, 0)
         },
-        categories: details
+        categories: details,
+        migrationPreview,
+        problemCount
       };
       const adapter = this.app.vault.adapter, folder = 'ESDS Exports';
       if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const path = folder + '/esds-diagnostics-' + stamp + '.json';
       await adapter.write(path, JSON.stringify(report, null, 2));
-      const problemCount = kinds.reduce((sum, kind) => sum + details[kind].orphanParents.length + details[kind].orphanItems.length + details[kind].duplicateSiblingNames.length, 0);
       new Notice('Диагностика сохранена: ' + path + ' · проблем найдено: ' + problemCount);
     } catch (error) {
       console.error('ESDS diagnostics export failed:', error);
       new Notice('Не удалось экспортировать диагностику: ' + (error.message || 'ошибка чтения/записи.'));
     }
   }
+
 
   async exportLibrary() {
     try {
