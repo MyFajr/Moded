@@ -260,8 +260,8 @@ test('protected category cannot be deleted by direct model call', () => {
 
 test('protected category cannot be renamed or moved', () => {
   const data = library();
-  assert.throws(() => Model.renameCategory(data, 'palettes', 'mine-p', 'Renamed'), /protected/);
-  assert.throws(() => Model.moveCategory(data, 'palettes', 'mine-p', ''), /protected/);
+  assert.throws(() => Model.renameCategory(data, 'palettes', 'mine-p', 'Renamed'), /защищена/);
+  assert.throws(() => Model.moveCategory(data, 'palettes', 'mine-p', ''), /защищена/);
 });
 
 test('background delete cleans references and keeps unrelated backgrounds', () => {
