@@ -4704,7 +4704,7 @@ class DesignStudioModal extends Modal {
                   imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),allExisting.map(entry=>entry.id).filter(Boolean));
                 }
                 await this.importJson(kind,payload,{batch:true});
-                if(duplicate && duplicateRule==='replace') replaced++;
+                if(duplicate && duplicateRule==='replace' && duplicateIsUser) replaced++;
               }
               successes++;
               processedSourceSet.add(item.source); processedThisRun++;
