@@ -4516,6 +4516,7 @@ class DesignStudioModal extends Modal {
         if (!duplicateRule) return;
         const before = clone(this.plugin.userData);
         let destination = null, successes = 0, skipped = 0, replaced = 0;
+        const createdCategories = [];
         progressModal = new class extends Modal {
           onOpen() {
             this.modalEl.addClass('esds-zip-import-progress-modal');
@@ -4551,6 +4552,7 @@ class DesignStudioModal extends Modal {
                 current={id,name:uniqueName,order:categories.length*10+10,protected:false};
                 if(parentId)current.parentId=parentId;
                 this.plugin.userData.categories[categoryKind]=[...categories,current];
+                createdCategories.push(uniqueName);
                 if(await this.plugin.saveUserLibrary()===false)throw new Error('Не удалось сохранить вложенную категорию '+uniqueName);
               }
               parentId=current.id; leafName=current.name;
@@ -4617,7 +4619,7 @@ class DesignStudioModal extends Modal {
             if(candidates.some(item=>item.kind==='palette'))this.paletteCategory=destination;else this.backgroundCategory=destination;
             this.render();
           }
-          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,resumedCount,durationMs:Date.now()-importStartedAt};
+          report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,resumedCount,createdCategories,durationMs:Date.now()-importStartedAt};
         } catch(error) {
           this.plugin.userData=before;
           try { await this.plugin.saveUserLibrary(); this.plugin.refreshGeneratedStyles(); } catch (_) {}
