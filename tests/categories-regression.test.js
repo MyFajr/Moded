@@ -356,6 +356,30 @@ test('moving a category into a parent that already has the same child name is re
   });
 });
 
+
+test('migration assigns stable IDs to old items with missing or duplicate IDs', () => {
+  const result = Model.migrateLibraryToV4({
+    schemaVersion: 3,
+    categories: { palettes: [{ id: 'my-category', name: 'My category' }], backgrounds: [], blockStyles: [] },
+    palettes: [
+      { name: 'Legacy one', category: 'My category' },
+      { id: 'repeated', name: 'First repeated', categoryId: 'my-category' },
+      { id: 'repeated', name: 'Second repeated', categoryId: 'my-category' }
+    ],
+    backgrounds: [], blockStyles: []
+  }, defaults);
+  const items = result.data.palettes;
+  assert.ok(items.every(item => typeof item.id === 'string' && item.id));
+  assert.equal(new Set(items.map(item => item.id)).size, items.length);
+  assert.equal(items[1].id, 'repeated');
+  assert.notEqual(items[2].id, 'repeated');
+  assert.equal(result.report.issues.some(issue => issue.type === 'missing-item-id'), true);
+  assert.equal(result.report.issues.some(issue => issue.type === 'duplicate-item-id'), true);
+  assert.equal(Model.validateLibraryV4(result.data).valid, true);
+  const again = Model.migrateLibraryToV4(result.data, defaults);
+  assert.deepEqual(again.data, result.data);
+});
+
 test('validator rejects items with missing categoryId and categories with dangling parentId', () => {
   const data = library();
   data.palettes.push({ id: 'missing-link', name: 'Bad' });
