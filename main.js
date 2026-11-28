@@ -3182,6 +3182,8 @@ class DesignStudioModal extends Modal {
     createBtn.addEventListener('click', () => new PaletteBuilderModal(this.app, this).open());
     const zipImportBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: '⇧ ZIP-коллекция', attr: { type: 'button' } });
     zipImportBtn.addEventListener('click', () => this.pickPaletteZip(this.paletteCategory || null));
+    const zipSettingsBtn=toolbar.createEl('button',{cls:'esds-button esds-btn-quiet',text:'⚙ ZIP настройки',attr:{type:'button'}});
+    zipSettingsBtn.addEventListener('click',()=>new ZipImportSettingsModal(this.app,this.plugin).open());
     const zipExportBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-teal', text: '⇩ ZIP экспорт', attr: { type: 'button' } });
     zipExportBtn.addEventListener('click', () => this.exportPaletteCategoryZip(this.paletteCategory || null));
     const catBtn = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button' } });
@@ -4380,6 +4382,10 @@ class DesignStudioModal extends Modal {
   async readPaletteZipEntries(buffer, options = {}) {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
+    const zipSettings=this.plugin.userData.zipImportSettings||{};
+    const maxFileBytes=Math.max(5,Math.min(50,Number(zipSettings.maxFileMB)||20))*1024*1024;
+    const maxTotalBytes=Math.max(10,Math.min(200,Number(zipSettings.maxTotalMB)||50))*1024*1024;
+    const maxDepth=Math.max(1,Math.min(5,Number(zipSettings.maxDepth)||3));
     let eocd = -1;
     for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65557); i--) {
       if (i + 4 <= bytes.length && view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
@@ -4388,7 +4394,7 @@ class DesignStudioModal extends Modal {
     const count = view.getUint16(eocd + 10, true);
     const directoryOffset = view.getUint32(eocd + 16, true);
     const entries = [];
-    const budget = options.budget || { totalBytes: 0, files: 0, zipCount: 0 };
+    const budget = options.budget || { totalBytes: 0, files: 0, zipCount: 0, maxTotalBytes };
     let offset = directoryOffset;
     for (let n = 0; n < count; n++) {
       if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Повреждён центральный каталог ZIP.');
@@ -4416,8 +4422,8 @@ class DesignStudioModal extends Modal {
       const dataStart = localOffset + 30 + localNameLength + localExtraLength;
       if (dataStart + compressedSize > bytes.length) throw new Error('ZIP содержит повреждённый или обрезанный файл.');
       if (budget.files >= 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
-      if (uncompressedSize > 20 * 1024 * 1024) throw new Error('ZIP содержит файл больше лимита 20 МБ: ' + name);
-      if (budget.totalBytes + uncompressedSize > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
+      if (uncompressedSize > maxFileBytes) throw new Error('ZIP содержит файл больше лимита ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ: ' + name);
+      if (budget.totalBytes + uncompressedSize > (budget.maxTotalBytes || maxTotalBytes)) throw new Error('Суммарный размер распакованных данных превышает лимит ' + Math.round((budget.maxTotalBytes || maxTotalBytes) / 1024 / 1024) + ' МБ.');
       const compressed = bytes.slice(dataStart, dataStart + compressedSize);
       let data;
       if (method === 0) data = compressed;
@@ -4429,10 +4435,10 @@ class DesignStudioModal extends Modal {
         } catch (error) { throw new Error('WebView не поддерживает распаковку DEFLATE в ZIP.'); }
       } else continue;
       if (uncompressedSize && data.length !== uncompressedSize) throw new Error('Размер файла после распаковки не совпал: ' + name);
-      if (data.length > 20 * 1024 * 1024) throw new Error('ZIP-файл слишком большой (лимит 20 МБ на распакованный файл).');
+      if (data.length > maxFileBytes) throw new Error('ZIP-файл слишком большой (лимит ' + Math.round(maxFileBytes / 1024 / 1024) + ' МБ на распакованный файл).');
       budget.totalBytes += data.length;
       budget.files++;
-      if (budget.totalBytes > 50 * 1024 * 1024) throw new Error('Суммарный размер распакованных данных превышает лимит 50 МБ.');
+      if (budget.totalBytes > (budget.maxTotalBytes || maxTotalBytes)) throw new Error('Суммарный размер распакованных данных превышает лимит ' + Math.round((budget.maxTotalBytes || maxTotalBytes) / 1024 / 1024) + ' МБ.');
       if (budget.files > 5000) throw new Error('В ZIP слишком много файлов (лимит 5000).');
       const lower = fileName.toLowerCase();
       const entryCategory = categoryParts.join('/') || null;
@@ -4440,7 +4446,7 @@ class DesignStudioModal extends Modal {
       else if (lower.endsWith('.zip')) {
         budget.zipCount = (budget.zipCount || 0) + 1;
         const depth = Number(options.depth || 0);
-        if (depth >= 3) throw new Error('Слишком глубокая вложенность ZIP (максимум 3 уровня).');
+        if (depth >= maxDepth) throw new Error('Слишком глубокая вложенность ZIP (максимум ' + maxDepth + ' уровней).');
         const base = fileName.toLowerCase().endsWith('.zip') ? fileName.slice(0, -4).trim() : fileName;
         const category = [...categoryParts, base].filter(Boolean).join('/');
         try {
