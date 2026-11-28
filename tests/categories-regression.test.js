@@ -255,7 +255,7 @@ test('deleting a category by ID never touches same-name items in another branch'
 
 test('protected category cannot be deleted by direct model call', () => {
   const data = library();
-  assert.throws(() => Model.deleteCategory(data, 'palettes', 'mine-p', { items: 'delete', children: 'cascade' }), /protected/);
+  assert.throws(() => Model.deleteCategory(data, 'palettes', 'mine-p', { items: 'delete', children: 'cascade' }), /защищена/);
 });
 
 test('protected category cannot be renamed or moved', () => {
