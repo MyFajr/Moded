@@ -4894,7 +4894,22 @@ class DesignStudioModal extends Modal {
             if (!segments.length) {
               const base = baseParentId ? this.getCategoryById(categoryKind, baseParentId) : null;
               if (base) return { name: base.name, id: base.id };
-              const fallback = await this.ensureCategory(categoryKind, path || LibraryModel.fallbackNameFor(categoryKind), '');
+              const fallbackName = categoryKind === 'backgrounds' ? 'Мои фоны'
+                : categoryKind === 'palettes' ? 'Мои палитры' : 'Мои стили';
+              const categories = this.plugin.userData.categories[categoryKind];
+              let fallback = categories.find(category => !category.parentId
+                && category.name.toLocaleLowerCase() === fallbackName.toLocaleLowerCase())
+                || categories.find(category => !category.parentId && category.protected === true)
+                || categories.find(category => !category.parentId);
+              if (!fallback) {
+                const uniqueName = esdsUniqueName(fallbackName, categories.filter(category => !category.parentId).map(category => category.name), 100);
+                const id = esdsUniqueId(slugify(uniqueName), categories.map(category => category.id));
+                const createdAt = new Date().toISOString();
+                fallback = { id, name: uniqueName, order: categories.filter(category => !category.parentId).length * 10,
+                  protected: false, parentId: '', createdAt, updatedAt: createdAt };
+                this.plugin.userData.categories[categoryKind] = [...categories, fallback];
+              }
+              if (categoryKind === 'palettes' && !destinationCategoryId) destinationCategoryId = fallback.id;
               return { name: fallback.name, id: fallback.id };
             }
             let parentId = baseParentId || '', leafName = '';
