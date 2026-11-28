@@ -2799,6 +2799,7 @@ class DesignStudioModal extends Modal {
       return inCategory && (!contextQuery || searchable.includes(contextQuery));
     });
     const selectedIds = () => [...this.bulkSelection]
+      .filter(key => key.startsWith(itemKind + ':'))
       .map(key => key.slice(key.indexOf(':') + 1))
       .filter(id => items.some(item => item.id === id));
     const bar = parent.createDiv({ cls: 'esds-bulk-bar' });
@@ -2817,7 +2818,7 @@ class DesignStudioModal extends Modal {
     const selectAll = actionsBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
     selectAll.addEventListener('click', () => { items.forEach(item => this.bulkSelection.add(itemKind + ':' + item.id)); this.render(); });
     const clear = actionsBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } });
-    clear.addEventListener('click', () => { this.bulkSelection.clear(); this.render(); });
+    clear.addEventListener('click', () => { items.forEach(item => this.bulkSelection.delete(itemKind + ':' + item.id)); this.render(); });
     const moveBtn = actionsBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: '↗ Переместить', attr: { type: 'button', title: 'Переместить выбранные в другую категорию' } });
     moveBtn.addEventListener('click', async () => {
       const ids = requireSelection(); if (!ids) return;
@@ -4490,7 +4491,7 @@ class DesignStudioModal extends Modal {
             this.modalEl.addClass('esds-zip-import-progress-modal');
             const root=this.contentEl; root.createEl('h2',{text:'Импорт палитр'});
             this.status=root.createEl('p',{text:'Подготовка палитр и фонов…'});
-            this.bar=root.createEl('progress',{attr:{max:String(candidates.length),value:'0'}});
+            this.bar=root.createEl('progress',{attr:{max:String(Math.max(candidates.length,1)),value:'0'}});
             this.count=root.createEl('p',{text:'0 из '+candidates.length});
             const cancel=root.createEl('button',{text:'Отменить импорт',attr:{type:'button'}});
             cancel.addEventListener('click',()=>{cancelled=true;cancel.disabled=true;cancel.textContent='Останавливаем…';});
