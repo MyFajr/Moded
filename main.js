@@ -4334,11 +4334,23 @@ class DesignStudioModal extends Modal {
             const existing=itemArray(kind);
             const duplicate=existing.find(entry => String(entry.name || entry.label || '').toLocaleLowerCase() === oldName.toLocaleLowerCase() || (oldId && entry.id === oldId));
             if (duplicate && duplicateRule==='skip') { skipped++; progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName); continue; }
-            const targetName=item.category ? (destinationCategoryId ? item.category : [destinationPath, item.category].filter(Boolean).join('/')) : destinationPath;
-            const cacheKey=kind+':'+(destinationCategoryId ? destinationCategoryId+'/' : '')+targetName;
-            let target=categoryCache.get(cacheKey);
+            const targetSpec = kind === 'background'
+              ? { path: item.category ? [destinationPath, item.category].filter(Boolean).join('/') : destinationPath, parentId: '' }
+              : item.category
+                ? { path: destinationCategoryId ? item.category : [destinationPath, item.category].filter(Boolean).join('/'), parentId: destinationCategoryId || '' }
+                : destinationCategoryId
+                  ? { directId: destinationCategoryId, path: destinationPath, parentId: '' }
+                  : { path: destinationPath, parentId: '' };
+            const cacheKey = kind + ':' + (targetSpec.directId || targetSpec.parentId || '') + ':' + targetSpec.path;
+            let target = categoryCache.get(cacheKey);
             try {
-              if(!target){target=destinationCategoryId ? (item.category ? await ensureCategoryPath(categoryKindOf(kind),targetName,destinationCategoryId) : {name:destination,id:destinationCategoryId}) : await ensureCategoryPath(categoryKindOf(kind),targetName);categoryCache.set(cacheKey,target);}
+              if (!target) {
+                target = targetSpec.directId
+                  ? this.getCategoryById(categoryKindOf(kind), targetSpec.directId)
+                  : await ensureCategoryPath(categoryKindOf(kind), targetSpec.path, targetSpec.parentId);
+                if (!target) throw new Error('Не найдена категория назначения для ' + kind + '.');
+                categoryCache.set(cacheKey, target);
+              }
               const payload=clone(item.data), imported=payload.background || payload.palette || payload;
               if(kind==='background') { imported.group=target.name; imported.category=target.name; imported.categoryId=target.id; payload.background=imported; }
               else { imported.category=target.name; imported.categoryId=target.id; payload.palette=imported; }
@@ -4454,10 +4466,17 @@ class DesignStudioModal extends Modal {
                     try {
                       const kind = item.kind || 'palette';
                       const categoryKind = kind === 'background' ? 'backgrounds' : 'palettes';
-                      const targetName = item.category
-                        ? (destinationCategoryId ? item.category : [destinationPath, item.category].filter(Boolean).join('/'))
-                        : destinationPath;
-                      const target = await ensureCategoryPath(categoryKind, targetName, destinationCategoryId || '');
+                      const targetSpec = kind === 'background'
+                        ? { path: item.category ? [destinationPath, item.category].filter(Boolean).join('/') : destinationPath, parentId: '' }
+                        : item.category
+                          ? { path: destinationCategoryId ? item.category : [destinationPath, item.category].filter(Boolean).join('/'), parentId: destinationCategoryId || '' }
+                          : destinationCategoryId
+                            ? { directId: destinationCategoryId, path: destinationPath, parentId: '' }
+                            : { path: destinationPath, parentId: '' };
+                      const target = targetSpec.directId
+                        ? studio.getCategoryById(categoryKind, targetSpec.directId)
+                        : await ensureCategoryPath(categoryKind, targetSpec.path, targetSpec.parentId);
+                      if (!target) throw new Error('Не найдена категория назначения для повтора.');
                       const payload = clone(item.data);
                       const raw = payload.background || payload.palette || payload;
                       const originalName = String(raw.name || raw.label || 'Imported item');
