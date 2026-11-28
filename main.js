@@ -4635,6 +4635,7 @@ class DesignStudioModal extends Modal {
               root.createEl('h2',{text:cancelled?'Импорт отменён':'Импорт завершён'});
               root.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
               root.createEl('p',{text:'Длительность: '+Math.max(0,Math.round((report&&report.durationMs||Date.now()-importStartedAt)/1000))+' сек. · элементов в архиве: '+candidates.length+' · возобновлено: '+resumedCount});
+              if(createdCategories.length)root.createEl('p',{text:'Созданы категории: '+createdCategories.join(' / ')});
               if(errors.length||invalid.length||unknownFiles.length){
                 const details=root.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
                 [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
