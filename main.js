@@ -4540,12 +4540,12 @@ class DesignStudioModal extends Modal {
           modal.open();
         });
         if (!preview) return;
-        const choice = candidates.length ? await this.choosePaletteCategory({
+        const choice = candidates.length ? await this.chooseCategory(candidates.every(item=>item.kind==='background')?'backgrounds':'palettes',{
           title: 'Место импорта ZIP',
           description: nestedCategoryNames.size ? 'Вложенные ZIP создают свои категории. Выберите категорию для файлов верхнего уровня.' : 'Выберите категорию для импортируемых палитр и фонов.',
           summary: 'Элементов: ' + candidates.length + ' · возможных дубликатов: ' + duplicateCount + ' · ошибок проверки: ' + invalid.length + ' · неизвестных: ' + unknownFiles.length,
           suggestedName: manifestName || fileBase || defaultCategory || '',
-          categories: this.getCategories('palettes')
+          categories: this.getCategories(candidates.every(item=>item.kind==='background')?'backgrounds':'palettes')
         }) : { mode: 'existing', name: manifestName || fileBase || defaultCategory || 'Импорт ZIP' };
         if (!choice) return;
         const zipSettings = this.plugin.userData.zipImportSettings || {};
@@ -4722,7 +4722,7 @@ class DesignStudioModal extends Modal {
               }
               actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
               actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
-              if((this.plugin.userData.zipImportSettings||{}).saveReport!==false){
+              if((studio.plugin.userData.zipImportSettings||{}).saveReport!==false){
                 const saveReportBtn=actions.createEl('button',{text:'Сохранить отчёт в хранилище',attr:{type:'button'}});
                 saveReportBtn.addEventListener('click',async()=>{
                   try{
