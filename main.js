@@ -4739,7 +4739,7 @@ class DesignStudioModal extends Modal {
                 const retry=actions.createEl('button',{text:'Повторить ошибки ('+retryCandidates.length+')',attr:{type:'button'}});
                 retry.addEventListener('click',async()=>{
                   retry.disabled=true;retry.textContent='Повтор…';
-                  const retryBefore=clone(studio.plugin.userData);let retried=0;const retriedSources=[];
+                  const retryBefore=clone(studio.plugin.userData),retrySelectedPalette=studio.selectedPalette,retrySelectedBackground=studio.selectedBackground,retrySelectedBlocks=studio.selectedBlocks;let retried=0;const retriedSources=[];
                   for(const item of retryCandidates){
                     try{
                       const kind=item.kind||'palette',targetName=item.category||(kind==='background'?backgroundDestination:destination);
@@ -4751,7 +4751,7 @@ class DesignStudioModal extends Modal {
                   }
                   if(retried){
                     const saved=await studio.plugin.saveUserLibrary();
-                    if(saved===false){studio.plugin.userData=retryBefore;retried=0;new Notice('Повтор не сохранён; восстановлено прежнее состояние.');}
+                    if(saved===false){studio.plugin.userData=retryBefore;studio.selectedPalette=retrySelectedPalette;studio.selectedBackground=retrySelectedBackground;studio.selectedBlocks=retrySelectedBlocks;retried=0;new Notice('Повтор не сохранён; восстановлено прежнее состояние.');}
                     else{studio.plugin.refreshGeneratedStyles();studio.render();errors.splice(0,errors.length,...errors.filter(error=>!retriedSources.includes(error.file)));successes+=retried;report.successes=successes;report.errors=errors;report.durationMs=Date.now()-importStartedAt;new Notice('Повторно импортировано: '+retried);}
                   }
                   renderReport();
