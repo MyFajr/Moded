@@ -6002,11 +6002,14 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         if (this._libraryWriteBlocked) throw new Error('Запись временно заблокирована до успешной синхронизации библиотеки.');
         if (options.checkFresh === true) {
           const fresh = await this.loadData();
-          if (fresh && JSON.stringify(fresh) !== this._libraryBaseline) {
+          if (fresh && typeof fresh === 'object') {
             const migrated = LibraryModel.migrateLibraryToV4(fresh, DEFAULT_CATEGORIES);
-            this.userData = ensureLibraryShape(migrated.data);
-            this._libraryBaselineData = clone(this.userData);
-            this._libraryBaseline = JSON.stringify(fresh);
+            const canonical = ensureLibraryShape(migrated.data);
+            if (JSON.stringify(canonical) !== JSON.stringify(this._libraryBaselineData || this.userData)) {
+              this.userData = canonical;
+              this._libraryBaselineData = clone(canonical);
+            }
+            this._libraryBaseline = JSON.stringify(canonical);
           }
         }
         rollback = clone(this.userData);
@@ -6052,6 +6055,30 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     return task;
   }
 
+  async refreshLibraryFromDisk() {
+    try {
+      const raw = await this.loadData();
+      if (!raw || typeof raw !== 'object') throw new Error('data.json недоступен для проверки.');
+      const migrated = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES);
+      const next = ensureLibraryShape(migrated.data);
+      const validation = LibraryModel.validateLibraryV4(next);
+      if (!validation.valid) throw new Error(validation.errors.slice(0, 8).join(' '));
+      const changed = JSON.stringify(next) !== JSON.stringify(this._libraryBaselineData || this.userData);
+      if (changed) {
+        this.userData = next;
+        this._libraryBaselineData = clone(next);
+        this._libraryBaseline = JSON.stringify(next);
+        if (this.activeStudioModal) this.activeStudioModal.render();
+        new Notice('Перед операцией загружены актуальные изменения библиотеки из data.json / Sync.');
+      }
+      return true;
+    } catch (error) {
+      this._libraryWriteBlocked = true;
+      console.error('ESDS fresh library read failed:', error);
+      new Notice('Не удалось перечитать актуальный data.json. Изменение отменено, запись заблокирована.');
+      return false;
+    }
+  }
   async onExternalSettingsChange() {
     if (this._externalSettingsTimer) window.clearTimeout(this._externalSettingsTimer);
     this._externalSettingsTimer = window.setTimeout(async () => {
@@ -6060,14 +6087,14 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         if (this._libraryMutationQueue) await this._libraryMutationQueue;
         const raw = await this.loadData();
         if (!raw || typeof raw !== 'object') throw new Error('Внешний data.json недоступен.');
-        if (JSON.stringify(raw) === this._libraryBaseline) return;
         const migrated = LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES);
         const next = ensureLibraryShape(migrated.data);
         const validation = LibraryModel.validateLibraryV4(next);
         if (!validation.valid) throw new Error(validation.errors.slice(0, 5).join(' '));
+        if (JSON.stringify(next) === JSON.stringify(this._libraryBaselineData || this.userData)) return;
         this.userData = next;
         this._libraryBaselineData = clone(next);
-        this._libraryBaseline = JSON.stringify(raw);
+        this._libraryBaseline = JSON.stringify(next);
         this._libraryWriteBlocked = false;
         if (this.activeStudioModal) this.activeStudioModal.render();
         new Notice('Библиотека обновлена из внешних изменений / Obsidian Sync.');
