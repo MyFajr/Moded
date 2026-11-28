@@ -4518,6 +4518,9 @@ class DesignStudioModal extends Modal {
       try {
         const fileBase = String(file.name || '').replace(/\.zip$/i, '').trim() || 'Импортированная коллекция';
         new Notice('Анализ ZIP-архива…');
+        const archiveSettings=this.plugin.userData.zipImportSettings||{};
+        const maxArchiveMB=Math.min(250,(Math.max(10,Math.min(200,Number(archiveSettings.maxTotalMB)||50))*2)+10);
+        if(file.size>maxArchiveMB*1024*1024)throw new Error('ZIP-архив слишком большой для безопасного чтения (лимит '+maxArchiveMB+' МБ).');
         const archiveBuffer=await file.arrayBuffer();
         let archiveHash=2166136261;
         const archiveBytes=new Uint8Array(archiveBuffer);
