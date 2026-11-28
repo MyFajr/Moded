@@ -4612,3 +4612,46 @@ body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-28-saffron-cream,
   overflow: auto;
   padding-inline-start: 22px;
 }
+
+/* ============================================================
+   ТЗ v3.0: стилизация модификаторов, использовавшихся в main.js
+   без собственных правил (аудит от 28.11.2026, 14 классов)
+   ============================================================ */
+
+/* Массовые панели конкретных разделов — акцентная рамка раздела */
+.esds-palette-bulk-bar { border-color: var(--esds-accent, var(--interactive-accent)); }
+.esds-background-bulk-bar { border-style: dashed; }
+
+/* Сортировка и поиск — единая высота под палец (Material: 44px+) */
+.esds-sort-select,
+.esds-category-sort-select { min-height: 44px; max-width: 240px; }
+.esds-palette-search,
+.esds-block-style-search { min-height: 44px; flex: 1 1 220px; }
+
+/* Плитка фоновой папки: мини-превью фона на весь визуальный блок */
+.esds-catalog-folder-visual-background {
+  background-size: cover;
+  background-position: center;
+}
+
+/* Список шаблонов палитр: адаптивная сетка */
+.esds-palette-template-list { display: grid; gap: 12px; }
+
+/* Таблица предпросмотра статьи */
+.esds-preview-table { width: 100%; border-collapse: collapse; }
+.esds-preview-table th,
+.esds-preview-table td { border: 1px solid var(--background-modifier-border); padding: 6px 8px; text-align: left; }
+.esds-preview-table th { background: var(--background-secondary); font-weight: 600; }
+
+/* Кнопка «по умолчанию» в футере — не теряется среди действий */
+.esds-footer-default { border-style: dashed; }
+
+/* Вступительный блок библиотеки */
+.esds-library-intro { margin-bottom: 14px; }
+
+/* Прокрутка подэкранов: запас под нижнюю панель действий */
+.esds-subview-scroll { padding-bottom: 96px; }
+
+/* Пустые состояния поиска и избранного — крупнее и с действием рядом */
+.esds-search-empty,
+.esds-favorite-empty { padding: 28px 16px; text-align: center; color: var(--text-muted); }
