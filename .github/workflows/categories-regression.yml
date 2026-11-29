@@ -5,6 +5,7 @@ on:
     branches:
       - fix/categories-id-safe-library-v4
       - fix/categories-id-safe-library-v4-final
+      - fix/categories-id-safe-library-v4-ci-followup
   pull_request:
   workflow_dispatch:
 
