@@ -175,8 +175,16 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
       const node = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
       const name = String(node.name || ('Категория ' + (index + 1))).trim();
       const originalId = String(node.id || '');
-      const id = originalId && !seenIds.has(originalId) ? originalId : uniqueId(originalId || name, seenIds);
-      if (originalId && idFrequency.get(originalId) === 1) categoryIdRemaps[kind + ':' + originalId] = id;
+      let id;
+      if (originalId && !seenIds.has(originalId)) {
+        id = originalId;
+        seenIds.add(id);
+      } else {
+        id = uniqueId(originalId || name, seenIds);
+      }
+      if (originalId && idFrequency.get(originalId) === 1 && id !== originalId) {
+        categoryIdRemaps[kind + ':' + originalId] = id;
+      }
       if (originalId && id !== originalId) report.issues.push({ type: 'duplicate-category-id', kind, oldId: originalId, newId: id, name });
       normalized.push({ ...node, id, name, order: Number.isFinite(Number(node.order)) ? Number(node.order) : index * 10,
         protected: node.protected === true, parentId: typeof node.parentId === 'string' ? node.parentId : '',
