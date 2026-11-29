@@ -380,7 +380,13 @@ test('fallback categories are created for orphan items and all items have catego
 
 test('diagnostic command exports raw categories, environment, mismatch and tree statistics', () => {
   assert.match(mainSource, /ESDS: экспорт диагностики/);
-  assert.match(mainSource, /loadData\(\)[\s\S]{0,300}includesRealNames/);
+  const diagnosticsStart = mainSource.indexOf('async exportLibraryDiagnostics()');
+  const diagnosticsEnd = mainSource.indexOf('async exportLibrary()', diagnosticsStart);
+  assert.notEqual(diagnosticsStart, -1);
+  assert.notEqual(diagnosticsEnd, -1);
+  const diagnosticsSource = mainSource.slice(diagnosticsStart, diagnosticsEnd);
+  assert.match(diagnosticsSource, /const raw = await this\.loadData\(\)/);
+  assert.match(diagnosticsSource, /includesRealNames:\s*includeNames/);
   assert.match(mainSource, /duplicateNamesAcrossBranches/);
   assert.match(mainSource, /displayNameMismatches/);
   assert.match(mainSource, /descendantOnlyCategories/);
@@ -394,9 +400,12 @@ test('diagnostic command exports raw categories, environment, mismatch and tree 
 test('all user-facing favorites and application actions use verified library mutation results', () => {
   const actionBlocks = [
     mainSource.slice(mainSource.indexOf('async activateBlockStyle('), mainSource.indexOf('allPalettes()', mainSource.indexOf('async activateBlockStyle('))),
-    mainSource.slice(mainSource.indexOf('async toggleItemFavorite('), mainSource.indexOf('renderFavoriteItems(parent)', mainSource.indexOf('async toggleItemFavorite('))),
-    mainSource.slice(mainSource.indexOf('async applySelected()'), mainSource.indexOf('currentCombo()', mainSource.indexOf('async applySelected()')))
+    mainSource.slice(mainSource.indexOf('async toggleItemFavorite('), mainSource.indexOf('renderFavoriteItems(parent)', mainSource.indexOf('async toggleItemFavorite(')))
   ];
+  // Applying selected classes writes the active note's frontmatter, not the plugin library.
+  const applySelectedStart = mainSource.indexOf('async applySelected()');
+  assert.notEqual(applySelectedStart, -1);
+  assert.match(mainSource.slice(applySelectedStart, applySelectedStart + 1800), /processFrontMatter/);
   for (const block of actionBlocks) {
     assert.match(block, /mutateLibrary\(/);
     assert.doesNotMatch(block, /saveUserLibrary\(/);
