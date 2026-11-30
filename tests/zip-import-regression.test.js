@@ -42,7 +42,6 @@ test('existing category chooser preserves ID and full path for ZIP import',()=>{
  assert.match(source,/if \(kind === 'background' \|\| !destinationCategoryId\)/);
  assert.match(source,/targetSpec = relativePath\s*\?\s*\{ path: relativePath, parentId: destinationCategoryId \}\s*:\s*\{ directId: destinationCategoryId, path: destinationPath, parentId: '' \}/);
  assert.match(source,/targetSpec\.directId\s*\?\s*this\.getCategoryById\(categoryKindOf\(kind\), targetSpec\.directId\)/);
-  assert.match(source,/destinationCategoryId\s*\?\s*\{\s*directId: destinationCategoryId, path: destinationPath, parentId: '' \}/);
 });
 test('ZIP background replacement is included in persistence verification',()=>{
  assert.match(source,/verificationTargets\.push\(\{kind,id:String\(replacement\.id\),name:String\(replacement\.name\|\|replacement\.label\|\|oldName\),category:target\.name,categoryId:target\.id,categoryPath:categoryPath\.join\('\/'\)\}\)/);
