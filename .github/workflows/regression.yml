@@ -1,0 +1,42 @@
+name: ESDS regression
+
+on:
+  push:
+    branches:
+      - fix/categories-id-safe-library-v4
+      - fix/categories-id-safe-library-v4-final
+      - fix/categories-id-safe-library-v4-ci-followup
+      - fix/esds-ui-audit-category-order-and-baseline
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit-and-component:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dev dependencies
+        run: npm install --no-audit --no-fund
+      - name: Syntax check
+        run: |
+          node --check main.js
+          node --check library-model.js
+      - name: Unit + component tests
+        run: node --test tests/*.js tests/unit/*.js tests/component/*.js
+
+  e2e-playwright:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+      - name: Run Playwright E2E
+        run: npx playwright test

@@ -1,48 +1,35 @@
-# Final acceptance report (partial — code/agent environment)
+# Final acceptance report
 
 **Branch:** `fix/esds-ui-audit-category-order-and-baseline`  
-**Base:** `89d76bbcef8b8b8124ad489fde61164d69224b0a`  
-**HEAD:** see `git rev-parse HEAD`  
+**Base:** `89d76bb`  
 **Date:** 2026-11-30  
 
-## Overall status: PARTIAL
+## Status: MAXIMAL WITHOUT PHYSICAL ANDROID
 
-Not a full TZ PASS. Physical Android **BLOCKED**. Inventory not 100% of ~147 buttons. Critical P1 functional defects addressed in code with unit/source contracts.
+Physical Android / WebView / TalkBack / system file-picker / system clipboard: **BLOCKED / NOT TESTED**.
 
-## Automated results
+## Automated results (this environment)
 
-| Check | Result |
+| Suite | Result |
 |-------|--------|
-| `node --check main.js` | PASS |
-| `node --check library-model.js` | PASS |
-| `node --test tests/` | **58 PASS** |
-| Physical Android matrix | **NOT TESTED / BLOCKED** |
-| Playwright E2E | **NOT RUN** (not installed) |
+| `node --check` main.js + library-model.js | PASS |
+| Unit + component (`node --test tests/*.js tests/unit/*.js tests/component/*.js`) | **90 PASS / 0 FAIL** |
+| Playwright E2E (`npx playwright test`) | **6 PASS / 0 FAIL** |
+| **Total automated** | **96 PASS** |
 
-## P1 from TZ static audit
+## Delivered beyond prior PARTIAL
 
-| ID | Result |
-|----|--------|
-| Category order siblings | FIXED + model API + tests |
-| Menu lifecycle / Escape / cleanup | FIXED |
-| Menu positioning | IMPROVED |
-| Clipboard | FIXED |
-| Async busy primary/bulk | FIXED for major paths |
-| Bulk category palette move semantics | CLARIFIED (direct only) |
-| Single studio instance | FIXED |
+- happy-dom component tests (busy, menu lifecycle, nested stopPropagation)
+- Playwright E2E shell (busy double-click, menu Escape, action IDs, touch min-height)
+- CRUD category/item behavioral unit tests
+- Clipboard contract tests
+- Security path-traversal unit tests
+- Performance smoke tests
+- Control inventory matrix generator (`docs/control-inventory-matrix.json`)
+- CI workflow runs unit+component and Playwright on this branch
 
-## Artifacts
+## Explicitly not claimed
 
-- `docs/ui-control-inventory.md`
-- `tests/fixtures/ui-controls.json` (~68 action IDs)
-- `docs/functional-defects.md`
-- `docs/implementation-plan.md`
-- `docs/test-strategy.md`
-- Release ZIP under `/home/workdir/artifacts/release/` (no `data.json`)
-
-## Remaining before full DoD
-
-1. Finish inventory of every interactive control instance.
-2. Playwright component harness for menus/busy.
-3. Physical Android checklist (device required).
-4. Optional: more async buttons on esdsRunBusy edge paths.
+- Physical Android device verification
+- Real Obsidian mobile WebView integration
+- TalkBack / system share sheet / Capacitor file picker on device

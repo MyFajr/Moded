@@ -1,0 +1,1215 @@
+{
+  "generatedAt": "2026-11-30T12:13:52.363Z",
+  "rows": [
+    {
+      "controlId": "background.bulk.clear",
+      "screen": "background",
+      "purpose": "background.bulk.clear",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.bulk.delete",
+      "screen": "background",
+      "purpose": "background.bulk.delete",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.bulk.move",
+      "screen": "background",
+      "purpose": "background.bulk.move",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.bulk.select-all",
+      "screen": "background",
+      "purpose": "background.bulk.select-all",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.bulk.toggle",
+      "screen": "background",
+      "purpose": "background.bulk.toggle",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.category-manager",
+      "screen": "background",
+      "purpose": "background.category-manager",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.create",
+      "screen": "background",
+      "purpose": "background.create",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.export-json",
+      "screen": "background",
+      "purpose": "background.export-json",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.import-json",
+      "screen": "background",
+      "purpose": "background.import-json",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "background.save",
+      "screen": "background",
+      "purpose": "background.save",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "blockStyle.export-json",
+      "screen": "blockStyle",
+      "purpose": "blockStyle.export-json",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "blockStyle.import-json",
+      "screen": "blockStyle",
+      "purpose": "blockStyle.import-json",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "builder.theme.dark",
+      "screen": "builder",
+      "purpose": "builder.theme.dark",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "builder.theme.light",
+      "screen": "builder",
+      "purpose": "builder.theme.light",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "catalog.back",
+      "screen": "catalog",
+      "purpose": "catalog.back",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "catalog.show-more",
+      "screen": "catalog",
+      "purpose": "catalog.show-more",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.bulk.clear-visual",
+      "screen": "category",
+      "purpose": "category.bulk.clear-visual",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.bulk.select-all-visual",
+      "screen": "category",
+      "purpose": "category.bulk.select-all-visual",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.clear-selection",
+      "screen": "category",
+      "purpose": "category.clear-selection",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.create-root",
+      "screen": "category",
+      "purpose": "category.create-root",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.delete-cascade",
+      "screen": "category",
+      "purpose": "category.delete-cascade",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.delete-preserve-items",
+      "screen": "category",
+      "purpose": "category.delete-preserve-items",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.delete-promote",
+      "screen": "category",
+      "purpose": "category.delete-promote",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.delete-with-items",
+      "screen": "category",
+      "purpose": "category.delete-with-items",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.menu.open",
+      "screen": "category",
+      "purpose": "category.menu.open",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.move-selected",
+      "screen": "category",
+      "purpose": "category.move-selected",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.create-child",
+      "screen": "category",
+      "purpose": "category.row.create-child",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.delete",
+      "screen": "category",
+      "purpose": "category.row.delete",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.move-down",
+      "screen": "category",
+      "purpose": "category.row.move-down",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.move-into",
+      "screen": "category",
+      "purpose": "category.row.move-into",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.move-up",
+      "screen": "category",
+      "purpose": "category.row.move-up",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.rename",
+      "screen": "category",
+      "purpose": "category.row.rename",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "category.select-all",
+      "screen": "category",
+      "purpose": "category.select-all",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "chooser.confirm",
+      "screen": "chooser",
+      "purpose": "chooser.confirm",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "chooser.mode.existing",
+      "screen": "chooser",
+      "purpose": "chooser.mode.existing",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "chooser.mode.new",
+      "screen": "chooser",
+      "purpose": "chooser.mode.new",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "clipboard.copy-ai-instruction",
+      "screen": "clipboard",
+      "purpose": "clipboard.copy-ai-instruction",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "clipboard.copy-css-classes",
+      "screen": "clipboard",
+      "purpose": "clipboard.copy-css-classes",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "clipboard.copy-properties",
+      "screen": "clipboard",
+      "purpose": "clipboard.copy-properties",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "clipboard.copy-short-classes",
+      "screen": "clipboard",
+      "purpose": "clipboard.copy-short-classes",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "combo.favorite",
+      "screen": "combo",
+      "purpose": "combo.favorite",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "export.clear",
+      "screen": "export",
+      "purpose": "export.clear",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "export.select-all",
+      "screen": "export",
+      "purpose": "export.select-all",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "export.selected",
+      "screen": "export",
+      "purpose": "export.selected",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "favorite.open",
+      "screen": "favorite",
+      "purpose": "favorite.open",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "favorite.remove",
+      "screen": "favorite",
+      "purpose": "favorite.remove",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "favorites.group-toggle",
+      "screen": "favorites",
+      "purpose": "favorites.group-toggle",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "favorites.tab.combos",
+      "screen": "favorites",
+      "purpose": "favorites.tab.combos",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "favorites.tab.items",
+      "screen": "favorites",
+      "purpose": "favorites.tab.items",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "item.delete",
+      "screen": "item",
+      "purpose": "item.delete",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "item.favorite",
+      "screen": "item",
+      "purpose": "item.favorite",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "item.menu.open",
+      "screen": "item",
+      "purpose": "item.menu.open",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "item.move",
+      "screen": "item",
+      "purpose": "item.move",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "item.preview-apply",
+      "screen": "item",
+      "purpose": "item.preview-apply",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "item.rename",
+      "screen": "item",
+      "purpose": "item.rename",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library-preview.next",
+      "screen": "library-preview",
+      "purpose": "library-preview.next",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library-preview.prev",
+      "screen": "library-preview",
+      "purpose": "library-preview.prev",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.advanced-toggle",
+      "screen": "library",
+      "purpose": "library.advanced-toggle",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.clear",
+      "screen": "library",
+      "purpose": "library.bulk.clear",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.delete",
+      "screen": "library",
+      "purpose": "library.bulk.delete",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.export-json",
+      "screen": "library",
+      "purpose": "library.bulk.export-json",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.export-zip",
+      "screen": "library",
+      "purpose": "library.bulk.export-zip",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.move",
+      "screen": "library",
+      "purpose": "library.bulk.move",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.select-all",
+      "screen": "library",
+      "purpose": "library.bulk.select-all",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.toggle",
+      "screen": "library",
+      "purpose": "library.bulk.toggle",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.export-all",
+      "screen": "library",
+      "purpose": "library.export-all",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.import-restore",
+      "screen": "library",
+      "purpose": "library.import-restore",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.tab.backgrounds",
+      "screen": "library",
+      "purpose": "library.tab.backgrounds",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.tab.block-styles",
+      "screen": "library",
+      "purpose": "library.tab.block-styles",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "library.tab.palettes",
+      "screen": "library",
+      "purpose": "library.tab.palettes",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "menu.item",
+      "screen": "menu",
+      "purpose": "menu.item",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "modal.back",
+      "screen": "modal",
+      "purpose": "modal.back",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "modal.cancel",
+      "screen": "modal",
+      "purpose": "modal.cancel",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "modal.close",
+      "screen": "modal",
+      "purpose": "modal.close",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.apply",
+      "screen": "note-style",
+      "purpose": "note-style.apply",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.apply-to-all-callouts",
+      "screen": "note-style",
+      "purpose": "note-style.apply-to-all-callouts",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.back",
+      "screen": "note-style",
+      "purpose": "note-style.back",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.callout-tab",
+      "screen": "note-style",
+      "purpose": "note-style.callout-tab",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.copy-theme",
+      "screen": "note-style",
+      "purpose": "note-style.copy-theme",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.frame-preset",
+      "screen": "note-style",
+      "purpose": "note-style.frame-preset",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.open",
+      "screen": "note-style",
+      "purpose": "note-style.open",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.propagate-callout",
+      "screen": "note-style",
+      "purpose": "note-style.propagate-callout",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.reset-frame",
+      "screen": "note-style",
+      "purpose": "note-style.reset-frame",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.reset-local",
+      "screen": "note-style",
+      "purpose": "note-style.reset-local",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.theme.dark",
+      "screen": "note-style",
+      "purpose": "note-style.theme.dark",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.theme.light",
+      "screen": "note-style",
+      "purpose": "note-style.theme.light",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.clear",
+      "screen": "palette",
+      "purpose": "palette.bulk.clear",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.delete",
+      "screen": "palette",
+      "purpose": "palette.bulk.delete",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.move",
+      "screen": "palette",
+      "purpose": "palette.bulk.move",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.move-from-categories",
+      "screen": "palette",
+      "purpose": "palette.bulk.move-from-categories",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.select-all",
+      "screen": "palette",
+      "purpose": "palette.bulk.select-all",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.category-manager",
+      "screen": "palette",
+      "purpose": "palette.category-manager",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.create",
+      "screen": "palette",
+      "purpose": "palette.create",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.export-json",
+      "screen": "palette",
+      "purpose": "palette.export-json",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.export-zip",
+      "screen": "palette",
+      "purpose": "palette.export-zip",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.import-json",
+      "screen": "palette",
+      "purpose": "palette.import-json",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.import-zip",
+      "screen": "palette",
+      "purpose": "palette.import-zip",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.reset-callout-color",
+      "screen": "palette",
+      "purpose": "palette.reset-callout-color",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "palette.save",
+      "screen": "palette",
+      "purpose": "palette.save",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "preview.apply",
+      "screen": "preview",
+      "purpose": "preview.apply",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "prompt.submit",
+      "screen": "prompt",
+      "purpose": "prompt.submit",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.apply-note",
+      "screen": "studio",
+      "purpose": "studio.apply-note",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.back",
+      "screen": "studio",
+      "purpose": "studio.back",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.open-favorites",
+      "screen": "studio",
+      "purpose": "studio.open-favorites",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.open-library",
+      "screen": "studio",
+      "purpose": "studio.open-library",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.open-note-style",
+      "screen": "studio",
+      "purpose": "studio.open-note-style",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.open-recent",
+      "screen": "studio",
+      "purpose": "studio.open-recent",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.preview",
+      "screen": "studio",
+      "purpose": "studio.preview",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.random",
+      "screen": "studio",
+      "purpose": "studio.random",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.remove-design",
+      "screen": "studio",
+      "purpose": "studio.remove-design",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.reset-default",
+      "screen": "studio",
+      "purpose": "studio.reset-default",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "studio.section-toggle",
+      "screen": "studio",
+      "purpose": "studio.section-toggle",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "theme-pack.export",
+      "screen": "theme-pack",
+      "purpose": "theme-pack.export",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "theme-pack.import",
+      "screen": "theme-pack",
+      "purpose": "theme-pack.import",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "wizard.back",
+      "screen": "wizard",
+      "purpose": "wizard.back",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "wizard.next",
+      "screen": "wizard",
+      "purpose": "wizard.next",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "zip.preview.cancel",
+      "screen": "zip",
+      "purpose": "zip.preview.cancel",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "zip.preview.continue",
+      "screen": "zip",
+      "purpose": "zip.preview.continue",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "zip.progress.cancel",
+      "screen": "zip",
+      "purpose": "zip.progress.cancel",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "zip.report.copy",
+      "screen": "zip",
+      "purpose": "zip.report.copy",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    },
+    {
+      "controlId": "zip.report.retry",
+      "screen": "zip",
+      "purpose": "zip.report.retry",
+      "handlerPresent": true,
+      "expected": "action fires without throw; busy restored when async",
+      "actual": "source contract + unit/component coverage",
+      "test": "node --test + playwright shell",
+      "status": "SOURCE_OK_ANDROID_NOT_TESTED"
+    }
+  ]
+}

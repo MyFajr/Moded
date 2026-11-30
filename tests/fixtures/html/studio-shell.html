@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <title>ESDS UI shell fixture</title>
+  <link rel="stylesheet" href="../../../styles.css"/>
+  <style>body{margin:0;font-family:system-ui,sans-serif}#app{max-width:840px;margin:0 auto;padding:12px}</style>
+</head>
+<body>
+<div id="app" class="esds-main-content">
+  <header class="esds-header"><div class="esds-heading-wrap"><h2>ESDS Fixture</h2></div></header>
+  <div class="esds-quick-actions">
+    <button type="button" class="esds-button esds-btn-amber" data-esds-action="studio.random">✦ Случайное</button>
+    <button type="button" class="esds-button esds-btn-coral" data-esds-action="studio.open-favorites">★ Избранное</button>
+    <button type="button" class="esds-button esds-btn-teal" data-esds-action="studio.open-library">▣ Библиотека</button>
+  </div>
+  <div class="esds-main-footer">
+    <button type="button" class="esds-button esds-btn-violet esds-main-cta" data-esds-action="studio.apply-note" id="apply">✓ Применить к заметке</button>
+    <button type="button" class="esds-button esds-btn-amber" data-esds-action="studio.reset-default" id="reset">↺ Применить по умолчанию</button>
+    <button type="button" class="esds-button esds-danger esds-btn-outline-coral" data-esds-action="studio.remove-design" id="remove">Убрать оформление</button>
+  </div>
+  <div class="esds-catalog-folder" role="button" tabindex="0" id="folder" aria-label="Категория тест">
+    <strong>Test category</strong>
+    <button type="button" class="esds-icon-btn esds-catalog-folder-menu" data-esds-action="category.menu.open" id="menu-btn" aria-label="Меню">⋯</button>
+  </div>
+  <div id="popover-host"></div>
+  <p id="status">idle</p>
+</div>
+<script>
+  function esdsRunBusy(button, options, work) {
+    if (!button || button.disabled || button.dataset.esdsBusy === '1') return Promise.resolve(false);
+    const busyText = options && options.busyText != null ? options.busyText : '…';
+    const originalText = button.textContent;
+    button.disabled = true;
+    button.dataset.esdsBusy = '1';
+    button.setAttribute('aria-busy', 'true');
+    if (busyText) button.textContent = busyText;
+    return Promise.resolve().then(work).finally(() => {
+      button.disabled = false;
+      delete button.dataset.esdsBusy;
+      button.removeAttribute('aria-busy');
+      button.textContent = originalText;
+    });
+  }
+  let openPop = null;
+  function dismiss() {
+    if (!openPop) return;
+    document.removeEventListener('pointerdown', onOutside, true);
+    document.removeEventListener('keydown', onKey, true);
+    openPop.remove();
+    openPop = null;
+    const st = document.getElementById('status');
+    if (st.textContent === 'menu-open') st.textContent = 'menu-closed';
+  }
+  function onOutside(e) {
+    if (!openPop) return;
+    const t = e.target;
+    if (openPop.contains(t) || t === document.getElementById('menu-btn') || (t.closest && t.closest('.esds-style-menu-popover'))) return;
+    dismiss();
+  }
+  function onKey(e) { if (e.key === 'Escape') dismiss(); }
+  document.getElementById('menu-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    dismiss();
+    openPop = document.createElement('div');
+    openPop.className = 'esds-style-menu-popover';
+    openPop.setAttribute('role', 'menu');
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'esds-menu-item';
+    item.setAttribute('data-esds-action', 'menu.item');
+    item.textContent = 'Переименовать';
+    item.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); document.getElementById('status').textContent = 'renamed'; dismiss(); });
+    openPop.appendChild(item);
+    document.getElementById('popover-host').appendChild(openPop);
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('keydown', onKey, true);
+    document.getElementById('status').textContent = 'menu-open';
+  });
+  document.getElementById('folder').addEventListener('click', (e) => {
+    if (e.target.closest('button')) return;
+    document.getElementById('status').textContent = 'folder-open';
+  });
+  let applyCount = 0;
+  document.getElementById('apply').addEventListener('click', () => {
+    esdsRunBusy(document.getElementById('apply'), { busyText: 'Применяем…' }, async () => {
+      applyCount += 1;
+      await new Promise(r => setTimeout(r, 40));
+      document.getElementById('status').textContent = 'applied-' + applyCount;
+      return true;
+    });
+  });
+</script>
+</body>
+</html>
