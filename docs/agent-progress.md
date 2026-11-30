@@ -1,25 +1,25 @@
 # Agent progress
 
 - **Branch:** fix/esds-ui-audit-category-order-and-baseline
-- **HEAD:** 490efdb
-- **Status:** final functional audit cycle
+- **HEAD:** pending
+- **Status:** final UI verification cycle (no Android claim)
 
-## Fixed this cycle
-1. `esdsRunBusy` now sets/clears `aria-busy` for a11y.
-2. Background catalog search clears `bulkBackgroundSelection` (was stale after filter change).
-
-## Files
-- main.js
-- tests/unit/busy-aria-and-bulk-search.test.js
-- docs/agent-progress.md
+## Done this cycle
+- Playwright library-catalog fixture: bulk, search clear selection, empty, protected menu, rename, tabs (6 tests)
+- Studio shell E2E still 10 tests → **16 E2E PASS total**
+- Control matrix statuses: PASS_FIXTURE_E2E / SOURCE_OK_* / Android BLOCKED (121 controls)
+- Prior fixes retained (aria-busy, bulk clear on background search)
 
 ## Tests
-- Targeted: node --test tests/unit/busy-aria-and-bulk-search.test.js
-- Full suite at end
+- node unit+component: 126 PASS
+- playwright: 16 PASS
+- Total automated: **142 PASS**
 
-## Remaining
-- CI workflow enable needs PAT with `workflow` scope
-- Physical Android checklist BLOCKED
+## Remaining (honest)
+- Obsidian Desktop full manual QA
+- Real plugin UI E2E inside Obsidian (not fixture)
+- CI enable in `.github/workflows/` needs PAT `workflow` scope
+- Android physical QA BLOCKED
 
 ## Next
-- Run regression, commit, push
+- Commit/push; Android remains separate phase

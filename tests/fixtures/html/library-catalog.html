@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>ESDS library catalog fixture</title>
+  <link rel="stylesheet" href="../../../styles.css"/>
+  <style>
+    body{margin:0;font-family:system-ui,sans-serif;background:#f6f7fb}
+    #app{max-width:900px;margin:0 auto;padding:12px}
+    .esds-style-menu-popover{background:#fff;border:1px solid #ccc;padding:6px;border-radius:8px;min-width:160px;position:fixed;z-index:10000}
+    .hidden{display:none}
+    .card{border:1px solid #ddd;border-radius:10px;padding:10px;margin:6px 0;background:#fff}
+    .selected{outline:2px solid #6c5ce7}
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="esds-library-catalog-tabs">
+    <button type="button" class="esds-button esds-primary" data-esds-action="library.tab.palettes" id="tab-p" aria-pressed="true">Палитры</button>
+    <button type="button" class="esds-button esds-btn-quiet" data-esds-action="library.tab.backgrounds" id="tab-b" aria-pressed="false">Фоны</button>
+  </div>
+  <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+    <button type="button" class="esds-button esds-btn-quiet" data-esds-action="library.bulk.toggle" id="bulk-toggle">☑ Выделение</button>
+    <input class="esds-text-input" id="search" type="search" placeholder="Поиск" aria-label="Поиск"/>
+    <button type="button" class="esds-button esds-btn-lime" data-esds-action="category.create" id="cat-create">＋ Категория</button>
+  </div>
+  <div id="bulk-bar" class="esds-bulk-bar hidden">
+    <span id="bulk-count">Выбрано: 0</span>
+    <button type="button" class="esds-button esds-btn-quiet" data-esds-action="palette.bulk.select-all" id="select-all">Выбрать всё</button>
+    <button type="button" class="esds-button esds-btn-outline-coral" data-esds-action="library.bulk.delete" id="bulk-delete">✕ Удалить</button>
+  </div>
+  <div id="folders"></div>
+  <div id="results"></div>
+  <div id="popover-host"></div>
+  <p id="status" role="status">idle</p>
+</div>
+<script>
+  const state = {
+    bulk: false,
+    selection: new Set(),
+    search: '',
+    items: [
+      { id: 'u1', name: 'Sunset', category: 'Work' },
+      { id: 'u2', name: 'Ocean', category: 'Work' },
+      { id: 'u3', name: 'Forest', category: 'Play' }
+    ],
+    categories: [
+      { id: 'work', name: 'Work', protected: false },
+      { id: 'play', name: 'Play', protected: false },
+      { id: 'sys', name: 'Стандарт', protected: true }
+    ]
+  };
+  let openPop = null;
+  function dismiss() {
+    if (!openPop) return;
+    document.removeEventListener('pointerdown', onOutside, true);
+    document.removeEventListener('keydown', onKey, true);
+    openPop.remove(); openPop = null;
+    const st = document.getElementById('status');
+    if (st.textContent === 'menu-open') st.textContent = 'menu-closed';
+  }
+  function onOutside(e) {
+    if (!openPop) return;
+    if (openPop.contains(e.target) || e.target.closest('[data-esds-action="category.menu.open"]')) return;
+    dismiss();
+  }
+  function onKey(e) { if (e.key === 'Escape') dismiss(); }
+
+  function visibleItems() {
+    const q = state.search.trim().toLowerCase();
+    if (!q) return state.items.slice();
+    return state.items.filter(i => (i.name + ' ' + i.category).toLowerCase().includes(q));
+  }
+
+  function render() {
+    const folders = document.getElementById('folders');
+    const results = document.getElementById('results');
+    folders.innerHTML = '';
+    results.innerHTML = '';
+    state.categories.forEach(cat => {
+      const row = document.createElement('div');
+      row.className = 'card';
+      row.innerHTML = '<strong>' + cat.name + '</strong> ';
+      const menu = document.createElement('button');
+      menu.type = 'button';
+      menu.className = 'esds-icon-btn';
+      menu.dataset.esdsAction = 'category.menu.open';
+      menu.textContent = '⋯';
+      menu.setAttribute('aria-label', 'Меню ' + cat.name);
+      menu.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dismiss();
+        openPop = document.createElement('div');
+        openPop.className = 'esds-style-menu-popover';
+        openPop.setAttribute('role', 'menu');
+        const rename = document.createElement('button');
+        rename.type = 'button';
+        rename.className = 'esds-menu-item';
+        rename.dataset.esdsAction = 'menu.item';
+        rename.textContent = cat.protected ? 'Защищена' : 'Переименовать';
+        rename.disabled = !!cat.protected;
+        rename.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          if (cat.protected) return;
+          document.getElementById('status').textContent = 'rename-' + cat.id;
+          dismiss();
+        });
+        openPop.appendChild(rename);
+        document.getElementById('popover-host').appendChild(openPop);
+        document.addEventListener('pointerdown', onOutside, true);
+        document.addEventListener('keydown', onKey, true);
+        document.getElementById('status').textContent = 'menu-open';
+      });
+      row.appendChild(menu);
+      folders.appendChild(row);
+    });
+    const vis = visibleItems();
+    if (!vis.length) {
+      const empty = document.createElement('div');
+      empty.className = 'esds-empty-panel';
+      empty.innerHTML = '<strong>Ничего не найдено</strong>';
+      results.appendChild(empty);
+      document.getElementById('status').textContent = 'empty';
+    } else {
+      vis.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'card' + (state.selection.has(item.id) ? ' selected' : '');
+        card.dataset.id = item.id;
+        card.textContent = item.name + ' · ' + item.category;
+        if (state.bulk) {
+          card.addEventListener('click', () => {
+            if (state.selection.has(item.id)) state.selection.delete(item.id);
+            else state.selection.add(item.id);
+            updateBulk();
+            render();
+          });
+        }
+        results.appendChild(card);
+      });
+    }
+    updateBulk();
+  }
+
+  function updateBulk() {
+    document.getElementById('bulk-bar').classList.toggle('hidden', !state.bulk);
+    document.getElementById('bulk-count').textContent = 'Выбрано: ' + state.selection.size;
+    document.getElementById('bulk-toggle').textContent = state.bulk ? '✕ Выйти из выделения' : '☑ Выделение';
+  }
+
+  document.getElementById('bulk-toggle').addEventListener('click', () => {
+    state.bulk = !state.bulk;
+    state.selection.clear();
+    render();
+    document.getElementById('status').textContent = state.bulk ? 'bulk-on' : 'bulk-off';
+  });
+  document.getElementById('search').addEventListener('input', (e) => {
+    state.search = e.target.value;
+    state.selection.clear();
+    render();
+  });
+  document.getElementById('select-all').addEventListener('click', () => {
+    visibleItems().forEach(i => state.selection.add(i.id));
+    render();
+    document.getElementById('status').textContent = 'selected-' + state.selection.size;
+  });
+  document.getElementById('bulk-delete').addEventListener('click', () => {
+    if (!state.selection.size) return;
+    state.items = state.items.filter(i => !state.selection.has(i.id));
+    const n = state.selection.size;
+    state.selection.clear();
+    render();
+    document.getElementById('status').textContent = 'deleted-' + n;
+  });
+  document.getElementById('tab-b').addEventListener('click', () => {
+    document.getElementById('status').textContent = 'tab-backgrounds';
+  });
+  document.getElementById('cat-create').addEventListener('click', () => {
+    document.getElementById('status').textContent = 'category-create-open';
+  });
+  render();
+</script>
+</body>
+</html>
