@@ -56,3 +56,9 @@ A second end-to-end pass found a data-model leak behind the reported regression:
 ## Verification boundary
 
 The patch can be validated through repository CI and automated Node tests. Physical Obsidian Android/WebView interaction, including a real nested ZIP import and note rendering after app restart, still requires device QA; static checks do not claim that device test was completed.
+
+## Legacy-library cleanup protection
+
+Some palettes imported by older builds may already reference a note-background record through `defaultBackground`. When such a referenced note background is deleted, the repair routine now copies its light/dark values and text colors into `palette.backgroundAsset` first, assigns a palette-scoped embedded ID, and only then allows the global note-background record to be removed. This runs for individual background deletion, bulk deletion, and deleting a background category. It prevents an already-imported palette from losing its design while the old leaked note-background records are cleaned up.
+
+The regression suite covers both newly imported embedded dependencies and deletion of legacy global backgrounds. The final CI run for the branch reports 219/219 tests passing before the additional import-branch contract test was added.
