@@ -2856,7 +2856,7 @@ class DesignStudioModal extends Modal {
     const random = quick.createEl('button', {
       cls: 'esds-button esds-btn-amber',
       text: '✦ Случайное',
-      attr: { type: 'button', title: 'Случайное сочетание палитры и фона' }
+      attr: { type: 'button', title: 'Случайное сочетание палитры и фона', 'data-esds-action': 'studio.random' }
     });
     random.addEventListener('click', () => this.randomize());
 
@@ -2877,21 +2877,21 @@ class DesignStudioModal extends Modal {
     const favorites = shortcuts.createEl('button', {
       cls: 'esds-button esds-btn-coral',
       text: `★ Избранное (${favCount})`,
-      attr: { type: 'button', title: 'Избранные комбинации и элементы' }
+      attr: { type: 'button', title: 'Избранные комбинации и элементы', 'data-esds-action': 'studio.open-favorites' }
     });
     favorites.addEventListener('click', () => { this.activeView = 'favorites'; this.render(); });
 
     const recent = shortcuts.createEl('button', {
       cls: 'esds-button esds-btn-cyan',
       text: `◷ Недавние (${(this.plugin.userData.recent || []).length})`,
-      attr: { type: 'button', title: 'Недавно применённые оформления' }
+      attr: { type: 'button', title: 'Недавно применённые оформления', 'data-esds-action': 'studio.open-recent' }
     });
     recent.addEventListener('click', () => { this.activeView = 'recent'; this.render(); });
 
     const library = shortcuts.createEl('button', {
       cls: 'esds-button esds-btn-teal',
       text: '▣ Библиотека',
-      attr: { type: 'button', title: 'Моя библиотека палитр, фонов и стилей' }
+      attr: { type: 'button', title: 'Моя библиотека палитр, фонов и стилей', 'data-esds-action': 'studio.open-library' }
     });
     library.addEventListener('click', () => { this.activeView = 'library'; this.render(); });
 
@@ -2900,7 +2900,7 @@ class DesignStudioModal extends Modal {
     const blocksAuto = scroll.createDiv({ cls: 'esds-palette-frame-mode esds-palette-frame-mode-info esds-blocks-auto-note' });
     blocksAuto.createEl('strong', { text: 'Оформление блоков подбирается автоматически вместе с палитрой.' });
     blocksAuto.createEl('small', { text: 'У каждой палитры свои формы рамок, заливки, скругления, отступы и акценты. Отдельно выбирать стиль блоков не требуется.' });
-    const fineTune = blocksAuto.createEl('button', { cls: 'esds-button esds-btn-quiet esds-auto-blocks-fine-tune', text: 'Дополнительная настройка этой заметки', attr: { type: 'button' } });
+    const fineTune = blocksAuto.createEl('button', { cls: 'esds-button esds-btn-quiet esds-auto-blocks-fine-tune', text: 'Дополнительная настройка этой заметки', attr: { type: 'button', 'data-esds-action': 'studio.open-note-style' } });
     fineTune.addEventListener('click', () => {
       const file = this.app.workspace.getActiveFile();
       if (!file) { new Notice('Сначала открой заметку.'); return; }
@@ -2934,7 +2934,7 @@ class DesignStudioModal extends Modal {
     const previewBtn = actions.createEl('button', {
       cls: 'esds-button esds-btn-quiet',
       text: '👁 Предпросмотр',
-      attr: { type: 'button', title: 'Открыть предпросмотр выбранного оформления' }
+      attr: { type: 'button', title: 'Открыть предпросмотр выбранного оформления', 'data-esds-action': 'studio.preview' }
     });
     previewBtn.addEventListener('click', () => this.openPreview());
 
@@ -7242,7 +7242,21 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     if (!style.isConnected) document.head.appendChild(style);
     this.noteStylesStyle = style;
   }
-  openStudio() { const modal = new DesignStudioModal(this.app, this); this.activeStudioModal = modal; modal.open(); }
+  openStudio() {
+    // Single instance: do not stack duplicate studio modals on rapid ribbon/command taps.
+    if (this.activeStudioModal) {
+      try {
+        if (this.activeStudioModal.modalEl && this.activeStudioModal.modalEl.isConnected) {
+          this.activeStudioModal.modalEl.focus();
+          return;
+        }
+      } catch (_) { /* fall through to open a fresh modal */ }
+      this.activeStudioModal = null;
+    }
+    const modal = new DesignStudioModal(this.app, this);
+    this.activeStudioModal = modal;
+    modal.open();
+  }
   async exportLibraryDiagnostics() {
     try {
       // Read the actual stored settings before ensureLibraryShape or migration changes them.

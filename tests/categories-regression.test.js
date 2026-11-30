@@ -541,3 +541,13 @@ test('library and palette bulk actions use esdsRunBusy and data-esds-action', ()
   assert.match(mainSource, /esdsRunBusy\(move/);
   assert.match(mainSource, /esdsRunBusy\(remove/);
 });
+
+test('openStudio reuses a single active studio modal instance', () => {
+  const start = mainSource.indexOf('openStudio() {');
+  assert.notEqual(start, -1);
+  const section = mainSource.slice(start, start + 800);
+  assert.match(section, /activeStudioModal/);
+  assert.match(section, /modalEl\.isConnected/);
+  assert.match(mainSource, /data-esds-action': 'studio\.random'/);
+  assert.match(mainSource, /data-esds-action': 'studio\.open-library'/);
+});
