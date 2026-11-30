@@ -514,9 +514,9 @@ test('studio modal dismisses open menu on close', () => {
 test('esdsRunBusy helper guards double-click and restores button state', () => {
   assert.match(mainSource, /async function esdsRunBusy\(button, options, action\)/);
   assert.match(mainSource, /dataset\.esdsBusy === '1'/);
-  assert.match(mainSource, /data-esds-action', 'studio\.apply-note'/);
-  assert.match(mainSource, /data-esds-action', 'studio\.reset-default'/);
-  assert.match(mainSource, /data-esds-action', 'studio\.remove-design'/);
+  assert.match(mainSource, /data-esds-action': 'studio\.apply-note'/);
+  assert.match(mainSource, /data-esds-action': 'studio\.reset-default'/);
+  assert.match(mainSource, /data-esds-action': 'studio\.remove-design'/);
   assert.match(mainSource, /data-esds-action': 'palette\.save'/);
   assert.match(mainSource, /data-esds-action': 'background\.save'/);
   assert.match(mainSource, /esdsRunBusy\(apply/);

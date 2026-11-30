@@ -167,6 +167,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "chooser.confirm",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "chooser.mode.existing",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -223,6 +228,11 @@
     },
     {
       "controlId": "favorite.remove",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "favorites.group-toggle",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -382,6 +392,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "note-style.callout-tab",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "note-style.copy-theme",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -487,6 +502,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "prompt.submit",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "studio.apply-note",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -533,6 +553,11 @@
     },
     {
       "controlId": "studio.reset-default",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.section-toggle",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },

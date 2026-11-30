@@ -1654,7 +1654,7 @@ class PreviewModal extends Modal {
     this.studio.renderPreview(preview);
 
     const actions = root.createDiv({ cls: 'esds-preview-actions' });
-    const apply = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Применить', attr: { type: 'button' } });
+    const apply = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Применить', attr: { type: 'button', 'data-esds-action': 'preview.apply' } });
     apply.setAttribute('data-esds-action', 'preview.apply');
     apply.addEventListener('click', () => esdsRunBusy(apply, { busyText: 'Применяем…' }, async () => {
       const ok = await this.studio.applySelected();
@@ -1742,7 +1742,7 @@ class LibraryItemPreviewModal extends Modal {
     }, { passive: true });
 
     const actions = root.createDiv({ cls: 'esds-preview-actions esds-library-preview-actions' });
-    const apply = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Применить', attr: { type: 'button' } });
+    const apply = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Применить', attr: { type: 'button', 'data-esds-action': 'preview.apply' } });
     apply.setAttribute('data-esds-action', 'library-preview.apply');
     apply.addEventListener('click', () => esdsRunBusy(apply, { busyText: 'Применяем…' }, async () => {
       if (this.kind === 'palette') s.selectPalette(item, false);
@@ -1796,7 +1796,7 @@ class TextPromptModal extends Modal {
     input.value = this.value;
     const actions = root.createDiv({ cls: 'esds-prompt-actions' });
     const cancel = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Отмена', attr: { type: 'button', 'data-esds-action': 'modal.cancel' } });
-    const submit = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: this.submitLabel, attr: { type: 'button' } });
+    const submit = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: this.submitLabel, attr: { type: 'button', 'data-esds-action': 'prompt.submit' } });
     const apply = () => { const value = String(input.value || '').trim(); if (!value) { input.focus(); return; } this.finish(value); };
     cancel.addEventListener('click', () => this.close());
     submit.addEventListener('click', apply);
@@ -2793,7 +2793,7 @@ class DesignStudioModal extends Modal {
     const bodyId = `esds-section-body-${id}`;
     const header = wrap.createEl('button', {
       cls: 'esds-accordion-trigger',
-      attr: { type: 'button', id: triggerId, 'aria-expanded': isOpen ? 'true' : 'false', 'aria-controls': bodyId }
+      attr: { type: 'button', id: triggerId, 'aria-expanded': isOpen ? 'true' : 'false', 'aria-controls': bodyId, 'data-esds-action': 'studio.section-toggle' }
     });
     header.createSpan({ cls: 'esds-accordion-icon', text: icon || '›' });
     const labels = header.createDiv({ cls: 'esds-accordion-labels' });
@@ -2918,16 +2918,14 @@ class DesignStudioModal extends Modal {
     const apply = actions.createEl('button', {
       cls: 'esds-button esds-btn-violet esds-main-cta esds-apply-note',
       text: '✓ Применить к заметке',
-      attr: { type: 'button' }
+      attr: { type: 'button', 'data-esds-action': 'studio.apply-note' }
     });
-    apply.setAttribute('data-esds-action', 'studio.apply-note');
     apply.addEventListener('click', () => esdsRunBusy(apply, {
       busyText: 'Применяем…',
       successText: '✓ Применено',
       successMs: 1400
     }, () => this.applySelected()));
-    const reset = actions.createEl('button', { cls: 'esds-button esds-btn-amber esds-footer-default', text: '↺ Применить по умолчанию', attr: { type: 'button', title: 'Вернуть стандартную палитру и фон и применить их к открытой заметке' } });
-    reset.setAttribute('data-esds-action', 'studio.reset-default');
+    const reset = actions.createEl('button', { cls: 'esds-button esds-btn-amber esds-footer-default', text: '↺ Применить по умолчанию', attr: { type: 'button', title: 'Вернуть стандартную палитру и фон и применить их к открытой заметке', 'data-esds-action': 'studio.reset-default' } });
     reset.addEventListener('click', () => esdsRunBusy(reset, {
       busyText: 'Возвращаем…',
       successText: '✓ По умолчанию',
@@ -2946,9 +2944,8 @@ class DesignStudioModal extends Modal {
     const remove = actions.createEl('button', {
       cls: 'esds-button esds-danger esds-btn-outline-coral',
       text: 'Убрать оформление',
-      attr: { type: 'button', title: 'Удалить все классы оформления ESDS из текущей заметки' }
+      attr: { type: 'button', title: 'Удалить все классы оформления ESDS из текущей заметки', 'data-esds-action': 'studio.remove-design' }
     });
-    remove.setAttribute('data-esds-action', 'studio.remove-design');
     remove.addEventListener('click', async () => {
       if (remove.disabled || remove.dataset.esdsBusy === '1') return;
       const confirmed = window.confirm('Убрать оформление ESDS с текущей заметки?\n\nКлассы палитры, фона и локальные стили блоков будут удалены. Текст заметки сохранится.');
@@ -3124,7 +3121,7 @@ class DesignStudioModal extends Modal {
       const listId = `esds-favorite-group-list-${group.kind}`;
       const heading = section.createEl('button', {
         cls: 'esds-favorite-group-heading',
-        attr: { type: 'button', 'aria-expanded': expanded ? 'true' : 'false', 'aria-controls': listId }
+        attr: { type: 'button', 'aria-expanded': expanded ? 'true' : 'false', 'aria-controls': listId, 'data-esds-action': 'favorites.group-toggle' }
       });
       heading.createSpan({ cls: 'esds-favorite-group-icon', text: group.icon });
       heading.createEl('strong', { text: group.title });
@@ -3154,7 +3151,7 @@ class DesignStudioModal extends Modal {
         const actions = card.createDiv({ cls: 'esds-favorite-card-actions' });
         const open = actions.createEl('button', { cls: 'esds-button esds-btn-cyan esds-favorite-open-button', text: 'Открыть', attr: { type: 'button', 'data-esds-action': 'favorite.open' } });
         open.addEventListener('click', () => group.open(item, group.items.map(row => row.item)));
-        const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral esds-favorite-remove-button', text: 'Убрать', attr: { type: 'button', title: 'Убрать из избранного', 'aria-label': 'Убрать из избранного' } });
+        const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral esds-favorite-remove-button', text: 'Убрать', attr: { type: 'button', title: 'Убрать из избранного', 'aria-label': 'Убрать из избранного', 'data-esds-action': 'favorite.remove' } });
         remove.addEventListener('click', async () => {
           const saved = await this.plugin.mutateLibrary('Удаление из избранного', data => {
             data.favoriteItems = (data.favoriteItems || []).filter(savedItem => !(savedItem.kind === entry.kind && savedItem.id === entry.id));
@@ -4637,7 +4634,7 @@ class DesignStudioModal extends Modal {
           const actions = root.createDiv({ cls: 'esds-category-picker-actions' });
           const cancel = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Отмена', attr: { type: 'button', 'data-esds-action': 'modal.cancel' } });
           cancel.addEventListener('click', () => this.finish(null));
-          const confirm = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: this.mode === 'existing' ? 'Выбрать категорию' : 'Создать категорию', attr: { type: 'button' } });
+          const confirm = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: this.mode === 'existing' ? 'Выбрать категорию' : 'Создать категорию', attr: { type: 'button', 'data-esds-action': 'chooser.confirm' } });
           confirm.disabled = this.mode === 'existing' ? (!this.selected || !categories.some(category => category.id === this.selected)) : !String(this.newName || '').trim();
           confirm.addEventListener('click', async () => {
             confirm.disabled = true;
@@ -5279,7 +5276,7 @@ class DesignStudioModal extends Modal {
                 });
               }
 
-              actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
+              actions.createEl('button',{text:'Закрыть',attr:{type:'button','data-esds-action':'modal.close'}}).addEventListener('click',()=>this.close());
               actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button','data-esds-action':'zip.report.copy'}}).addEventListener('click',async()=>{const ok=await esdsCopyToClipboard(JSON.stringify(report,null,2));new Notice(ok?'Отчёт скопирован.':'Не удалось скопировать отчёт. Сохраните его файлом.');});
             };
             renderReport();
@@ -6423,7 +6420,7 @@ class NoteBlockStyleModal extends Modal {
     const allBtn = targets.createEl('button', { cls: `esds-button ${!this.activeCallout ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Всем', attr: { type: 'button', 'data-esds-action': 'note-style.apply-to-all-callouts' } });
     allBtn.addEventListener('click', () => { this.activeCallout = null; this.renderSafely(); });
     CALLOUTS.forEach(([key, label]) => {
-      const button = targets.createEl('button', { cls: `esds-button ${this.activeCallout === key ? 'esds-primary' : 'esds-btn-quiet'}`, text: label, attr: { type: 'button' } });
+      const button = targets.createEl('button', { cls: `esds-button ${this.activeCallout === key ? 'esds-primary' : 'esds-btn-quiet'}`, text: label, attr: { type: 'button', 'data-esds-action': 'note-style.callout-tab' } });
       button.addEventListener('click', () => { this.activeCallout = key; this.renderSafely(); });
     });
     if (this.activeCallout) {
