@@ -91,3 +91,19 @@ test('ZIP primary and retry imports use the same embedded dependency policy', ()
   assert.match(source, /if \(kind === 'background'\) \{[\s\S]{0,300}skippedStandaloneBackgrounds\+\+/);
   assert.match(source, /if \(kind === 'background'\) \{ skippedStandaloneBackgrounds\+\+; continue; \}/);
 });
+
+test('ZIP embedded dependency branch stores its asset on the palette, not in userData.backgrounds', () => {
+  const importStart = source.indexOf('async importJson(kind, data, options');
+  assert.notEqual(importStart, -1);
+  const embedStart = source.indexOf('if (embedPolicy) {', importStart);
+  assert.notEqual(embedStart, -1);
+  const elseStart = source.indexOf('} else {', embedStart);
+  assert.notEqual(elseStart, -1);
+  const embedBranch = source.slice(embedStart, elseStart);
+  assert.match(embedBranch, /embeddedBackgroundAsset = \{/);
+  assert.doesNotMatch(embedBranch, /this\.plugin\.userData\.backgrounds\s*=/);
+  const globalWrite = source.indexOf('this.plugin.userData.backgrounds = existingBackground', elseStart);
+  assert.ok(globalWrite > elseStart);
+  assert.match(source.slice(importStart), /palette\.backgroundAsset = \{/);
+  assert.match(source.slice(importStart), /palette\.defaultBackground = embeddedId/);
+});
