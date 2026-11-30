@@ -1,4 +1,4 @@
-status=failure sha=2bd3c57 branch=fix/zip-palette-background-isolation-audit
+status=failure sha=c941e76 branch=fix/zip-palette-background-isolation-audit
 --- SUMMARY ---
 # tests 217
 # pass 209
@@ -8,7 +8,7 @@ status=failure sha=2bd3c57 branch=fix/zip-palette-background-isolation-audit
 132-# Subtest: diagnostic command exports raw categories, environment, mismatch and tree statistics
 133:not ok 27 - diagnostic command exports raw categories, environment, mismatch and tree statistics
 134-  ---
-135-  duration_ms: 3.57721
+135-  duration_ms: 1.279068
 136-  location: '/home/runner/work/Moded/Moded/tests/categories-regression.test.js:385:1'
 137-  failureType: 'testCodeFailure'
 138-  error: 'Expected "actual" to be strictly unequal to: -1'
@@ -29,7 +29,7 @@ status=failure sha=2bd3c57 branch=fix/zip-palette-background-isolation-audit
 153-# Subtest: all user-facing favorites and application actions use verified library mutation results
 154-ok 28 - all user-facing favorites and application actions use verified library mutation results
 155-  ---
-156-  duration_ms: 0.962882
+156-  duration_ms: 0.503666
 157-  ...
 158-# Subtest: ZIP creation of a new destination is deferred and cancellation restores the pre-import snapshot
 --
@@ -37,7 +37,7 @@ status=failure sha=2bd3c57 branch=fix/zip-palette-background-isolation-audit
 273-# Subtest: ui-controls fixture lists IDs present in main.js
 274:not ok 52 - ui-controls fixture lists IDs present in main.js
 275-  ---
-276-  duration_ms: 14.618614
+276-  duration_ms: 6.00629
 277-  location: '/home/runner/work/Moded/Moded/tests/ui-controls-inventory.test.js:10:1'
 278-  failureType: 'testCodeFailure'
 279-  error: 'missing in main.js: library.export-all'
@@ -59,14 +59,14 @@ status=failure sha=2bd3c57 branch=fix/zip-palette-background-isolation-audit
 295-# Subtest: critical control IDs from TZ are registered
 296-ok 53 - critical control IDs from TZ are registered
 297-  ---
-298-  duration_ms: 0.347291
+298-  duration_ms: 0.211267
 299-  ...
 --
 469-  ...
 470-# Subtest: UI: bulk background delete filters typed favorites by kind
 471:not ok 88 - UI: bulk background delete filters typed favorites by kind
 472-  ---
-473-  duration_ms: 5.151068
+473-  duration_ms: 1.801803
 474-  location: '/home/runner/work/Moded/Moded/tests/unit/category-isolation.test.js:156:1'
 475-  failureType: 'testCodeFailure'
 476-  error: |-
@@ -95,7 +95,7 @@ status=failure sha=2bd3c57 branch=fix/zip-palette-background-isolation-audit
 576-# Subtest: every inventory controlId appears in main.js near a button construction or setAttribute
 577:not ok 101 - every inventory controlId appears in main.js near a button construction or setAttribute
 578-  ---
-579-  duration_ms: 15.372493
+579-  duration_ms: 10.814223
 580-  location: '/home/runner/work/Moded/Moded/tests/unit/control-handlers-presence.test.js:10:1'
 581-  failureType: 'testCodeFailure'
 582-  error: |-
