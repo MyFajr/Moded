@@ -5392,9 +5392,26 @@ class DesignStudioModal extends Modal {
             this.plugin.refreshGeneratedStyles();
             const containsPalettes = candidates.some(item => item.kind === 'palette');
             this.activeView='studio'; this.activeSection=containsPalettes ? 'palette' : 'backgrounds';
-            this.paletteCategoryId=containsPalettes ? destinationCategoryId : null;
-            this.paletteCategory=containsPalettes ? (this.getCategoryById('palettes',destinationCategoryId)?.name||destination) : null;
+            this.paletteSearchText = '';
             this.bulkPaletteSelection.clear();
+            const paletteTargets = verificationTargets.filter(target => target.kind === 'palette');
+            const finalPaletteIds = [...new Set(paletteTargets.map(target => String(target.categoryId || '')))].filter(id => id && this.getCategoryById('palettes', id));
+            const backgroundTargets = verificationTargets.filter(target => target.kind === 'background');
+            const finalBackgroundIds = [...new Set(backgroundTargets.map(target => String(target.categoryId || '')))].filter(id => id && this.getCategoryById('backgrounds', id));
+            if (containsPalettes && finalPaletteIds.length) {
+              // Open the category that actually holds the imported palettes: the single
+              // final target, or the nearest common ancestor for several targets.
+              const openId = finalPaletteIds.length === 1 ? finalPaletteIds[0] : esdsCommonAncestorId(this.getCategories('palettes'), finalPaletteIds);
+              this.paletteCategoryId = openId || null;
+              this.paletteCategory = openId ? (this.getCategoryById('palettes', openId)?.name || destination) : null;
+            } else {
+              this.paletteCategoryId = containsPalettes ? destinationCategoryId : null;
+              this.paletteCategory = containsPalettes ? (this.getCategoryById('palettes',destinationCategoryId)?.name||destination) : null;
+            }
+            if (backgroundTargets.length && finalBackgroundIds.length) {
+              const openBgId = finalBackgroundIds.length === 1 ? finalBackgroundIds[0] : esdsCommonAncestorId(this.getCategories('backgrounds'), finalBackgroundIds);
+              if (openBgId) { this.backgroundCategoryId = openBgId; this.backgroundCategory = this.getCategoryById('backgrounds', openBgId)?.name || null; }
+            }
             this.render();
           }
           report={successes,skipped,errors,invalid,unknownFiles,replaced,cancelled,total:candidates.length,destination,durationMs:Date.now()-importStartedAt};
@@ -5417,13 +5434,40 @@ class DesignStudioModal extends Modal {
             const root=this.contentEl;
             const renderReport=()=>{
               root.empty();
-              root.createEl('h2',{text:cancelled?'Импорт отменён':'Импорт завершён'});
+              const partial=!cancelled&&successes<candidates.length;
+              root.createEl('h2',{text:cancelled?'Импорт отменён':(partial?'Импорт завершён частично':'Импорт завершён')});
               root.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
               root.createEl('p',{text:'Длительность: '+Math.max(0,Math.round((report&&report.durationMs||Date.now()-importStartedAt)/1000))+' сек. · импортировано элементов: '+candidates.length});
               if(errors.length||invalid.length||unknownFiles.length){
                 const details=root.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
                 [...invalid,...errors].slice(0,100).forEach(e=>details.createEl('p',{text:(e.file||'Файл')+' · '+(e.stage||'Проверка')+' · '+e.reason}));
                 unknownFiles.slice(0,100).forEach(name=>details.createEl('p',{text:name+' · неизвестный формат, пропущен'}));
+              }
+              const pathCounts=new Map();
+              verificationTargets.forEach(target => {
+                const path=String(target.categoryPath||target.category||'');
+                if (!path) return;
+                const key=target.kind+':'+path;
+                const entry=pathCounts.get(key)||{kind:target.kind,path,categoryId:String(target.categoryId||''),count:0};
+                entry.count++; pathCounts.set(key,entry);
+              });
+              if (pathCounts.size) {
+                root.createEl('p',{text:'Места сохранения:'});
+                const paths=root.createDiv({ cls: 'esds-zip-import-paths' });
+                [...pathCounts.values()].sort((a,b)=>b.count-a.count).forEach(entry => {
+                  const row=paths.createDiv({ cls: 'esds-zip-import-path-row' });
+                  row.createEl('span',{text:(entry.kind==='background'?'Фоны · ':'Палитры · ')+entry.path+' · '+entry.count});
+                  const open=row.createEl('button',{text:'Открыть',attr:{type:'button','data-esds-action':'zip.report.open-path'}});
+                  open.addEventListener('click',()=>{
+                    const categoryKind = entry.kind==='background' ? 'backgrounds' : 'palettes';
+                    if (!studio.getCategoryById(categoryKind, entry.categoryId)) { new Notice('Категория больше не существует.'); return; }
+                    if (entry.kind==='background') { studio.backgroundCategoryId=entry.categoryId; studio.backgroundCategory=entry.path.split('/').filter(Boolean).pop()||null; studio.activeView='studio'; studio.activeSection='backgrounds'; }
+                    else { studio.paletteCategoryId=entry.categoryId; studio.paletteCategory=entry.path.split('/').filter(Boolean).pop()||null; studio.activeView='studio'; studio.activeSection='palette'; }
+                    studio.bulkPaletteSelection && studio.bulkPaletteSelection.clear();
+                    studio.render();
+                    this.close();
+                  });
+                });
               }
               const actions=root.createDiv();
               const retryCandidates = candidates.filter(item => errors.some(error => error.file === item.source && error.stage === 'Запись'));
@@ -6086,7 +6130,11 @@ class DesignStudioModal extends Modal {
         const backgroundId = existingBackground ? existingBackground.id :
           (preferredBackgroundId || esdsUniqueId(`bg-custom-${slugify(backgroundName)}`, this.allBackgrounds().map(item => item.id)));
         const requestedGroup = String(rawBackground.group || rawBackground.category || 'Мои фоны').slice(0, 80);
-        const backgroundCategoryId = existingBackground?.categoryId || this.categoryIdForItem('backgrounds', { ...rawBackground, categoryId: undefined, group: requestedGroup, category: requestedGroup });
+        const resolvedBackgroundCategoryId = existingBackground?.categoryId
+          || (typeof rawBackground.categoryId === 'string' && this.getCategoryById('backgrounds', rawBackground.categoryId)
+            ? rawBackground.categoryId
+            : this.categoryIdForItem('backgrounds', { ...rawBackground, categoryId: undefined, group: requestedGroup, category: requestedGroup }));
+        const backgroundCategoryId = resolvedBackgroundCategoryId || this.ensureFallbackCategoryId('backgrounds');
         const backgroundCategory = this.getCategoryById('backgrounds', backgroundCategoryId);
         importedBackground = {
           ...clone(rawBackground), id: backgroundId, name: backgroundName, label: backgroundName,
@@ -6119,7 +6167,11 @@ class DesignStudioModal extends Modal {
         const styleId = existingBlockStyle ? existingBlockStyle.id :
           (preferredStyleId || esdsUniqueId(`user-blocks-${slugify(styleName) || 'imported'}`, this.allBlockStyles().map(item => item.id)));
         const styleCategoryName = String(rawBlockStyle.category || 'Мои стили').slice(0, 80);
-        const styleCategoryId = existingBlockStyle?.categoryId || this.categoryIdForItem('blockStyles', { ...rawBlockStyle, categoryId: undefined, category: styleCategoryName });
+        const resolvedStyleCategoryId = existingBlockStyle?.categoryId
+          || (typeof rawBlockStyle.categoryId === 'string' && this.getCategoryById('blockStyles', rawBlockStyle.categoryId)
+            ? rawBlockStyle.categoryId
+            : this.categoryIdForItem('blockStyles', { ...rawBlockStyle, categoryId: undefined, category: styleCategoryName }));
+        const styleCategoryId = resolvedStyleCategoryId || this.ensureFallbackCategoryId('blockStyles');
         const styleCategory = this.getCategoryById('blockStyles', styleCategoryId);
         importedBlockStyle = normalizeBlockStyle({
           ...clone(rawBlockStyle), id: styleId, name: styleName,
@@ -6145,9 +6197,12 @@ class DesignStudioModal extends Modal {
       palette.id = existingPalette
         ? existingPalette.id
         : esdsUniqueId(`user-${slugify(palette.name)}`, this.allPalettes().map(item => item.id));
-      const paletteCategoryId = this.categoryIdForItem('palettes', palette);
-      const paletteCategory = this.getCategoryById('palettes', paletteCategoryId);
-      palette.categoryId = paletteCategoryId;
+      const paletteCategoryId = (typeof palette.categoryId === 'string' && this.getCategoryById('palettes', palette.categoryId))
+        ? palette.categoryId
+        : this.categoryIdForItem('palettes', palette);
+      const safePaletteCategoryId = paletteCategoryId || this.ensureFallbackCategoryId('palettes');
+      const paletteCategory = this.getCategoryById('palettes', safePaletteCategoryId);
+      palette.categoryId = safePaletteCategoryId;
       palette.category = paletteCategory?.name || 'Мои палитры';
       palette.createdAt = existingPalette?.createdAt || importedAt; palette.updatedAt = importedAt; palette.source = 'user';
       if (palette.name !== requestedName) new Notice(`Палитра уже существует. Импортирована как «${palette.name}».`);
@@ -6185,7 +6240,13 @@ class DesignStudioModal extends Modal {
       if (!safeCssBackground(b.light) || !safeCssBackground(b.dark || b.light)) throw new Error('Unsafe or invalid CSS background');
       const label = b.name || b.label;
       const requestedGroup = String(b.group || b.category || 'Мои фоны').slice(0, 80);
-      const categoryId = this.categoryIdForItem('backgrounds', { ...b, categoryId: undefined, group: requestedGroup, category: requestedGroup });
+      // Exact target ID wins: the ZIP import plan resolved it against the background
+      // category tree. Name-based resolution stays only for legacy files without a
+      // trustworthy categoryId (same leaf names in different branches must not collide).
+      const resolvedBackgroundCategoryId = (typeof b.categoryId === 'string' && this.getCategoryById('backgrounds', b.categoryId))
+        ? b.categoryId
+        : this.categoryIdForItem('backgrounds', { ...b, categoryId: undefined, group: requestedGroup, category: requestedGroup });
+      const categoryId = resolvedBackgroundCategoryId || this.ensureFallbackCategoryId('backgrounds');
       const category = this.getCategoryById('backgrounds', categoryId);
       const group = category?.name || 'Мои фоны';
       const importedAt = new Date().toISOString();

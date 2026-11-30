@@ -6,6 +6,7 @@ on:
       - fix/categories-id-safe-library-v4
       - fix/categories-id-safe-library-v4-final
       - fix/categories-id-safe-library-v4-ci-followup
+      - fix/esds-category-delete-and-zip-destination
   pull_request:
   workflow_dispatch:
 
