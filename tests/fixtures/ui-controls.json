@@ -327,11 +327,6 @@
       "androidStatus": "NOT_TESTED"
     },
     {
-      "controlId": "library.export-all",
-      "type": "button",
-      "androidStatus": "NOT_TESTED"
-    },
-    {
       "controlId": "library.import-restore",
       "type": "button",
       "androidStatus": "NOT_TESTED"
