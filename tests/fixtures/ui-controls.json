@@ -277,11 +277,6 @@
       "androidStatus": "NOT_TESTED"
     },
     {
-      "controlId": "library-preview.apply",
-      "type": "button",
-      "androidStatus": "NOT_TESTED"
-    },
-    {
       "controlId": "library-preview.next",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -398,6 +393,11 @@
     },
     {
       "controlId": "note-style.copy-theme",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.frame-preset",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
