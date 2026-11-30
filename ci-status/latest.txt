@@ -1,6 +1,6 @@
-status=pass sha=0928680 branch=fix/esds-category-delete-and-zip-destination
+status=pass sha=6d218e0 branch=fix/esds-zip-classification-category-isolation
 --- SUMMARY ---
-# tests 163
-# pass 163
+# tests 196
+# pass 196
 # fail 0
 --- FAILED ---
