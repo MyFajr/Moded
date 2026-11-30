@@ -1506,8 +1506,8 @@ function makePaletteEmbeddedBackgroundCss(palette) {
   const lightSelector = `.markdown-preview-view.esds-note.${paletteClass}.${backgroundClass},.markdown-source-view.esds-note.${paletteClass}.${backgroundClass}`;
   const darkSelector = `body.theme-dark .markdown-preview-view.esds-note.${paletteClass}.${backgroundClass},body.theme-dark .markdown-source-view.esds-note.${paletteClass}.${backgroundClass}`;
   const headings = '.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h1,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h2,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h3,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h4,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h5,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h6';
-  return lightSelector + '{--note-background:' + light + ';--esds-bg-fg:' + fg + ';--text-normal:' + fg + ';color:' + fg + ';}\\n'
-    + darkSelector + '{--note-background:' + dark + ';--esds-bg-fg:' + darkFg + ';--text-normal:' + darkFg + ';color:' + darkFg + ';}\\n'
+  return lightSelector + '{--note-background:' + light + ';--esds-bg-fg:' + fg + ';--text-normal:' + fg + ';color:' + fg + ';}\n'
+    + darkSelector + '{--note-background:' + dark + ';--esds-bg-fg:' + darkFg + ';--text-normal:' + darkFg + ';color:' + darkFg + ';}\n'
     + headings + '{color:var(--esds-heading,var(--esds-bg-fg));}';
 }
 
@@ -2112,7 +2112,6 @@ class PaletteBuilderModal extends Modal {
     this.defaultBackgroundSelect.addEventListener('change', () => {
       if (this.defaultBackgroundSelect.value !== embeddedBackgroundOption) {
         this.base.defaultBackground = this.defaultBackgroundSelect.value;
-        if (this.base.backgroundAsset) delete this.base.backgroundAsset;
       }
       refreshLinkedPreview();
     });
@@ -5672,7 +5671,8 @@ class DesignStudioModal extends Modal {
             const root=this.contentEl;
             const renderReport=()=>{
               root.empty();
-              const partial=!cancelled&&successes<candidates.length;
+              const importableCandidates=candidates.filter(item => item.kind !== 'background').length;
+              const partial=!cancelled&&successes<importableCandidates;
               root.createEl('h2',{text:cancelled?'Импорт отменён':(partial?'Импорт завершён частично':'Импорт завершён')});
               root.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
               root.createEl('p',{text:'Встроенных фонов палитр: '+embeddedDependenciesSaved+' · самостоятельных фонов не добавлено в «Фоны заметки»: '+skippedStandaloneBackgrounds});
@@ -6480,7 +6480,9 @@ class DesignStudioModal extends Modal {
         ].filter(Boolean);
         const existingEmbeddedId = existingPalette && existingPalette.backgroundAsset && String(existingPalette.backgroundAsset.id || '');
         const requestedEmbeddedId = String(embeddedBackgroundAsset.id || '');
-        const preferredEmbeddedId = existingEmbeddedId || (requestedEmbeddedId && !usedEmbeddedIds.includes(requestedEmbeddedId) ? requestedEmbeddedId : '');
+        const safeExistingEmbeddedId = existingEmbeddedId && /^[a-z0-9_-]+$/i.test(existingEmbeddedId) && !usedEmbeddedIds.includes(existingEmbeddedId) ? existingEmbeddedId : '';
+        const safeRequestedEmbeddedId = /^bg-custom-[a-z0-9-]+$/i.test(requestedEmbeddedId) && !usedEmbeddedIds.includes(requestedEmbeddedId) ? requestedEmbeddedId : '';
+        const preferredEmbeddedId = safeExistingEmbeddedId || safeRequestedEmbeddedId;
         const embeddedId = preferredEmbeddedId || esdsUniqueId('bg-embedded-' + slugify(palette.id || palette.name || 'palette'), usedEmbeddedIds);
         palette.backgroundAsset = { ...embeddedBackgroundAsset, id: embeddedId,
           createdAt: existingPalette?.backgroundAsset?.createdAt || embeddedBackgroundAsset.createdAt || importedAt,
