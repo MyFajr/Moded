@@ -68,10 +68,13 @@ function descendantIds(data, kind, id) {
   return ids;
 }
 
-function makeFallback(data, kind) {
+function makeFallback(data, kind, excludeIds = null) {
   const list = categoryArray(data, kind);
   const name = fallbackNameFor(kind);
-  const existing = list.find(node => node.name === name && !node.parentId);
+  const excluded = excludeIds instanceof Set ? excludeIds : new Set();
+  // Never return a category that this very operation is about to delete,
+  // otherwise items are moved into the doomed node and left dangling.
+  const existing = list.find(node => node.name === name && !node.parentId && !excluded.has(node.id));
   if (existing) return existing;
   const ids = new Set(list.map(node => node.id));
   const createdAt = new Date().toISOString();
@@ -386,7 +389,7 @@ function deleteCategory(data, kind, id, options = {}) {
   const itemPolicy = options.items || 'move';
   if (!['promote', 'cascade'].includes(childPolicy)) throw new Error('Неизвестная политика подкатегорий.');
   if (!['move', 'delete'].includes(itemPolicy)) throw new Error('Неизвестная политика элементов.');
-  const fallback = itemPolicy === 'move' ? makeFallback(data, kind) : null;
+  const fallback = itemPolicy === 'move' ? makeFallback(data, kind, subtree) : null;
   const affected = (data[itemKey] || []).filter(item => subtree.has(item.categoryId));
   if (itemPolicy === 'delete') {
     const removedIds = new Set(affected.map(item => item.id));
