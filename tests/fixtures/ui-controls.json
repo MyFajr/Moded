@@ -1,6 +1,5 @@
 {
   "version": 1,
-  "androidStatusDefault": "NOT_TESTED",
   "controls": [
     {
       "controlId": "background.bulk.clear",
@@ -78,6 +77,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "category.delete-cascade",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "category.delete-preserve-items",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -98,12 +102,32 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "category.row.create-child",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.delete",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "category.row.move-down",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "category.row.move-into",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "category.row.move-up",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.rename",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -118,7 +142,32 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "clipboard.copy-css-classes",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "clipboard.copy-properties",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "clipboard.copy-short-classes",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "combo.favorite",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "favorite.open",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "favorite.remove",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -133,6 +182,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "item.delete",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "item.favorite",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -143,7 +197,32 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "item.move",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "item.preview-apply",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "item.rename",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "library-preview.apply",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library-preview.next",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library-preview.prev",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -204,6 +283,21 @@
     },
     {
       "controlId": "library.tab.palettes",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "modal.back",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "modal.cancel",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "modal.close",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
