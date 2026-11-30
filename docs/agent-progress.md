@@ -1,7 +1,7 @@
 # Agent progress
 
 - **Branch:** fix/esds-ui-audit-category-order-and-baseline
-- **HEAD:** pending
+- **HEAD:** d3b6145
 - **Status:** final UI verification cycle (no Android claim)
 
 ## Done this cycle
