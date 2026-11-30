@@ -2592,6 +2592,60 @@ class DesignStudioModal extends Modal {
       modal.open();
     });
   }
+  openItemMenu(anchorEl, actions) {
+    const existing = document.querySelector('.esds-style-menu-popover');
+    if (existing) existing.remove();
+    const pop = document.body.createDiv({ cls: 'esds-style-menu-popover' });
+    const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { bottom: 8, left: 8 };
+    pop.style.position = 'fixed';
+    pop.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 180)}px`;
+    pop.style.left = `${Math.max(8, Math.min(rect.left - 60, window.innerWidth - 190))}px`;
+    pop.style.zIndex = '10000';
+    actions.forEach(entry => {
+      const [text, cls, fn] = entry;
+      const btn = pop.createEl('button', { cls: `esds-menu-item ${cls || ''}`, text, attr: { type: 'button' } });
+      btn.addEventListener('click', () => { pop.remove(); fn(); });
+    });
+    const close = (ev) => {
+      if (!pop.contains(ev.target) && ev.target !== anchorEl) {
+        pop.remove();
+        document.removeEventListener('pointerdown', close, true);
+      }
+    };
+    setTimeout(() => document.addEventListener('pointerdown', close, true), 0);
+  }
+  openCategoryMenu(categoryKind, categoryId, anchorEl) {
+    const category = this.getCategoryById(categoryKind, categoryId);
+    if (!category) { new Notice('Категория не найдена.'); return; }
+    const actions = [
+      ['✚ Подкатегория…', '', async () => {
+        const name = await promptText(this.app, { title: 'Новая подкатегория', description: 'Вложена в «' + category.name + '».', placeholder: 'Название подкатегории', submitLabel: 'Создать' });
+        if (!name || !name.trim()) return;
+        const created = await this.createCategoryIn(categoryKind, name, category.id);
+        if (created) this.render();
+      }],
+      ['✏ Переименовать…', '', async () => {
+        if (category.protected) { new Notice('Стандартная категория защищена и не переименовывается.'); return; }
+        const name = await promptText(this.app, { title: 'Переименование категории', description: 'Категория: ' + category.name, value: category.name, placeholder: 'Новое название категории', submitLabel: 'Переименовать' });
+        if (!name || !name.trim()) return;
+        if (await this.renameCategoryById(categoryKind, category.id, name)) this.render();
+      }],
+      ['↳ Переместить…', '', () => {
+        if (category.protected) { new Notice('Стандартная категория защищена от перемещения.'); return; }
+        this.openMoveCategoryMenu(categoryKind, category.id, anchorEl);
+      }],
+      ['▤ Управление категориями', '', () => this.openCategoryManager(categoryKind)],
+      ['🗑 Удалить…', 'esds-menu-danger', async () => {
+        if (category.protected) { new Notice('Стандартная категория защищена и не удаляется.'); return; }
+        const policy = await this.confirmDeleteCategory(categoryKind, category.id);
+        if (policy && await this.deleteCategoryById(categoryKind, category.id, policy)) this.render();
+      }]
+    ];
+    this.openItemMenu(anchorEl, actions);
+  }
+  openPaletteCategoryMenu(categoryId, anchorEl) {
+    this.openCategoryMenu('palettes', categoryId, anchorEl);
+  }
   openMoveCategoryMenu(categoryKind, categoryId, anchorEl) {
     const category = this.getCategoryById(categoryKind, categoryId);
     if (!category) return;
@@ -4010,21 +4064,25 @@ class DesignStudioModal extends Modal {
     const list = parent.createDiv({ cls: 'esds-block-template-list' });
     const byCategory = new Map();
     allStyles.forEach(style => {
-      const catName = style.category || 'Мои стили';
-      if (!byCategory.has(catName)) byCategory.set(catName, []);
-      byCategory.get(catName).push(style);
+      const catId = this.categoryIdForItem('blockStyles', style);
+      if (!byCategory.has(catId)) byCategory.set(catId, []);
+      byCategory.get(catId).push(style);
     });
-    const orderedNames = [];
-    categories.forEach(category => { if (byCategory.has(category.name)) orderedNames.push(category.name); });
-    byCategory.forEach((_, name) => { if (!orderedNames.includes(name)) orderedNames.push(name); });
+    const orderedIds = [];
+    categories.forEach(category => { if (byCategory.has(category.id)) orderedIds.push(category.id); });
+    byCategory.forEach((_, id) => { if (id && !orderedIds.includes(id)) orderedIds.push(id); });
+    if (byCategory.has('')) orderedIds.push('');
 
-    orderedNames.forEach(catName => {
-      const styles = byCategory.get(catName) || [];
+    orderedIds.forEach(catId => {
+      const styles = byCategory.get(catId) || [];
+      const categoryMeta = catId ? categories.find(category => category.id === catId) : null;
       const group = list.createDiv({ cls: 'esds-block-template-group' });
       const categoryHeading = group.createDiv({ cls: 'esds-block-style-divider' });
-      categoryHeading.createSpan({ cls: 'esds-block-style-name', text: catName });
-      const categoryMenu = categoryHeading.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu esds-block-category-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией' } });
-      categoryMenu.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this.openCategoryMenu('blockStyles', catName, categoryMenu); });
+      categoryHeading.createSpan({ cls: 'esds-block-style-name', text: categoryMeta ? categoryMeta.name : 'Без категории' });
+      if (categoryMeta) {
+        const categoryMenu = categoryHeading.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu esds-block-category-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией' } });
+        categoryMenu.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this.openCategoryMenu('blockStyles', categoryMeta.id, categoryMenu); });
+      }
       styles.forEach(block => {
         const itemGroup = group.createDiv({ cls: 'esds-block-style-item' });
         const itemHeading = itemGroup.createDiv({ cls: 'esds-block-style-divider' });
@@ -4598,11 +4656,11 @@ class DesignStudioModal extends Modal {
     const directoryOffset = view.getUint32(eocd + 16, true);
     const commentLength = view.getUint16(eocd + 20, true);
     if (eocd + 22 + commentLength > bytes.length) throw new Error('Повреждён комментарий конца ZIP-архива.');
-    if (diskNumber !== 0 || centralDisk !== 0 || entriesOnDisk !== count) {
-      throw new Error('Многотомные ZIP-архивы не поддерживаются.');
-    }
     if (count === 0xffff || entriesOnDisk === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {
       throw new Error('ZIP64 не поддерживается этим импортёром. Пересоздай архив в обычном ZIP-формате.');
+    }
+    if (diskNumber !== 0 || centralDisk !== 0 || entriesOnDisk !== count) {
+      throw new Error('Многотомные ZIP-архивы не поддерживаются.');
     }
     if (directoryOffset + directorySize > eocd || directoryOffset > bytes.length) {
       throw new Error('Центральный каталог ZIP выходит за границы архива.');

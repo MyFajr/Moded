@@ -440,3 +440,32 @@ test('production main.js embeds the exact tested category model', () => {
   assert.equal(embedded, cleanModel.trim());
   assert.equal(mainSource.includes("require('./library-model')"), false);
 });;
+
+
+test('category and item context menus are implemented and addressed by ID', () => {
+  assert.match(mainSource, /  openItemMenu\(anchorEl, actions\) \{/);
+  assert.match(mainSource, /  openCategoryMenu\(categoryKind, categoryId, anchorEl\) \{/);
+  assert.match(mainSource, /  openPaletteCategoryMenu\(categoryId, anchorEl\) \{/);
+  assert.doesNotMatch(mainSource, /this\.openCategoryMenu\('blockStyles', catName, categoryMenu\)/);
+});
+
+test('block styles gallery groups items by categoryId, not by display name', () => {
+  const start = mainSource.indexOf('renderBlocksSection(');
+  assert.notEqual(start, -1);
+  const section = mainSource.slice(start, start + 6000);
+  assert.match(section, /categoryIdForItem\('blockStyles', style\)/);
+  assert.doesNotMatch(section, /const catName = style\.category/);
+  assert.match(section, /openCategoryMenu\('blockStyles', categoryMeta\.id, categoryMenu\)/);
+});
+
+test('ZIP64 markers are rejected before multi-volume entry-count mismatch', () => {
+  const start = mainSource.indexOf('async readPaletteZipEntries(buffer, options = {}) {');
+  assert.notEqual(start, -1);
+  const end = mainSource.indexOf('\n  async pickPaletteZip', start);
+  const method = mainSource.slice(start, end);
+  const zip64 = method.indexOf('if (count === 0xffff || entriesOnDisk === 0xffff || directorySize === 0xffffffff || directoryOffset === 0xffffffff) {');
+  const multi = method.indexOf('if (diskNumber !== 0 || centralDisk !== 0 || entriesOnDisk !== count) {');
+  assert.notEqual(zip64, -1);
+  assert.notEqual(multi, -1);
+  assert.ok(zip64 < multi);
+});
