@@ -2,34 +2,30 @@
 
 **Branch:** `fix/esds-ui-audit-category-order-and-baseline`  
 **Base:** `89d76bb`  
-**Date:** 2026-11-30  
 
-## Status: MAXIMAL WITHOUT PHYSICAL ANDROID
-
-Physical Android / WebView / TalkBack / system file-picker / system clipboard: **BLOCKED / NOT TESTED**.
-
-## Automated results (this environment)
+## Automated results
 
 | Suite | Result |
 |-------|--------|
-| `node --check` main.js + library-model.js | PASS |
-| Unit + component (`node --test tests/*.js tests/unit/*.js tests/component/*.js`) | **90 PASS / 0 FAIL** |
-| Playwright E2E (`npx playwright test`) | **6 PASS / 0 FAIL** |
-| **Total automated** | **96 PASS** |
+| Syntax check | PASS |
+| Unit + component | **107 PASS** |
+| Playwright E2E | **10 PASS** |
+| **Total** | **117 PASS / 0 FAIL** |
 
-## Delivered beyond prior PARTIAL
+## Coverage expanded this cycle
 
-- happy-dom component tests (busy, menu lifecycle, nested stopPropagation)
-- Playwright E2E shell (busy double-click, menu Escape, action IDs, touch min-height)
-- CRUD category/item behavioral unit tests
-- Clipboard contract tests
-- Security path-traversal unit tests
-- Performance smoke tests
-- Control inventory matrix generator (`docs/control-inventory-matrix.json`)
-- CI workflow runs unit+component and Playwright on this branch
+- Persistence save/reload simulation (mutate → JSON → migrate)
+- JSON export/import contract for palette ids
+- Control handler presence for all inventory IDs
+- A11y/keyboard component tests + CSS min-height/focus-visible contracts
+- Playwright: reset/remove async, navigation, keyboard folder, mobile + landscape viewports
+- CRUD, clipboard, ZIP path safety, performance (prior)
 
-## Explicitly not claimed
+## CI
 
-- Physical Android device verification
-- Real Obsidian mobile WebView integration
-- TalkBack / system share sheet / Capacitor file picker on device
+- `.github/workflows/categories-regression.yml` includes this branch and expanded test globs
+- Full Playwright workflow also under `.github/workflows/regression.yml` (may require `workflow` scope on push)
+
+## BLOCKED without physical Android
+
+WebView, Obsidian Mobile, system file picker, system clipboard, TalkBack, real touch/gestures, safe-area, cold-start persistence on device.

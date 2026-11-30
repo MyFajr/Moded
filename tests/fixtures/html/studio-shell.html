@@ -2,19 +2,25 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <title>ESDS UI shell fixture</title>
   <link rel="stylesheet" href="../../../styles.css"/>
-  <style>body{margin:0;font-family:system-ui,sans-serif}#app{max-width:840px;margin:0 auto;padding:12px}</style>
+  <style>
+    body{margin:0;font-family:system-ui,sans-serif;background:#f6f7fb}
+    #app{max-width:840px;margin:0 auto;padding:12px}
+    .esds-style-menu-popover{background:#fff;border:1px solid #ccc;padding:6px;border-radius:8px;min-width:160px}
+    .row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  </style>
 </head>
 <body>
 <div id="app" class="esds-main-content">
   <header class="esds-header"><div class="esds-heading-wrap"><h2>ESDS Fixture</h2></div></header>
-  <div class="esds-quick-actions">
-    <button type="button" class="esds-button esds-btn-amber" data-esds-action="studio.random">✦ Случайное</button>
-    <button type="button" class="esds-button esds-btn-coral" data-esds-action="studio.open-favorites">★ Избранное</button>
-    <button type="button" class="esds-button esds-btn-teal" data-esds-action="studio.open-library">▣ Библиотека</button>
+  <div class="esds-quick-actions row">
+    <button type="button" class="esds-button esds-btn-amber" data-esds-action="studio.random" id="random">✦ Случайное</button>
+    <button type="button" class="esds-button esds-btn-coral" data-esds-action="studio.open-favorites" id="favorites">★ Избранное</button>
+    <button type="button" class="esds-button esds-btn-teal" data-esds-action="studio.open-library" id="library">▣ Библиотека</button>
   </div>
-  <div class="esds-main-footer">
+  <div class="esds-main-footer row">
     <button type="button" class="esds-button esds-btn-violet esds-main-cta" data-esds-action="studio.apply-note" id="apply">✓ Применить к заметке</button>
     <button type="button" class="esds-button esds-btn-amber" data-esds-action="studio.reset-default" id="reset">↺ Применить по умолчанию</button>
     <button type="button" class="esds-button esds-danger esds-btn-outline-coral" data-esds-action="studio.remove-design" id="remove">Убрать оформление</button>
@@ -23,8 +29,12 @@
     <strong>Test category</strong>
     <button type="button" class="esds-icon-btn esds-catalog-folder-menu" data-esds-action="category.menu.open" id="menu-btn" aria-label="Меню">⋯</button>
   </div>
+  <div class="row">
+    <button type="button" class="esds-button esds-btn-quiet" data-esds-action="clipboard.copy-ai-instruction" id="copy">⧉ Copy</button>
+    <input class="esds-text-input" id="search" type="search" placeholder="Поиск" aria-label="Поиск"/>
+  </div>
   <div id="popover-host"></div>
-  <p id="status">idle</p>
+  <p id="status" role="status">idle</p>
 </div>
 <script>
   function esdsRunBusy(button, options, work) {
@@ -41,6 +51,17 @@
       button.removeAttribute('aria-busy');
       button.textContent = originalText;
     });
+  }
+  async function esdsCopyToClipboard(text) {
+    const value = String(text || '');
+    if (!value) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(value);
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
   let openPop = null;
   function dismiss() {
@@ -70,7 +91,12 @@
     item.className = 'esds-menu-item';
     item.setAttribute('data-esds-action', 'menu.item');
     item.textContent = 'Переименовать';
-    item.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); document.getElementById('status').textContent = 'renamed'; dismiss(); });
+    item.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      document.getElementById('status').textContent = 'renamed';
+      dismiss();
+    });
     openPop.appendChild(item);
     document.getElementById('popover-host').appendChild(openPop);
     document.addEventListener('pointerdown', onOutside, true);
@@ -81,6 +107,13 @@
     if (e.target.closest('button')) return;
     document.getElementById('status').textContent = 'folder-open';
   });
+  document.getElementById('folder').addEventListener('keydown', (e) => {
+    if (e.target !== document.getElementById('folder')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      document.getElementById('status').textContent = 'folder-open';
+    }
+  });
   let applyCount = 0;
   document.getElementById('apply').addEventListener('click', () => {
     esdsRunBusy(document.getElementById('apply'), { busyText: 'Применяем…' }, async () => {
@@ -89,6 +122,31 @@
       document.getElementById('status').textContent = 'applied-' + applyCount;
       return true;
     });
+  });
+  document.getElementById('reset').addEventListener('click', () => {
+    esdsRunBusy(document.getElementById('reset'), { busyText: 'Сброс…' }, async () => {
+      document.getElementById('status').textContent = 'reset-done';
+      return true;
+    });
+  });
+  document.getElementById('remove').addEventListener('click', () => {
+    esdsRunBusy(document.getElementById('remove'), { busyText: 'Удаляем…' }, async () => {
+      document.getElementById('status').textContent = 'removed';
+      return true;
+    });
+  });
+  document.getElementById('library').addEventListener('click', () => {
+    document.getElementById('status').textContent = 'view-library';
+  });
+  document.getElementById('favorites').addEventListener('click', () => {
+    document.getElementById('status').textContent = 'view-favorites';
+  });
+  document.getElementById('random').addEventListener('click', () => {
+    document.getElementById('status').textContent = 'randomized';
+  });
+  document.getElementById('copy').addEventListener('click', async () => {
+    const ok = await esdsCopyToClipboard('esds-fixture-text');
+    document.getElementById('status').textContent = ok ? 'copied' : 'copy-failed';
   });
 </script>
 </body>
