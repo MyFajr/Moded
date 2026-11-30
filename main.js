@@ -2144,6 +2144,16 @@ class CategoryManagerModal extends Modal {
     const studio = this.studio;
     const itemKind = this.kind === 'palettes' ? 'palette' : this.kind === 'backgrounds' ? 'background' : 'blockStyle';
     const byId = new Map(list.map(cat => [cat.id, cat]));
+    // Sibling groups by parentId — order arrows must only act within the same parent
+    const siblingsByParent = new Map();
+    for (const cat of list) {
+      const pid = cat.parentId || '';
+      if (!siblingsByParent.has(pid)) siblingsByParent.set(pid, []);
+      siblingsByParent.get(pid).push(cat);
+    }
+    for (const siblings of siblingsByParent.values()) {
+      siblings.sort((a, b) => (a.order || 0) - (b.order || 0));
+    }
     const depthOf = cat => {
       let depth = 0, cursor = cat;
       const visited = new Set([cat.id]);
@@ -2268,10 +2278,18 @@ class CategoryManagerModal extends Modal {
           if (policy && await studio.deleteCategoryById(this.kind, cat.id, policy)) this.render();
         });
       }
-      if (index > 0) {
-        const up = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '↑', attr: { type: 'button', title: 'Выше' } });
+      // Arrows operate only among siblings that share the same parentId
+      const pid = cat.parentId || '';
+      const siblings = siblingsByParent.get(pid) || [];
+      const siblingIndex = siblings.findIndex(s => s.id === cat.id);
+      if (siblingIndex > 0) {
+        const up = buttons.createEl('button', {
+          cls: 'esds-button esds-btn-quiet', text: '↑',
+          attr: { type: 'button', title: 'Выше (в пределах той же родительской категории)', 'data-esds-action': 'category.row.move-up' }
+        });
         up.addEventListener('click', async () => {
-          const currentId = cat.id, siblingId = list[index - 1].id;
+          const currentId = cat.id;
+          const siblingId = siblings[siblingIndex - 1].id;
           const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', data => {
             const nodes = data.categories[this.kind] || [];
             const current = nodes.find(node => node.id === currentId);
@@ -2282,10 +2300,14 @@ class CategoryManagerModal extends Modal {
           if (saved) this.render();
         });
       }
-      if (index < list.length - 1) {
-        const down = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '↓', attr: { type: 'button', title: 'Ниже' } });
+      if (siblingIndex >= 0 && siblingIndex < siblings.length - 1) {
+        const down = buttons.createEl('button', {
+          cls: 'esds-button esds-btn-quiet', text: '↓',
+          attr: { type: 'button', title: 'Ниже (в пределах той же родительской категории)', 'data-esds-action': 'category.row.move-down' }
+        });
         down.addEventListener('click', async () => {
-          const currentId = cat.id, siblingId = list[index + 1].id;
+          const currentId = cat.id;
+          const siblingId = siblings[siblingIndex + 1].id;
           const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', data => {
             const nodes = data.categories[this.kind] || [];
             const current = nodes.find(node => node.id === currentId);
