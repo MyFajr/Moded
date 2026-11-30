@@ -17,7 +17,6 @@ test('model: no blocking protection guards remain in library-model.js', () => {
 });
 
 test('model: built-in default category can be deleted, its items move to fallback', () => {
-  const defaults = { palettes: [{ id: 'mine', name: 'Мои палитры', protected: true, order: 99 }], backgrounds: [], blockStyles: [] };
   const data = {
     schemaVersion: 4,
     deletedDefaults: { palettes: [], backgrounds: [], blockStyles: [] },
@@ -26,9 +25,14 @@ test('model: built-in default category can be deleted, its items move to fallbac
     backgrounds: [], blockStyles: [], favoriteItems: [], favorites: [], recent: []
   };
   const outcome = Model.deleteCategory(data, 'palettes', 'mine', { items: 'move', children: 'promote' });
-  assert.equal(data.categories.palettes.length, 0);
+  // The deleted category is gone and its ID is never reused (TZ v4: no resurrection).
+  assert.equal(data.categories.palettes.some(node => node.id === 'mine'), false);
+  // The last remaining destination is a fresh technical fallback, not a resurrected copy.
+  assert.equal(data.categories.palettes.length, 1);
+  assert.notEqual(data.categories.palettes[0].id, 'mine');
   assert.equal(data.palettes.length, 1, 'items must survive');
-  assert.notEqual(data.palettes[0].categoryId, 'mine');
+  assert.equal(data.palettes[0].categoryId, data.categories.palettes[0].id);
+  assert.equal(outcome.removedCategoryIds.includes('mine'), true);
   assert.equal(outcome.movedItems, 1);
   assert.equal(Model.validateLibraryV4(data).valid, true);
 });
