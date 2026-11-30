@@ -123,9 +123,12 @@ test('retry path takes the classified root item too', () => {
   assert.match(source, /const raw = clone\(item\.palette\);/);
 });
 
-test('palette dependency import is handled by importJson with its own category', () => {
-  // importJson('palette') reads data.background and imports it into backgrounds
-  // with its own categoryId resolution — never the palette's category id.
-  assert.match(source, /const rawBackground = data\.background \|/);
-  assert.match(source, /categoryIdForItem\('backgrounds', \{ \.\.\.rawBackground, categoryId: undefined/);
+test('ZIP palette dependency is embedded and never enters the note-background catalogue', () => {
+  assert.match(source, /backgroundDependencyPolicy: kind==='palette' \\? 'palette-embedded'/);
+  assert.match(source, /const embedPolicy =/);
+  assert.match(source, /embeddedBackgroundAsset = \{/);
+  assert.match(source, /palette\.backgroundAsset = \{/);
+  assert.match(source, /this\.resolvePaletteBackground\(palette\)/);
+  assert.match(source, /skippedStandaloneBackgrounds\+\+/);
+  assert.match(source, /Самостоятельных фонов \(будут пропущены\)/);
 });
