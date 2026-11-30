@@ -52,6 +52,8 @@ function repairPaletteBackgroundLinks(data, options = {}) {
   let repaired = 0;
   for (const item of Array.isArray(data.palettes) ? data.palettes : []) {
     if (!item || typeof item !== 'object') continue;
+    // Palette-owned assets are independent from the global note-background library.
+    if (item.backgroundAsset && typeof item.backgroundAsset === 'object' && (item.backgroundAsset.light || item.backgroundAsset.dark)) continue;
     if (typeof item.defaultBackground !== 'string' || !item.defaultBackground) continue;
     if (backgroundIds.has(item.defaultBackground)) continue;
     const replacement = builtinIds.length ? builtinIds[0] : firstSurvivor;
@@ -1490,6 +1492,25 @@ function normalizeSingleModePalette(raw) {
   return palette;
 }
 
+function makePaletteEmbeddedBackgroundCss(palette) {
+  const asset = palette && palette.backgroundAsset;
+  if (!palette || !asset || typeof asset !== 'object' || !palette.id || !asset.id
+    || !/^[a-z0-9_-]+$/i.test(String(palette.id)) || !/^[a-z0-9_-]+$/i.test(String(asset.id))
+    || !safeCssBackground(asset.light) || !safeCssBackground(asset.dark || asset.light)) return '';
+  const paletteClass = 'esds-palette-' + palette.id;
+  const backgroundClass = asset.id;
+  const light = asset.light;
+  const dark = asset.dark || asset.light;
+  const fg = isHexColor(asset.textColor) ? colorToHex(asset.textColor) : '#302d31';
+  const darkFg = isHexColor(asset.darkTextColor) ? colorToHex(asset.darkTextColor) : '#e9eaf0';
+  const lightSelector = `.markdown-preview-view.esds-note.${paletteClass}.${backgroundClass},.markdown-source-view.esds-note.${paletteClass}.${backgroundClass}`;
+  const darkSelector = `body.theme-dark .markdown-preview-view.esds-note.${paletteClass}.${backgroundClass},body.theme-dark .markdown-source-view.esds-note.${paletteClass}.${backgroundClass}`;
+  const headings = '.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h1,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h2,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h3,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h4,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h5,.markdown-preview-view.esds-note.' + paletteClass + '.' + backgroundClass + ' h6';
+  return lightSelector + '{--note-background:' + light + ';--esds-bg-fg:' + fg + ';--text-normal:' + fg + ';color:' + fg + ';}\\n'
+    + darkSelector + '{--note-background:' + dark + ';--esds-bg-fg:' + darkFg + ';--text-normal:' + darkFg + ';color:' + darkFg + ';}\\n'
+    + headings + '{color:var(--esds-heading,var(--esds-bg-fg));}';
+}
+
 function makePaletteCss(palette) {
   const cls = `esds-palette-${palette.id}`;
   const roles = normalizeSingleModePalette(palette).roles || {};
@@ -1928,7 +1949,7 @@ class LibraryItemPreviewModal extends Modal {
     if (!item) return;
     const s = this.studio;
     const palette = this.kind === 'palette' ? item : s.selectedPalette;
-    const background = this.kind === 'background' ? item : (this.kind === 'palette' ? (s.findBackground(item.defaultBackground) || s.findBackground(BUILTIN_BACKGROUND_IDS[0]) || s.selectedBackground) : s.selectedBackground);
+    const background = this.kind === 'background' ? item : (this.kind === 'palette' ? (s.resolvePaletteBackground(item) || s.selectedBackground) : s.selectedBackground);
     const block = this.kind === 'blockStyle' ? item : s.getPreferredBlockStyle(palette);
     const name = item.name || item.label || 'Элемент оформления';
 
@@ -2078,12 +2099,23 @@ class PaletteBuilderModal extends Modal {
     linkedDesign.createEl('p', { cls: 'esds-section-note', text: 'Палитра задаёт согласованную систему цветов, оформление блоков и рамки. При смене палитры весь связанный дизайн обновляется автоматически.' });
     linkedDesign.createEl('label', { text: 'Фон по умолчанию' });
     this.defaultBackgroundSelect = linkedDesign.createEl('select', { cls: 'esds-select' });
+    const embeddedBackgroundOption = '__esds_palette_embedded__';
+    if (this.base.backgroundAsset && typeof this.base.backgroundAsset === 'object') {
+      const embeddedOption = this.defaultBackgroundSelect.createEl('option', { text: 'Встроенный фон палитры · ' + (this.base.backgroundAsset.name || this.base.backgroundAsset.label || 'Без названия'), attr: { value: embeddedBackgroundOption } });
+      embeddedOption.selected = true;
+    }
     this.studio.allBackgrounds().forEach(bg => {
       const option = this.defaultBackgroundSelect.createEl('option', { text: bg.label || bg.name, attr: { value: bg.id } });
-      if (bg.id === (this.base.defaultBackground || this.studio.selectedBackground.id)) option.selected = true;
+      if (!this.base.backgroundAsset && bg.id === (this.base.defaultBackground || this.studio.selectedBackground.id)) option.selected = true;
     });
     let refreshLinkedPreview = () => {};
-    this.defaultBackgroundSelect.addEventListener('change', () => { this.base.defaultBackground = this.defaultBackgroundSelect.value; refreshLinkedPreview(); });
+    this.defaultBackgroundSelect.addEventListener('change', () => {
+      if (this.defaultBackgroundSelect.value !== embeddedBackgroundOption) {
+        this.base.defaultBackground = this.defaultBackgroundSelect.value;
+        if (this.base.backgroundAsset) delete this.base.backgroundAsset;
+      }
+      refreshLinkedPreview();
+    });
 
     const singleModeNote = body.createDiv({ cls: 'esds-palette-frame-mode esds-palette-frame-mode-info' });
     singleModeNote.createEl('strong', { text: 'Единая цветовая схема палитры' });
@@ -2171,7 +2203,9 @@ class PaletteBuilderModal extends Modal {
     previewWrap.createEl('strong', { text: 'Предпросмотр всей заметки и блоков' });
     this.palettePreview = previewWrap.createDiv({ cls: 'esds-preview esds-inline-theme' });
     refreshLinkedPreview = () => {
-      const bg = this.studio.findBackground(this.defaultBackgroundSelect.value) || this.studio.selectedBackground;
+      const bg = this.defaultBackgroundSelect.value === '__esds_palette_embedded__'
+        ? (this.studio.resolvePaletteBackground(this.base) || this.studio.selectedBackground)
+        : (this.studio.findBackground(this.defaultBackgroundSelect.value) || this.studio.selectedBackground);
       const blocks = this.studio.findBlockStyle(this.base.defaultBlocks) || this.studio.getPreferredBlockStyle(this.base);
       this.palettePreview.className = `esds-preview esds-inline-theme ${this.base.id} esds-palette-${this.base.id} ${bg.id} esds-frames-from-palette`;
       this.studio.setPreviewTheme(this.palettePreview, this.base, bg, blocks);
@@ -2223,7 +2257,13 @@ class PaletteBuilderModal extends Modal {
       const finalName = esdsUniqueName(name, paletteItems.filter(item => !this.existing || item.id !== this.existing.id).map(item => item.name), 100);
       palette.name = finalName; palette.mood = palette.mood || 'Пользовательская палитра'; palette.description = palette.description || 'Создана в English Study Design Studio.';
       if (!this.existing) palette.id = esdsUniqueId(`user-${slugify(finalName)}`, paletteItems.map(item => item.id));
-      palette.defaultBackground = this.defaultBackgroundSelect.value || palette.defaultBackground || this.studio.selectedBackground.id;
+      if (this.defaultBackgroundSelect.value === '__esds_palette_embedded__' && palette.backgroundAsset) {
+        palette.backgroundAsset = clone(palette.backgroundAsset);
+        palette.defaultBackground = palette.backgroundAsset.id;
+      } else {
+        if (palette.backgroundAsset) delete palette.backgroundAsset;
+        palette.defaultBackground = this.defaultBackgroundSelect.value || palette.defaultBackground || this.studio.selectedBackground.id;
+      }
       // The palette stores its recommended base block preset; it is selected automatically.
       palette.defaultBlocks = palette.defaultBlocks || this.studio.selectedBlocks.id;
       palette.roles = { ...(palette.roles || {}) };
@@ -2250,7 +2290,7 @@ class PaletteBuilderModal extends Modal {
       }, { render: false });
       if (!saved) return false;
       this.studio.selectedPalette = this.studio.findPalette(palette.id) || palette;
-      this.studio.selectedBackground = this.studio.findBackground(palette.defaultBackground) || BACKGROUNDS[0];
+      this.studio.selectedBackground = this.studio.resolvePaletteBackground(palette) || BACKGROUNDS[0];
       this.studio.selectedBlocks = this.studio.getPreferredBlockStyle(palette);
       this.studio.backgroundOverridden = false;
       this.studio.activeView = 'studio';
@@ -2652,6 +2692,16 @@ class DesignStudioModal extends Modal {
   }
   findPalette(id) { return this.allPalettes().find(item => item.id === id); }
   findBackground(id) { return this.allBackgrounds().find(item => item.id === id); }
+  resolvePaletteBackground(palette) {
+    if (!palette || typeof palette !== 'object') return null;
+    const asset = palette.backgroundAsset;
+    if (asset && typeof asset === 'object' && safeCssBackground(asset.light) && safeCssBackground(asset.dark || asset.light)) {
+      return { ...asset, id: String(asset.id || palette.defaultBackground || ('bg-embedded-' + slugify(palette.id || palette.name || 'palette'))),
+        name: String(asset.name || asset.label || 'Встроенный фон палитры'), label: String(asset.label || asset.name || 'Встроенный фон палитры'),
+        source: 'embedded', embedded: true };
+    }
+    return this.findBackground(palette.defaultBackground) || null;
+  }
   findBlockStyle(id) { return this.allBlockStyles().find(item => item.id === id); }
   getCategories(kind) {
     const fallback = Array.isArray(DEFAULT_CATEGORIES[kind]) ? DEFAULT_CATEGORIES[kind] : [];
@@ -3023,7 +3073,7 @@ class DesignStudioModal extends Modal {
     const bgClass = classes.find(item => this.findBackground(item));
     const bg = bgClass ? this.findBackground(bgClass) : null;
     if (bg) this.selectedBackground = bg;
-    else if (p) this.selectedBackground = this.findBackground(p.defaultBackground) || this.selectedBackground || BACKGROUNDS[0];
+    else if (p) this.selectedBackground = this.resolvePaletteBackground(p) || this.selectedBackground || BACKGROUNDS[0];
     this.backgroundOverridden = !!(p && bg && bg.id !== p.defaultBackground);
     // Subject/content profiles are intentionally not part of the current workflow.
     this.selectedProfile = CONTENT_PROFILES[0];
@@ -3431,7 +3481,7 @@ class DesignStudioModal extends Modal {
     const fallbackPalette = PALETTES[0];
     const palette = kind === 'palette' ? item : (this.selectedPalette || fallbackPalette);
     const background = kind === 'palette'
-      ? (this.findBackground(item.defaultBackground) || BACKGROUNDS[0])
+      ? (this.resolvePaletteBackground(item) || BACKGROUNDS[0])
       : (kind === 'background' ? item : (this.selectedBackground || BACKGROUNDS[0]));
     const block = kind === 'blockStyle'
       ? item
@@ -3461,7 +3511,7 @@ class DesignStudioModal extends Modal {
   }
   renderComboThumbnail(parent, combo) {
     const palette = this.findPalette(combo.paletteId) || PALETTES[0];
-    const background = this.findBackground(combo.backgroundId) || this.findBackground(palette.defaultBackground) || BACKGROUNDS[0];
+    const background = this.findBackground(combo.backgroundId) || this.resolvePaletteBackground(palette) || BACKGROUNDS[0];
     const thumb = parent.createDiv({ cls: `esds-combo-thumb esds-preview ${palette.id} esds-palette-${palette.id} ${background.id} esds-frames-from-palette` });
     const note = thumb.createDiv({ cls: 'esds-combo-thumb-note' });
     note.createEl('strong', { cls: 'esds-combo-thumb-heading', text: 'Термин' });
@@ -3670,7 +3720,7 @@ class DesignStudioModal extends Modal {
     });
     const categoryId = this.categoryIdForItem('palettes', palette);
     const category = this.getCategoryById('palettes', categoryId);
-    const background = this.findBackground(palette.defaultBackground) || this.findBackground(BUILTIN_BACKGROUND_IDS[0]) || this.selectedBackground || BACKGROUNDS[0];
+    const background = this.resolvePaletteBackground(palette) || this.selectedBackground || BACKGROUNDS[0];
     const block = this.getPreferredBlockStyle(palette);
     const thumbnail = card.createDiv({
       cls: 'esds-palette-rich-sample esds-preview ' + palette.id + ' esds-palette-' + palette.id + ' ' + (background.id || '') + ' esds-frames-from-palette',
@@ -3731,7 +3781,7 @@ class DesignStudioModal extends Modal {
     const arrayKey = kind === 'palette' ? 'palettes' : kind === 'background' ? 'backgrounds' : 'blockStyles';
     const userOwned = (this.plugin.userData[arrayKey] || []).some(entry => entry.id === item.id);
     const palette = kind === 'palette' ? item : this.selectedPalette;
-    const background = kind === 'background' ? item : (kind === 'palette' ? (this.findBackground(item.defaultBackground) || this.findBackground(BUILTIN_BACKGROUND_IDS[0]) || this.selectedBackground) : this.selectedBackground);
+    const background = kind === 'background' ? item : (kind === 'palette' ? (this.resolvePaletteBackground(item) || this.selectedBackground) : this.selectedBackground);
     const block = kind === 'blockStyle' ? item : this.getPreferredBlockStyle(palette);
     const isSelectedForBulk = userOwned && this.bulkMode && this.bulkSelection.has(kind + ':' + item.id);
     const card = parent.createDiv({ cls: 'esds-library-catalog-card esds-library-catalog-' + kind + (isSelectedForBulk ? ' is-bulk-selected' : '') });
@@ -4699,7 +4749,7 @@ class DesignStudioModal extends Modal {
   }
   selectPalette(p, rerender = true) {
     this.selectedPalette = p;
-    this.selectedBackground = this.findBackground(p.defaultBackground) || this.selectedBackground || BACKGROUNDS[0];
+    this.selectedBackground = this.resolvePaletteBackground(p) || this.selectedBackground || BACKGROUNDS[0];
     // Always switch block geometry/spacing to this palette's authored default.
     // This prevents a previous palette's block design from leaking into the new one.
     this.selectedBlocks = this.getPreferredBlockStyle(p);
@@ -4715,7 +4765,7 @@ class DesignStudioModal extends Modal {
   openPreview() { new PreviewModal(this.app, this).open(); }
   randomize() {
     const palettes = this.allPalettes(); const p = palettes[Math.floor(Math.random()*palettes.length)];
-    this.selectedPalette = p; this.selectedBackground = this.findBackground(p.defaultBackground) || this.selectedBackground || BACKGROUNDS[0];
+    this.selectedPalette = p; this.selectedBackground = this.resolvePaletteBackground(p) || this.selectedBackground || BACKGROUNDS[0];
     this.selectedBlocks = this.getPreferredBlockStyle(p);
     this.frameSource = 'palette'; this.backgroundOverridden = false; this.activeView = 'studio'; this.render();
   }
@@ -4728,7 +4778,7 @@ class DesignStudioModal extends Modal {
   }
   loadCombo(combo) {
     const p = this.findPalette(combo.paletteId) || PALETTES[0]; this.selectedPalette = p;
-    this.selectedBackground = this.findBackground(combo.backgroundId) || this.findBackground(p.defaultBackground) || BACKGROUNDS[0];
+    this.selectedBackground = this.findBackground(combo.backgroundId) || this.resolvePaletteBackground(p) || BACKGROUNDS[0];
     this.selectedBlocks = this.findBlockStyle(combo.blocksId) || this.findBlockStyle(p.defaultBlocks) || BUILTIN_BLOCK_STYLES[0];
     this.frameSource = 'palette';
     this.backgroundOverridden = this.selectedBackground.id !== p.defaultBackground; this.activeView = 'studio'; this.render(); this.openPreview();
@@ -5328,7 +5378,7 @@ class DesignStudioModal extends Modal {
               root.createEl('h2', { text: 'Предпросмотр импорта ZIP' });
               root.createEl('p', { text: 'Архив: ' + file.name });
               const stats = root.createDiv({ cls: 'esds-zip-import-preview-stats' });
-              [['Палитр к импорту', candidates.filter(item => item.kind === 'palette').length], ['Фонов к импорту', candidates.filter(item => item.kind === 'background').length], ['ZIP внутри архива', entries.zipCount || nestedCategoryNames.size], ['Категорий', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Неизвестных форматов', unknownFiles.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
+              [['Палитр к импорту', candidates.filter(item => item.kind === 'palette').length], ['Самостоятельных фонов (будут пропущены)', candidates.filter(item => item.kind === 'background').length], ['ZIP внутри архива', entries.zipCount || nestedCategoryNames.size], ['Категорий', nestedCategoryNames.size], ['Некорректных JSON', invalid.length], ['Неизвестных форматов', unknownFiles.length], ['Возможных дубликатов', duplicateCount]].forEach(([label, value]) => {
                 const card = stats.createDiv(); card.createEl('strong', { text: String(value) }); card.createEl('small', { text: label });
               });
               if (nestedCategoryNames.size) root.createEl('p', { text: 'Вложенные ZIP создадут категории: ' + Array.from(nestedCategoryNames).join(', ') });
@@ -5446,9 +5496,17 @@ class DesignStudioModal extends Modal {
             return { name: leafName, id: parentId };
           };
 
+          let skippedStandaloneBackgrounds = 0;
+          let embeddedDependenciesSaved = 0;
           for (let i=0;i<candidates.length;i++) {
             if (cancelled) { skipped += candidates.length-i; break; }
             const item=candidates[i], kind=item.kind || 'palette';
+            if (kind === 'background') {
+              skippedStandaloneBackgrounds++;
+              skipped++;
+              progressModal.update(i+1,candidates.length,'Пропущен самостоятельный фон: '+(item.palette && (item.palette.name || item.palette.label) || item.source || ''));
+              continue;
+            }
             const itemBefore=clone(this.plugin.userData);
             const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
             const oldId=String(item.palette.id || '');
@@ -5508,15 +5566,14 @@ class DesignStudioModal extends Modal {
               } else {
                 if(duplicate && duplicateRule==='replace' && kind==='palette') {
                   imported.id=duplicate.id; imported.name=duplicate.name; imported.category=target.name; imported.categoryId=target.id;
-                  const list=this.plugin.userData.palettes||[], idx=list.findIndex(entry=>entry.id===duplicate.id);
-                  if(idx>=0)list.splice(idx,1);
+                  // Keep the existing record so importJson can preserve the palette-owned asset ID.
                 } else if(duplicate) {
                   const names=itemArray(kind).map(entry=>entry.name||entry.label||'');
                   const finalName=esdsUniqueName(oldName,names,100);
                   imported.name=finalName; imported.label=finalName;
                   imported.id=esdsUniqueId((kind==='background'?'bg-custom-':'user-')+slugify(finalName),itemArray(kind).map(entry=>entry.id).filter(Boolean));
                 }
-                await this.importJson(kind,payload,{batch:true});
+                await this.importJson(kind,payload,{batch:true, backgroundDependencyPolicy: kind==='palette' ? 'palette-embedded' : undefined});
                 const verifiedItem=itemArray(kind).find(entry=>String(entry.name || entry.label || '')===String(imported.name || imported.label || oldName) && String(entry.categoryId || '') === String(target.id));
                 if(!verifiedItem) throw new Error('Импорт не добавил элемент в целевую категорию: '+oldName);
                 if(duplicate && duplicateRule==='replace' && kind==='palette') verifiedItem.id=duplicate.id;
@@ -5525,6 +5582,7 @@ class DesignStudioModal extends Modal {
                 while(pathNode && pathGuard++<32){verifiedPath.unshift(pathNode.name);pathNode=pathNode.parentId?this.getCategoryById(categoryKindOf(kind),pathNode.parentId):null;}
                 verifiedItem.categoryId=target.id;
                 verificationTargets.push({kind,id:String(verifiedItem.id || ''),name:String(verifiedItem.name || verifiedItem.label || oldName),category:target.name,categoryId:target.id,categoryPath:verifiedPath.join('/')});
+                if (kind === 'palette' && verifiedItem.backgroundAsset) embeddedDependenciesSaved++;
                 if(duplicate && duplicateRule==='replace') replaced++;
               }
               successes++;
@@ -5617,6 +5675,7 @@ class DesignStudioModal extends Modal {
               const partial=!cancelled&&successes<candidates.length;
               root.createEl('h2',{text:cancelled?'Импорт отменён':(partial?'Импорт завершён частично':'Импорт завершён')});
               root.createEl('p',{text:'Успешно: '+successes+' · пропущено: '+skipped+' · ошибок: '+(errors.length+invalid.length)+' · неизвестных форматов: '+unknownFiles.length+' · заменено: '+replaced});
+              root.createEl('p',{text:'Встроенных фонов палитр: '+embeddedDependenciesSaved+' · самостоятельных фонов не добавлено в «Фоны заметки»: '+skippedStandaloneBackgrounds});
               root.createEl('p',{text:'Длительность: '+Math.max(0,Math.round((report&&report.durationMs||Date.now()-importStartedAt)/1000))+' сек. · импортировано элементов: '+candidates.length});
               if(errors.length||invalid.length||unknownFiles.length){
                 const details=root.createEl('details');details.createEl('summary',{text:'Журнал ошибок и форматов ('+(errors.length+invalid.length+unknownFiles.length)+')'});
@@ -5670,6 +5729,7 @@ class DesignStudioModal extends Modal {
                     const oneBefore = clone(studio.plugin.userData);
                     try {
                       const kind = item.kind || 'palette';
+                      if (kind === 'background') { skippedStandaloneBackgrounds++; continue; }
                       const categoryKind = kind === 'background' ? 'backgrounds' : 'palettes';
                       const importedCategoryPath = esdsNormalizeZipCategoryPath(item.category, destinationPath, String(destinationPath || '').split('/').pop());
                       let targetSpec;
@@ -5698,7 +5758,7 @@ class DesignStudioModal extends Modal {
                         raw.category = target.name; raw.categoryId = target.id; payload.palette = raw;
                       }
                       const beforeIds = new Set((kind === 'background' ? oneBefore.backgrounds : oneBefore.palettes).map(entry => String(entry.id || '')));
-                      await studio.importJson(kind, payload, { batch: true });
+                      await studio.importJson(kind, payload, { batch: true, backgroundDependencyPolicy: kind === 'palette' ? 'palette-embedded' : undefined });
                       const afterItems = kind === 'background' ? (studio.plugin.userData.backgrounds || []) : (studio.plugin.userData.palettes || []);
                       const inserted = afterItems.find(entry =>
                         String(entry.categoryId || '') === String(target.id) &&
@@ -5845,11 +5905,11 @@ class DesignStudioModal extends Modal {
     if (itemKind === 'palette') {
       const palette = normalizeSingleModePalette(item);
       const payload = { schemaVersion: 5, type: 'esds-palette', palette };
-      const background = this.findBackground(palette.defaultBackground);
+      const background = palette.backgroundAsset || this.findBackground(palette.defaultBackground);
+      if (palette.backgroundAsset) delete palette.backgroundAsset;
       const blockStyle = this.findBlockStyle(palette.defaultBlocks);
-      // Built-in backgrounds are shipped in styles.css; custom backgrounds must
-      // travel with the palette so ZIP import never substitutes the ivory default.
-      if (background && background.source === 'user' && background.light) payload.background = clone(background);
+      // Built-in backgrounds ship with styles.css; custom/embedded dependencies travel with the palette export.
+      if (background && (background.source === 'user' || background.source === 'embedded' || background.embedded === true) && background.light) payload.background = clone(background);
       if (blockStyle) payload.blockStyle = clone(normalizeBlockStyle(blockStyle));
       return payload;
     }
@@ -6257,7 +6317,7 @@ class DesignStudioModal extends Modal {
         return restored.blockStyles.some(item => item.id === entry.id) || BUILTIN_BLOCK_STYLES.some(item => item.id === entry.id);
       });
       restored.palettes.forEach(p => {
-        if (!restored.backgrounds.some(bg => bg.id === p.defaultBackground) && !BACKGROUNDS.some(bg => bg.id === p.defaultBackground)) p.defaultBackground = BACKGROUNDS[0].id;
+        if (!p.backgroundAsset && !restored.backgrounds.some(bg => bg.id === p.defaultBackground) && !BACKGROUNDS.some(bg => bg.id === p.defaultBackground)) p.defaultBackground = BACKGROUNDS[0].id;
         if (!restored.blockStyles.some(b => b.id === p.defaultBlocks) && !BUILTIN_BLOCK_STYLES.some(b => b.id === p.defaultBlocks)) p.defaultBlocks = BUILTIN_BLOCK_STYLES[0].id;
       });
       const saved = await this.plugin.mutateLibrary('Восстановление библиотеки', data => {
@@ -6267,7 +6327,7 @@ class DesignStudioModal extends Modal {
       if (!saved) throw new Error('Восстановление не сохранено. Исходная библиотека оставлена без изменений.');
       this.plugin.refreshGeneratedStyles();
       this.selectedPalette = this.findPalette(restored.palettes[0]?.id) || PALETTES[0];
-      this.selectedBackground = this.findBackground(this.selectedPalette.defaultBackground) || BACKGROUNDS[0];
+      this.selectedBackground = this.resolvePaletteBackground(this.selectedPalette) || BACKGROUNDS[0];
       this.selectedBlocks = this.getPreferredBlockStyle(this.selectedPalette);
       this.backgroundOverridden = false;
       this.activeView = 'studio'; this.activeSection = 'palette'; this.render();
@@ -6284,8 +6344,11 @@ class DesignStudioModal extends Modal {
       // A complete palette export may carry its own background and block style.
       // Import these dependencies before resolving the palette defaults; otherwise
       // unknown IDs silently fall back to the currently selected (often ivory) background.
-      const rawBackground = data.background || (data.items && data.items.background) || p.background || null;
+      const rawBackground = data.background || (data.items && data.items.background) || p.backgroundAsset || p.background || null;
       const rawBlockStyle = data.blockStyle || (data.items && data.items.blockStyle) || p.blockStyle || null;
+      const embedPolicy = !!((options && options.backgroundDependencyPolicy === 'palette-embedded')
+        || (p.backgroundAsset && typeof p.backgroundAsset === 'object' && (p.backgroundAsset.embedded === true || p.backgroundAsset.source === 'embedded'))
+        || (rawBackground && (rawBackground.embedded === true || rawBackground.source === 'embedded')));
       const bgLight = rawBackground && rawBackground.light;
       const bgDark = rawBackground && (rawBackground.dark || rawBackground.light);
       if (rawBackground && (!(rawBackground.name || rawBackground.label) || !safeCssBackground(bgLight) || !safeCssBackground(bgDark))) {
@@ -6302,40 +6365,56 @@ class DesignStudioModal extends Modal {
       };
       const importedAt = new Date().toISOString();
       let importedBackground = null;
+      let embeddedBackgroundAsset = null;
       if (rawBackground) {
         const requestedBackgroundName = String(rawBackground.name || rawBackground.label).trim().slice(0, 120);
-        const currentBackgrounds = this.plugin.userData.backgrounds || [];
-        const existingBackground = currentBackgrounds.find(item =>
-          item.id === rawBackground.id ||
-          String(item.name || item.label || '').toLocaleLowerCase() === requestedBackgroundName.toLocaleLowerCase()
-        );
-        const backgroundName = existingBackground
-          ? String(existingBackground.name || existingBackground.label || requestedBackgroundName)
-          : esdsUniqueName(requestedBackgroundName, this.allBackgrounds().map(item => item.name || item.label), 120);
-        const preferredBackgroundId = /^bg-custom-[a-z0-9-]+$/i.test(String(rawBackground.id || '')) &&
-          !this.allBackgrounds().some(item => item.id === rawBackground.id) ? rawBackground.id : '';
-        const backgroundId = existingBackground ? existingBackground.id :
-          (preferredBackgroundId || esdsUniqueId(`bg-custom-${slugify(backgroundName)}`, this.allBackgrounds().map(item => item.id)));
-        const requestedGroup = String(rawBackground.group || rawBackground.category || 'Мои фоны').slice(0, 80);
-        const resolvedBackgroundCategoryId = existingBackground?.categoryId
-          || (typeof rawBackground.categoryId === 'string' && this.getCategoryById('backgrounds', rawBackground.categoryId)
-            ? rawBackground.categoryId
-            : this.categoryIdForItem('backgrounds', { ...rawBackground, categoryId: undefined, group: requestedGroup, category: requestedGroup }));
-        const backgroundCategoryId = resolvedBackgroundCategoryId || this.ensureFallbackCategoryId('backgrounds');
-        const backgroundCategory = this.getCategoryById('backgrounds', backgroundCategoryId);
-        importedBackground = {
-          ...clone(rawBackground), id: backgroundId, name: backgroundName, label: backgroundName,
-          categoryId: backgroundCategoryId,
-          group: backgroundCategory?.name || requestedGroup,
-          category: backgroundCategory?.name || requestedGroup,
-          light: bgLight, dark: bgDark,
-          textColor: isHexColor(rawBackground.textColor) ? colorToHex(rawBackground.textColor) : '#302d31',
-          darkTextColor: isHexColor(rawBackground.darkTextColor) ? colorToHex(rawBackground.darkTextColor) : '#e9eaf0',
-          source: 'user', createdAt: existingBackground?.createdAt || importedAt, updatedAt: importedAt
-        };
-        this.plugin.userData.backgrounds = existingBackground
-          ? currentBackgrounds.map(item => item.id === existingBackground.id ? importedBackground : item)
-          : [...currentBackgrounds, importedBackground];
+        const bgLightSafe = bgLight;
+        const bgDarkSafe = bgDark;
+        const textColorSafe = isHexColor(rawBackground.textColor) ? colorToHex(rawBackground.textColor) : '#302d31';
+        const darkTextColorSafe = isHexColor(rawBackground.darkTextColor) ? colorToHex(rawBackground.darkTextColor) : '#e9eaf0';
+        if (embedPolicy) {
+          // A bundled palette background belongs to that palette and never enters the note-background catalogue.
+          embeddedBackgroundAsset = {
+            id: String(rawBackground.id || ''),
+            name: requestedBackgroundName || 'Встроенный фон',
+            label: requestedBackgroundName || 'Встроенный фон',
+            light: bgLightSafe, dark: bgDarkSafe,
+            textColor: textColorSafe, darkTextColor: darkTextColorSafe,
+            source: 'embedded', embedded: true,
+            createdAt: typeof rawBackground.createdAt === 'string' && rawBackground.createdAt ? rawBackground.createdAt : importedAt,
+            updatedAt: importedAt
+          };
+        } else {
+          const currentBackgrounds = this.plugin.userData.backgrounds || [];
+          const existingBackground = currentBackgrounds.find(item =>
+            item.id === rawBackground.id ||
+            String(item.name || item.label || '').toLocaleLowerCase() === requestedBackgroundName.toLocaleLowerCase()
+          );
+          const backgroundName = existingBackground
+            ? String(existingBackground.name || existingBackground.label || requestedBackgroundName)
+            : esdsUniqueName(requestedBackgroundName, this.allBackgrounds().map(item => item.name || item.label), 120);
+          const preferredBackgroundId = /^bg-custom-[a-z0-9-]+$/i.test(String(rawBackground.id || '')) &&
+            !this.allBackgrounds().some(item => item.id === rawBackground.id) ? rawBackground.id : '';
+          const backgroundId = existingBackground ? existingBackground.id :
+            (preferredBackgroundId || esdsUniqueId(`bg-custom-${slugify(backgroundName)}`, this.allBackgrounds().map(item => item.id)));
+          const requestedGroup = String(rawBackground.group || rawBackground.category || 'Мои фоны').slice(0, 80);
+          const resolvedBackgroundCategoryId = existingBackground?.categoryId
+            || (typeof rawBackground.categoryId === 'string' && this.getCategoryById('backgrounds', rawBackground.categoryId)
+              ? rawBackground.categoryId
+              : this.categoryIdForItem('backgrounds', { ...rawBackground, categoryId: undefined, group: requestedGroup, category: requestedGroup }));
+          const backgroundCategoryId = resolvedBackgroundCategoryId || this.ensureFallbackCategoryId('backgrounds');
+          const backgroundCategory = this.getCategoryById('backgrounds', backgroundCategoryId);
+          importedBackground = {
+            ...clone(rawBackground), id: backgroundId, name: backgroundName, label: backgroundName,
+            categoryId: backgroundCategoryId, group: backgroundCategory?.name || requestedGroup,
+            category: backgroundCategory?.name || requestedGroup, light: bgLightSafe, dark: bgDarkSafe,
+            textColor: textColorSafe, darkTextColor: darkTextColorSafe,
+            source: 'user', createdAt: existingBackground?.createdAt || importedAt, updatedAt: importedAt
+          };
+          this.plugin.userData.backgrounds = existingBackground
+            ? currentBackgrounds.map(item => item.id === existingBackground.id ? importedBackground : item)
+            : [...currentBackgrounds, importedBackground];
+        }
       }
 
       let importedBlockStyle = null;
@@ -6393,7 +6472,24 @@ class DesignStudioModal extends Modal {
       palette.category = paletteCategory?.name || 'Мои палитры';
       palette.createdAt = existingPalette?.createdAt || importedAt; palette.updatedAt = importedAt; palette.source = 'user';
       if (palette.name !== requestedName) new Notice(`Палитра уже существует. Импортирована как «${palette.name}».`);
-      palette.defaultBackground = importedBackground ? importedBackground.id : (this.findBackground(p.defaultBackground)?.id || this.selectedBackground.id);
+      if (embeddedBackgroundAsset) {
+        const usedEmbeddedIds = [
+          ...this.allBackgrounds().map(item => String(item.id || '')),
+          ...currentPalettes.filter(item => !existingPalette || item.id !== existingPalette.id)
+            .map(item => item.backgroundAsset && String(item.backgroundAsset.id || '')).filter(Boolean)
+        ].filter(Boolean);
+        const existingEmbeddedId = existingPalette && existingPalette.backgroundAsset && String(existingPalette.backgroundAsset.id || '');
+        const requestedEmbeddedId = String(embeddedBackgroundAsset.id || '');
+        const preferredEmbeddedId = existingEmbeddedId || (requestedEmbeddedId && !usedEmbeddedIds.includes(requestedEmbeddedId) ? requestedEmbeddedId : '');
+        const embeddedId = preferredEmbeddedId || esdsUniqueId('bg-embedded-' + slugify(palette.id || palette.name || 'palette'), usedEmbeddedIds);
+        palette.backgroundAsset = { ...embeddedBackgroundAsset, id: embeddedId,
+          createdAt: existingPalette?.backgroundAsset?.createdAt || embeddedBackgroundAsset.createdAt || importedAt,
+          updatedAt: importedAt, source: 'embedded', embedded: true };
+        palette.defaultBackground = embeddedId;
+      } else {
+        palette.defaultBackground = importedBackground ? importedBackground.id : (this.findBackground(p.defaultBackground)?.id || this.selectedBackground.id);
+        if (palette.backgroundAsset) delete palette.backgroundAsset;
+      }
       palette.defaultBlocks = importedBlockStyle ? importedBlockStyle.id : (this.findBlockStyle(p.defaultBlocks)?.id || this.selectedBlocks.id);
       palette.callouts = palette.callouts || clone(PALETTES[0].callouts);
       ['calloutFills','calloutTexts','calloutBorders'].forEach(mapName => {
@@ -6418,7 +6514,7 @@ class DesignStudioModal extends Modal {
         : [...currentPalettes, palette];
       if (!options.batch) this.plugin.refreshGeneratedStyles();
       this.selectedPalette = palette;
-      this.selectedBackground = this.findBackground(palette.defaultBackground) || this.selectedBackground;
+      this.selectedBackground = this.resolvePaletteBackground(palette) || this.selectedBackground;
       this.selectedBlocks = this.findBlockStyle(palette.defaultBlocks) || this.selectedBlocks;
       this.backgroundOverridden = false;
     } else if (kind === 'background') {
@@ -7636,11 +7732,12 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         const darkFg = isHexColor(bg.darkTextColor) ? bg.darkTextColor : '#e9eaf0';
         return `.markdown-preview-view.esds-note.${bg.id},.markdown-source-view.esds-note.${bg.id}{--note-background:${light};--esds-bg-fg:${fg};}\nbody.theme-dark .markdown-preview-view.esds-note:not([class*="esds-palette-"]).${bg.id},body.theme-dark .markdown-source-view.esds-note:not([class*="esds-palette-"]).${bg.id}{--note-background:${dark};--esds-bg-fg:${darkFg};}\n.esds-preview.${bg.id}{--note-background:${light};}\nbody.theme-dark .esds-preview:not([class*="esds-palette-"]).${bg.id}{--note-background:${dark};}\n.markdown-preview-view.esds-note.${bg.id},.markdown-source-view.esds-note.${bg.id}{color:var(--esds-bg-fg);--text-normal:var(--esds-bg-fg);}\n.markdown-preview-view.esds-note.${bg.id} h1,.markdown-preview-view.esds-note.${bg.id} h2,.markdown-preview-view.esds-note.${bg.id} h3,.markdown-preview-view.esds-note.${bg.id} h4,.markdown-preview-view.esds-note.${bg.id} h5,.markdown-preview-view.esds-note.${bg.id} h6{color:var(--esds-heading,var(--esds-bg-fg));}`;
       }).join('\n');
+    const embeddedBackgrounds = (this.userData.palettes || []).map(makePaletteEmbeddedBackgroundCss).filter(Boolean).join('\n');
     const blockStyles = (this.userData.blockStyles || [])
       .map(normalizeBlockStyle)
       .map(makeBlockStyleCss)
       .join('\n');
-    const generatedCss = [palettes, backgrounds, blockStyles].filter(Boolean).join('\n');
+    const generatedCss = [palettes, backgrounds, embeddedBackgrounds, blockStyles].filter(Boolean).join('\n');
     if (!generatedCss) {
       if (style) style.remove();
       this.generatedStyle = null;
