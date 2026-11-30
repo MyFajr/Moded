@@ -3033,7 +3033,7 @@ class DesignStudioModal extends Modal {
     const root = this.contentEl;
     const scroll = root.createDiv({ cls: 'esds-main-scroll esds-subview-scroll' });
     const header = scroll.createDiv({ cls: 'esds-header esds-subview-header' });
-    const back = header.createEl('button', { cls: 'esds-button esds-btn-quiet esds-back-button', attr: { type: 'button', 'aria-label': 'Назад' } });
+    const back = header.createEl('button', { cls: 'esds-button esds-btn-quiet esds-back-button', attr: { type: 'button', 'aria-label': 'Назад', 'data-esds-action': 'studio.back' } });
     back.createSpan({ cls: 'esds-back-arrow', text: '‹' });
     back.createSpan({ cls: 'esds-back-label', text: 'Назад' });
     back.addEventListener('click', () => { this.activeView = 'studio'; this.render(); });
@@ -3047,12 +3047,12 @@ class DesignStudioModal extends Modal {
       const tabCombos = tabs.createEl('button', {
         cls: `esds-button esds-btn-quiet esds-fav-tab${this.activeView === 'favorites' ? ' is-active' : ''}`,
         text: `Сочетания (${(this.plugin.userData.favorites || []).length})`,
-        attr: { type: 'button' }
+        attr: { type: 'button', 'data-esds-action': 'favorites.tab.combos', 'aria-pressed': this.activeView === 'favorites' ? 'true' : 'false' }
       });
       const tabItems = tabs.createEl('button', {
         cls: `esds-button esds-btn-quiet esds-fav-tab${this.activeView === 'itemFavorites' ? ' is-active' : ''}`,
         text: `Элементы (${(this.plugin.userData.favoriteItems || []).length})`,
-        attr: { type: 'button' }
+        attr: { type: 'button', 'data-esds-action': 'favorites.tab.items', 'aria-pressed': this.activeView === 'itemFavorites' ? 'true' : 'false' }
       });
       tabCombos.addEventListener('click', () => { this.activeView = 'favorites'; this.render(); });
       tabItems.addEventListener('click', () => { this.activeView = 'itemFavorites'; this.render(); });
