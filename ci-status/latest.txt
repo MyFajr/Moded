@@ -1,34 +1,6 @@
-status=failure sha=255f37f branch=fix/zip-palette-background-isolation-audit
+status=pass sha=e90a7f9 branch=fix/zip-palette-background-isolation-audit
 --- SUMMARY ---
 # tests 217
-# pass 216
-# fail 1
+# pass 217
+# fail 0
 --- FAILED ---
-1041-  ...
-1042-# Subtest: existing category chooser preserves ID and full path for ZIP import
-1043:not ok 209 - existing category chooser preserves ID and full path for ZIP import
-1044-  ---
-1045-  duration_ms: 5.057693
-1046-  location: '/home/runner/work/Moded/Moded/tests/zip-import-regression.test.js:38:1'
-1047-  failureType: 'testCodeFailure'
-1048-  error: |-
-1049-    The input did not match the regular expression /destinationCategoryId\s*\?\s*\{\s*directId: destinationCategoryId, path: destinationPath, parentId: '' \}/. Input:
-1050-    
-1051-    "const { Plugin, Modal, Notice, parseYaml } = require('obsidian');\n" +
-1052-      'const LibraryModel = (() => {function clone(value) {\n' +
-1053-      '  return value == null ? value : JSON.parse(JSON.stringify(value));\n' +
-1054-      '}\n' +
-1055-      '\n' +
-1056-      'function slug(value) {\n' +
-1057-      "  const result = String(value || '').normalize('NFKD').toLowerCase()\n" +
-1058-      "    .replace(/[\\u0300-\\u036f]/g, '')\n" +
-1059-      "    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);\n" +
-1060-      "  return result || 'category';\n" +
-1061-      '}\n' +
-1062-      '\n' +
-1063-      'function uniqueId(base, used) {\n' +
-1064-      '  const clean = slug(base);\n' +
-1065-      '  let candidate = clean;\n' +
-1066-      '  let suffix = 2;\n' +
-1067-      "  while (used.has(candidate)) candidate = clean + '-' + suffix++;\n" +
-1068-      '  used.add(candidate);\n' +
