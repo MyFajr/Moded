@@ -510,3 +510,21 @@ test('studio modal dismisses open menu on close', () => {
   const section = mainSource.slice(start, start + 400);
   assert.match(section, /dismissOpenMenu/);
 });
+
+test('esdsRunBusy helper guards double-click and restores button state', () => {
+  assert.match(mainSource, /async function esdsRunBusy\(button, options, action\)/);
+  assert.match(mainSource, /dataset\.esdsBusy === '1'/);
+  assert.match(mainSource, /data-esds-action', 'studio\.apply-note'/);
+  assert.match(mainSource, /data-esds-action', 'studio\.reset-default'/);
+  assert.match(mainSource, /data-esds-action', 'studio\.remove-design'/);
+  assert.match(mainSource, /data-esds-action': 'palette\.save'/);
+  assert.match(mainSource, /data-esds-action': 'background\.save'/);
+  assert.match(mainSource, /esdsRunBusy\(apply/);
+  assert.match(mainSource, /esdsRunBusy\(save/);
+});
+
+test('bulk palette move from categories uses direct categoryId membership only', () => {
+  assert.match(mainSource, /data-esds-action': 'palette\.bulk\.move-from-categories'/);
+  assert.match(mainSource, /sourceIds\.has\(this\.categoryIdForItem\('palettes', item\)\)/);
+  assert.match(mainSource, /без вложенных подкатегорий/);
+});

@@ -59,3 +59,21 @@
 - No claim that every of the ~147 buttons has been clicked in Obsidian UI.
 - No physical Android PASS.
 - No full E2E Playwright suite yet.
+
+
+## Updated control IDs (this branch)
+
+| controlId | Location |
+|-----------|----------|
+| studio.apply-note | Main footer |
+| studio.reset-default | Main footer |
+| studio.remove-design | Main footer |
+| preview.apply | PreviewModal |
+| library-preview.apply | LibraryItemPreviewModal |
+| palette.save | PaletteBuilderModal |
+| background.save | BackgroundBuilderModal |
+| palette.bulk.move-from-categories | Palette catalog bulk bar |
+| category.row.move-up / move-down | CategoryManagerModal |
+| zip.report.copy | ZIP import report |
+
+Helper: `esdsRunBusy(button, { busyText, successText, successMs }, action)` — single-flight, restores in `finally`.

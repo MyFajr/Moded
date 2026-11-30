@@ -1642,12 +1642,12 @@ class PreviewModal extends Modal {
 
     const actions = root.createDiv({ cls: 'esds-preview-actions' });
     const apply = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Применить', attr: { type: 'button' } });
-    apply.addEventListener('click', async () => {
-      apply.disabled = true;
+    apply.setAttribute('data-esds-action', 'preview.apply');
+    apply.addEventListener('click', () => esdsRunBusy(apply, { busyText: 'Применяем…' }, async () => {
       const ok = await this.studio.applySelected();
       if (ok) { this.close(); this.studio.close(); }
-      else apply.disabled = false;
-    });
+      return ok;
+    }));
 
     const cancel = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Закрыть', attr: { type: 'button' } });
     cancel.addEventListener('click', () => this.close());
@@ -1730,26 +1730,19 @@ class LibraryItemPreviewModal extends Modal {
 
     const actions = root.createDiv({ cls: 'esds-preview-actions esds-library-preview-actions' });
     const apply = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Применить', attr: { type: 'button' } });
-    apply.addEventListener('click', async () => {
-      if (apply.disabled) return;
-      apply.disabled = true;
-      const oldText = apply.textContent;
-      apply.setText('Применяем…');
-      try {
-        if (this.kind === 'palette') s.selectPalette(item, false);
-        else if (this.kind === 'background') s.selectBackground(item, false);
-        else { s.selectedBlocks = item; s.activeView = 'studio'; s.activeSection = 'palette'; }
-        const applied = await s.applySelected();
-        if (applied) {
-          this.close();
-          s.render();
-          new Notice(`Оформление «${name}» применено к текущей заметке.`);
-        } else apply.setText(oldText);
-      } catch (error) {
-        console.error('ESDS preview apply:', error);
-        apply.setText(oldText);
-      } finally { apply.disabled = false; }
-    });
+    apply.setAttribute('data-esds-action', 'library-preview.apply');
+    apply.addEventListener('click', () => esdsRunBusy(apply, { busyText: 'Применяем…' }, async () => {
+      if (this.kind === 'palette') s.selectPalette(item, false);
+      else if (this.kind === 'background') s.selectBackground(item, false);
+      else { s.selectedBlocks = item; s.activeView = 'studio'; s.activeSection = 'palette'; }
+      const applied = await s.applySelected();
+      if (applied) {
+        this.close();
+        s.render();
+        new Notice(`Оформление «${name}» применено к текущей заметке.`);
+      }
+      return applied;
+    }));
     const favorite = actions.createEl('button', { cls: 'esds-button esds-btn-coral', text: s.isItemFavorite(this.kind, item.id) ? '★ В избранном' : '☆ В избранное', attr: { type: 'button' } });
     favorite.addEventListener('click', async () => {
       await s.toggleItemFavorite(this.kind, item);
@@ -1979,10 +1972,10 @@ class PaletteBuilderModal extends Modal {
     refreshLinkedPreview = () => { baseRefreshLinkedPreview(); applyPaletteFramePreview(); };
     refreshLinkedPreview();
     const actions = root.createDiv({ cls: 'esds-preview-actions' });
-    const save = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Сохранить палитру' });
-    save.addEventListener('click', async () => {
+    const save = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Сохранить палитру', attr: { type: 'button', 'data-esds-action': 'palette.save' } });
+    save.addEventListener('click', () => esdsRunBusy(save, { busyText: 'Сохраняем…' }, async () => {
       const name = this.nameInput.value.trim();
-      if (!name) { new Notice('Введи название палитры.'); return; }
+      if (!name) { new Notice('Введи название палитры.'); return false; }
       const palette = normalizeSingleModePalette(this.base);
       const paletteItems = this.studio.plugin.userData.palettes || [];
       const finalName = esdsUniqueName(name, paletteItems.filter(item => !this.existing || item.id !== this.existing.id).map(item => item.name), 100);
@@ -2001,9 +1994,9 @@ class PaletteBuilderModal extends Modal {
       palette.updatedAt = now;
       palette.source = 'user';
       const categoryId = this.categoryId || this.studio.getCategories('palettes').find(category => category.name === 'Мои палитры' && !category.parentId)?.id;
-      if (!categoryId) { new Notice('Не найдена категория «Мои палитры». Создайте категорию и повторите сохранение.'); return; }
+      if (!categoryId) { new Notice('Не найдена категория «Мои палитры». Создайте категорию и повторите сохранение.'); return false; }
       const category = this.studio.getCategoryById('palettes', categoryId);
-      if (!category) { new Notice('Выбранная категория уже отсутствует. Выберите другую категорию.'); return; }
+      if (!category) { new Notice('Выбранная категория уже отсутствует. Выберите другую категорию.'); return false; }
       palette.categoryId = category.id;
       palette.category = category.name;
       const saved = await this.studio.plugin.mutateLibrary('Сохранение палитры', data => {
@@ -2013,7 +2006,7 @@ class PaletteBuilderModal extends Modal {
           else data.palettes.push(clone(palette));
         } else data.palettes.push(clone(palette));
       }, { render: false });
-      if (!saved) return;
+      if (!saved) return false;
       this.studio.selectedPalette = this.studio.findPalette(palette.id) || palette;
       this.studio.selectedBackground = this.studio.findBackground(palette.defaultBackground) || BACKGROUNDS[0];
       this.studio.selectedBlocks = this.studio.getPreferredBlockStyle(palette);
@@ -2025,7 +2018,8 @@ class PaletteBuilderModal extends Modal {
       this.studio.render();
       this.close();
       new Notice(finalName !== name ? 'Название занято. Палитра сохранена как «' + finalName + '».' : (this.existing ? 'Палитра «' + finalName + '» обновлена.' : 'Палитра «' + finalName + '» добавлена в «' + category.name + '».'));
-    });
+      return true;
+    }));
   }
 }
 
@@ -2072,17 +2066,17 @@ class BackgroundBuilderModal extends Modal {
     };
     c1.addEventListener('input', update); c2.addEventListener('input', update); update();
     const actions = root.createDiv({ cls: 'esds-preview-actions' });
-    const save = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Сохранить фон' });
-    save.addEventListener('click', async () => {
-      const label = name.value.trim(); if (!label) { new Notice('Введи название фона.'); return; }
+    const save = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: '✓ Сохранить фон', attr: { type: 'button', 'data-esds-action': 'background.save' } });
+    save.addEventListener('click', () => esdsRunBusy(save, { busyText: 'Сохраняем…' }, async () => {
+      const label = name.value.trim(); if (!label) { new Notice('Введи название фона.'); return false; }
       const now = new Date().toISOString();
       const bgItems = this.studio.plugin.userData.backgrounds || [];
       const finalLabel = esdsUniqueName(label, bgItems.filter(item => !this.existing || item.id !== this.existing.id).map(item => item.name || item.label), 120);
       const finalId = this.existing ? this.existing.id : esdsUniqueId(`bg-custom-${slugify(finalLabel)}`, bgItems.map(item => item.id));
       const categoryId = this.categoryId || this.studio.getCategories('backgrounds').find(category => category.name === 'Мои фоны' && !category.parentId)?.id;
-      if (!categoryId) { new Notice('Не найдена категория «Мои фоны». Создайте категорию и повторите сохранение.'); return; }
+      if (!categoryId) { new Notice('Не найдена категория «Мои фоны». Создайте категорию и повторите сохранение.'); return false; }
       const category = this.studio.getCategoryById('backgrounds', categoryId);
-      if (!category) { new Notice('Выбранная категория уже отсутствует. Выберите другую категорию.'); return; }
+      if (!category) { new Notice('Выбранная категория уже отсутствует. Выберите другую категорию.'); return false; }
       const background = {
         ...(this.existing || {}),
         id: finalId,
@@ -2100,7 +2094,7 @@ class BackgroundBuilderModal extends Modal {
           else data.backgrounds.push(clone(background));
         } else data.backgrounds.push(clone(background));
       }, { render: false });
-      if (!saved) return;
+      if (!saved) return false;
       this.studio.selectedBackground = this.studio.findBackground(background.id) || background;
       this.studio.backgroundOverridden = true;
       this.studio.backgroundCategoryId = category.id;
@@ -2108,7 +2102,8 @@ class BackgroundBuilderModal extends Modal {
       this.studio.activeView = 'studio'; this.studio.activeSection = 'background';
       this.studio.render(); this.close();
       new Notice(finalLabel !== label ? 'Название занято. Фон сохранён как «' + finalLabel + '».' : (this.existing ? 'Фон «' + finalLabel + '» обновлён.' : 'Фон «' + finalLabel + '» добавлен в «' + category.name + '».'));
-    });
+      return true;
+    }));
   }
 }
 
@@ -2919,38 +2914,22 @@ class DesignStudioModal extends Modal {
       text: '✓ Применить к заметке',
       attr: { type: 'button' }
     });
-    apply.addEventListener('click', async () => {
-      if (apply.disabled) return;
-      apply.disabled = true;
-      const previousText = apply.textContent;
-      apply.textContent = 'Применяем…';
-      try {
-        const applied = await this.applySelected();
-        if (applied) {
-          apply.textContent = '✓ Применено';
-          window.setTimeout(() => {
-            if (apply.isConnected) apply.textContent = previousText;
-          }, 1400);
-        } else {
-          apply.textContent = previousText;
-        }
-      } finally {
-        apply.disabled = false;
-      }
-    });
+    apply.setAttribute('data-esds-action', 'studio.apply-note');
+    apply.addEventListener('click', () => esdsRunBusy(apply, {
+      busyText: 'Применяем…',
+      successText: '✓ Применено',
+      successMs: 1400
+    }, () => this.applySelected()));
     const reset = actions.createEl('button', { cls: 'esds-button esds-btn-amber esds-footer-default', text: '↺ Применить по умолчанию', attr: { type: 'button', title: 'Вернуть стандартную палитру и фон и применить их к открытой заметке' } });
-    reset.addEventListener('click', async () => {
-      if (reset.disabled) return;
-      reset.disabled = true;
-      const previousText = reset.textContent;
-      reset.textContent = 'Возвращаем…';
-      try {
-        this.resetDraft();
-        const applied = await this.applySelected();
-        reset.textContent = applied ? '✓ По умолчанию' : previousText;
-        if (applied) window.setTimeout(() => { if (reset.isConnected) reset.textContent = previousText; }, 1500);
-      } finally { reset.disabled = false; }
-    });
+    reset.setAttribute('data-esds-action', 'studio.reset-default');
+    reset.addEventListener('click', () => esdsRunBusy(reset, {
+      busyText: 'Возвращаем…',
+      successText: '✓ По умолчанию',
+      successMs: 1500
+    }, async () => {
+      this.resetDraft();
+      return this.applySelected();
+    }));
     const previewBtn = actions.createEl('button', {
       cls: 'esds-button esds-btn-quiet',
       text: '👁 Предпросмотр',
@@ -2963,22 +2942,16 @@ class DesignStudioModal extends Modal {
       text: 'Убрать оформление',
       attr: { type: 'button', title: 'Удалить все классы оформления ESDS из текущей заметки' }
     });
+    remove.setAttribute('data-esds-action', 'studio.remove-design');
     remove.addEventListener('click', async () => {
-      if (remove.disabled || this._removeDesignPromise) return;
+      if (remove.disabled || remove.dataset.esdsBusy === '1') return;
       const confirmed = window.confirm('Убрать оформление ESDS с текущей заметки?\n\nКлассы палитры, фона и локальные стили блоков будут удалены. Текст заметки сохранится.');
       if (!confirmed) return;
-      remove.disabled = true;
-      const originalText = remove.textContent;
-      remove.textContent = 'Удаляем…';
-      try {
-        const removed = await this.removeDesign();
-        remove.textContent = removed ? '✓ Убрано' : originalText;
-        if (removed) window.setTimeout(() => {
-          if (remove.isConnected) remove.textContent = originalText;
-        }, 1600);
-      } finally {
-        remove.disabled = false;
-      }
+      await esdsRunBusy(remove, {
+        busyText: 'Удаляем…',
+        successText: '✓ Убрано',
+        successMs: 1600
+      }, () => this.removeDesign());
     });
 
     scroll.scrollTop = previousScrollTop;
@@ -3829,15 +3802,17 @@ class DesignStudioModal extends Modal {
         selectAll.addEventListener('click', () => { categories.forEach(category => this.bulkCategorySelection.add(category.id)); renderDirectory(''); });
         const clear = selection.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
         clear.addEventListener('click', () => { this.bulkCategorySelection.clear(); renderDirectory(''); });
-        const move = selection.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить палитры из категорий', attr: { type: 'button' } });
+        const move = selection.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить палитры из категорий', attr: { type: 'button', title: 'Перемещает только прямые палитры выбранных категорий (без вложенных подкатегорий)', 'data-esds-action': 'palette.bulk.move-from-categories' } });
         move.disabled = this.bulkCategorySelection.size === 0;
         move.addEventListener('click', async () => {
           const selectedIds = [...this.bulkCategorySelection].filter(id => byId.has(id));
           if (!selectedIds.length) { new Notice('Сначала выделите категории.'); return; }
+          // Direct membership only: item.categoryId must match a selected category ID.
+          // Selecting both parent and child does not double-count items (each item has one categoryId).
           const sourceIds = new Set(selectedIds);
           const sourceItems = (this.plugin.userData.palettes || []).filter(item => sourceIds.has(this.categoryIdForItem('palettes', item)));
-          if (!sourceItems.length) { new Notice('В выбранных категориях нет пользовательских палитр.'); return; }
-          const choice = await this.chooseCategory('palettes', { title: 'Перемещение палитр', description: 'Будет перемещено ' + sourceItems.length + ' палитр. Выберите категорию назначения.' });
+          if (!sourceItems.length) { new Notice('В выбранных категориях нет прямых пользовательских палитр (подкатегории не включаются автоматически).'); return; }
+          const choice = await this.chooseCategory('palettes', { title: 'Перемещение палитр', description: 'Будет перемещено ' + sourceItems.length + ' прямых палитр выбранных категорий (без элементов вложенных подкатегорий, если те не выбраны отдельно). Выберите категорию назначения.' });
           if (!choice) return;
           const ok = await this.plugin.mutateLibrary('Массовое перемещение палитр', data => {
             const ids = new Set(sourceItems.map(item => item.id));
@@ -6576,6 +6551,49 @@ class NoteBlockStyleModal extends Modal {
   }
 }
 
+
+/**
+ * Run an async UI action with single-flight busy state on a button.
+ * - Ignores re-entry while busy
+ * - Sets disabled + optional busy label
+ * - Restores label in finally (or briefly shows successText)
+ * - Returns the action result (or undefined if skipped)
+ */
+async function esdsRunBusy(button, options, action) {
+  if (!button || typeof action !== 'function') return undefined;
+  if (button.disabled || button.dataset.esdsBusy === '1') return undefined;
+  const opts = options && typeof options === 'object' ? options : {};
+  const busyText = opts.busyText;
+  const successText = opts.successText;
+  const successMs = Number.isFinite(opts.successMs) ? opts.successMs : 1400;
+  const previousText = button.textContent;
+  button.dataset.esdsBusy = '1';
+  button.disabled = true;
+  if (busyText) button.textContent = busyText;
+  let result;
+  let succeeded = false;
+  try {
+    result = await action();
+    succeeded = !!result;
+    return result;
+  } catch (error) {
+    console.error('ESDS busy action failed:', error);
+    throw error;
+  } finally {
+    button.dataset.esdsBusy = '0';
+    button.disabled = false;
+    if (button.isConnected) {
+      if (succeeded && successText) {
+        button.textContent = successText;
+        window.setTimeout(() => {
+          if (button.isConnected && button.dataset.esdsBusy !== '1') button.textContent = previousText;
+        }, successMs);
+      } else {
+        button.textContent = previousText;
+      }
+    }
+  }
+}
 
 /**
  * Clipboard helper with fallback. Returns true only after a successful copy.
