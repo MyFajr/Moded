@@ -1,0 +1,51 @@
+name: ESDS plugin test ZIP
+
+on:
+  push:
+    branches:
+      - fix/esds-zip-classification-category-isolation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax check
+        run: |
+          node --check main.js
+          node --check library-model.js
+      - name: Build plugin ZIP (code only, never data.json)
+        run: |
+          SHA_SHORT="${GITHUB_SHA::7}"
+          mkdir -p dist/esds-moded
+          cp main.js library-model.js manifest.json styles.css dist/esds-moded/
+          printf '%s\n' "$GITHUB_SHA" > dist/esds-moded/COMMIT_SHA.txt
+          cd dist
+          zip -r "esds-moded-${GITHUB_REF_NAME//\//-}-${SHA_SHORT}.zip" esds-moded
+          sha256sum "esds-moded-${GITHUB_REF_NAME//\//-}-${SHA_SHORT}.zip" > "esds-moded-${GITHUB_REF_NAME//\//-}-${SHA_SHORT}.zip.sha256"
+          echo "Built from commit $GITHUB_SHA" > BUILD_INFO.txt
+      - name: Verify ZIP contents (no data.json, no backups)
+        run: |
+          unzip -l dist/*.zip | tee zip-contents.txt
+          if unzip -l dist/*.zip | grep -qE 'data\.json|\.log|esds-library-before|esds-sync-conflict'; then
+            echo 'ERROR: ZIP contains forbidden files' >&2
+            exit 1
+          fi
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: esds-moded-${{ github.sha }}
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            zip-contents.txt
+          if-no-files-found: error

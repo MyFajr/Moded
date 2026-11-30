@@ -73,3 +73,35 @@ NOT RUN в этой среде: физический Android, Obsidian Desktop, 
 - Final HEAD: `dd7fe4701ded31700c3b09911d56cd924e6480a9`
 - Real CI run: **163 tests, 163 pass, 0 fail** (workflow `ESDS category and ZIP regression`, result file on `ci-status` branch + issue "CI pass dd7fe47")
 - Extra fixes landed after the first green-code push: CI now installs devDependencies (happy-dom), package-lock.json resolved URLs repointed from a dead custom registry (`http://35.245.43.102/npm/`) to `https://registry.npmjs.org/`, and the last-category deletion contract test aligned with TZ v4 (technical fallback with a fresh unique ID is allowed; the deleted ID is never reused).
+
+
+## ZIP classification + category isolation + honest save conflicts (branch fix/esds-zip-classification-category-isolation)
+
+Base HEAD: `0928680a1c341ebfe75c8c7ab2c67efa3a626933` (fix/esds-category-delete-and-zip-destination, clean tree confirmed via GitHub API).
+
+### Подтверждённые первопричины
+
+1. **P0 ZIP:** `pickPaletteZip` классифицировал запись как фон по наличию поля `background` (`parsed.type === 'esds-background' || parsed.background`), хотя `buildExportPayload('palette')` экспортирует `type: 'esds-palette'` с опциональной зависимостью `background`. Палитра целиком уезжала в `Фон заметки`, вложенный `parsed.palette` терялся. Та же ошибка повторялась во внутреннем цикле импорта (`imported=payload.background || payload.palette || payload`) и в retry-пути.
+2. **P0 Конфликт сохранения:** путь записи нормализовал данные только `ensureLibraryShape()` (запись `expected`), а проверка свежего чтения — `migrateLibraryToV4() + ensureLibraryShape()`. Для одинаковых логических данных конвейеры дают разный JSON: миграция проставляет отсутствующие `createdAt`/`updatedAt` (`new Date()`), выводит `protected` из модели и приводит `order` к числу; ensure — нет. Любая категория без таймстампов/со устаревшим флагом на диске превращала КАЖДУЮ операцию с `checkFresh` в ложный «Обнаружены внешние изменения библиотеки». Дополнительно сравнение было `JSON.stringify`-чувствительным к порядку ключей.
+3. **P1 Состояние UI:** `deleteCategoryById` сбрасывал `libraryCategoryId` по одному только совпадению ID, без сверки типа вкладки (`libraryKind`) — при коллизии строковых ID между `palettes`/`backgrounds` сбрасывался чужой экран.
+4. **P2 Сообщение конфликта:** при `conflictPath === null` (несохранённых локальных изменений не было) сообщение всё равно утверждало «Локальная версия сохранена: ESDS Exports».
+
+### Исправленные файлы
+
+- `main.js` — добавлены `classifyZipEntry()` (строгая классификация: явный `type` приоритетен; `esds-palette` с зависимостью остаётся палитрой; unknown/unsupported уходят в отчёт, invalid — в ошибки), `stableStringify()`/`libraryStatesEqual()` (каноническое сравнение: сортировка ключей на всех уровнях, порядок массивов сохранён), `normalizeLibraryState()` (единый конвейер миграция+форма для fresh-read и commit-путей); `pickPaletteZip` использует классификатор; внутренний цикл и retry берут корневой элемент из классификации (`clone(item.palette)`); rollback-базлайны нормализуются от дискового чтения; честные сообщения конфликта; guard `kind+id` для `libraryCategoryId`; статус «Режим выделения включён · Выбрано: X из Y» и scope-подписи «Выбрать всё» (поиск/категория/все) в bulk-режиме фонов; уточнены подписи кнопок менеджера категорий.
+- `.github/workflows/categories-regression.yml` — добавлена новая ветка в триггеры.
+- `.github/workflows/release-zip.yml` — новый воркфлоу: сборка тестового ZIP только из кода (`main.js`, `library-model.js`, `manifest.json`, `styles.css`, `COMMIT_SHA.txt`), с проверкой отсутствия `data.json`/логов/бэкапов и выгрузкой артефакта.
+- `tests/unit/zip-classify.test.js` — поведенческая таблица TZ 10.1 на реальном классификаторе (извлечение функции из main.js) + контракты интеграции.
+- `tests/unit/category-isolation.test.js` — изоляция типов при одинаковых именах и одинаковых строковых ID категорий и элементов; preserve/cascade/rename/move в обе стороны; typed favorites при коллизии ID; tombstone-контракт дефолтов; guard `kind+id` в UI.
+- `tests/unit/save-conflict-canonical.test.js` — поведение канонического сравнения (порядок ключей не влияет, порядок массивов влияет), общий конвейер нормализации на обоих путях, отсутствие отключённых защит (checkFresh, onExternalSettingsChange, очередь, rollback, snapshot).
+
+### Проверки
+
+- `node --check main.js` / `library-model.js`: PASS (синтаксис дополнительно проверен компиляцией в песочнице агента).
+- Поведенческая верификация модели/классификатора/сравнения выполнена в песочнице агента на реальном коде ветки: 14/14 PASS (классификация по таблице ТЗ, изоляция при коллизии ID, каноническое сравнение).
+- Полный `npm test` / e2e / CI: выполняются в GitHub Actions на точном HEAD новой ветки (см. отчёт в чате); Android — BLOCKED (требуется устройство, см. docs/android-manual-qa.md).
+
+### Что НЕ менялось (минимальный diff)
+
+- `library-model.js`, `styles.css`, `manifest.json`, `package.json`, lock-файл, шаблоны, существующие тесты — без изменений.
+- Механизмы защиты не отключались: checkFresh, read-back verification, rollback, `_libraryWriteBlocked`, конфликтные снапшоты и очередь записи сохранены.
