@@ -110,3 +110,17 @@ test('migration round-trip keeps schemaVersion 4 and valid', () => {
   assert.equal(Model.validateLibraryV4(again.data).valid, true);
   assert.equal(again.data.palettes[0].categoryId, 'c1');
 });
+
+test('renameCategory refuses protected categories', () => {
+  const data = freshLibrary();
+  const protectedId = data.categories.palettes.find(c => c.protected)?.id;
+  assert.ok(protectedId);
+  assert.throws(() => Model.renameCategory(data, 'palettes', protectedId, 'Hacked'));
+});
+
+test('moveCategory refuses protected categories', () => {
+  const data = freshLibrary();
+  const protectedId = data.categories.palettes.find(c => c.protected)?.id;
+  const other = Model.createCategory(data, 'palettes', 'Dest', '');
+  assert.throws(() => Model.moveCategory(data, 'palettes', protectedId, other.id));
+});
