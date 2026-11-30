@@ -937,6 +937,7 @@ function ensureLibraryShape(data) {
     }
   });
   lib.contentProfiles = [...profileMap.values()];
+
   if (!lib.categories || typeof lib.categories !== 'object') lib.categories = JSON.parse(JSON.stringify(DEFAULT_CATEGORIES));
   const availableBlockStyleIds = new Set([
     ...BUILTIN_BLOCK_STYLES.map(item => item.id),
@@ -976,10 +977,14 @@ function ensureLibraryShape(data) {
       while (usedIds.has(id)) id = baseId + '-' + suffix++;
       usedIds.add(id);
       const isSystem = (DEFAULT_CATEGORIES[kind] || []).some(category => category.id === id && category.name === name);
+      // Protection is derived from the model (built-in default category matched by id AND name),
+      // never from a stored flag alone. Stale `protected: true` left by older versions on
+      // user-created categories must not block delete/rename/move, so the stored flag is
+      // intentionally not honored here (regression: tests/unit/category-protection.test.js).
       normalized.push({
         ...item, id, name,
         order: typeof item.order === 'number' ? item.order : index,
-        protected: item.protected === true || isSystem,
+        protected: isSystem,
         parentId: typeof item.parentId === 'string' ? item.parentId : ''
       });
     });
@@ -1169,6 +1174,49 @@ function slugify(value) {
     .replace(/[а-яё]/g, ch => ({ а:'a', б:'b', в:'v', г:'g', д:'d', е:'e', ё:'e', ж:'zh', з:'z', и:'i', й:'i', к:'k', л:'l', м:'m', н:'n', о:'o', п:'p', р:'r', с:'s', т:'t', у:'u', ф:'f', х:'h', ц:'ts', ч:'ch', ш:'sh', щ:'shch', ъ:'', ы:'y', ь:'', э:'e', ю:'yu', я:'ya' }[ch] || ''))
     .slice(0, 48) || 'custom';
 }
+
+// Search query normalization shared by all catalog search fields:
+// case-insensitive, trimmed, and repeated inner whitespace collapsed,
+// so "  термин   " and "термин" behave identically.
+function esdsNormalizeSearchQuery(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+}
+
+// Collect color-like strings (HEX etc.) from an item so search can match
+// palette/background colors, e.g. "#7c5cff" or "7c5cff".
+function esdsItemColorHaystack(item) {
+  const colors = [];
+  const push = value => { if (typeof value === 'string' && value.trim()) colors.push(value.trim().toLocaleLowerCase()); };
+  const walk = value => {
+    if (!value) return;
+    if (typeof value === 'string') { push(value); return; }
+    if (typeof value === 'object') { Object.values(value).forEach(walk); return; }
+  };
+  if (item && typeof item === 'object') {
+    walk(item.roles);
+    walk(item.colors);
+    push(item.light);
+    push(item.dark);
+    push(item.textColor);
+    push(item.darkTextColor);
+  }
+  return colors;
+}
+
+// Full searchable text for a catalog item: name/label, description/mood,
+// owning category name and color values (HEX search).
+function esdsItemSearchHaystack(item, categoryName) {
+  const parts = [
+    item && item.name,
+    item && item.label,
+    item && item.description,
+    item && item.mood,
+    categoryName,
+    ...(item ? esdsItemColorHaystack(item) : [])
+  ];
+  return parts.filter(part => typeof part === 'string').join(' ').toLocaleLowerCase();
+}
+
 
 function esdsUniqueName(requested, existingNames, maxLength = 100) {
   const base = String(requested || 'Новый элемент').trim().slice(0, maxLength) || 'Новый элемент';
@@ -1958,6 +2006,7 @@ class PaletteBuilderModal extends Modal {
     paletteSample.createEl('div', { cls: 'esds-rich-title', text: 'Образец оформления' });
     paletteSample.createEl('div', { cls: 'esds-role st-fo', text: 'Foreign word · مصطلح · Begriff' });
     paletteSample.createEl('div', { cls: 'esds-role st-pr', text: 'Произношение / транскрипция' });
+
     paletteSample.createEl('div', { cls: 'esds-role st-tr', text: 'Перевод или значение понятия' });
     const articleSample = this.palettePreview.createDiv({ cls: 'esds-article-sample' });
     articleSample.createEl('h3', { text: 'Краткий конспект' });
@@ -2737,6 +2786,12 @@ class DesignStudioModal extends Modal {
   openPaletteCategoryMenu(categoryId, anchorEl) {
     this.openCategoryMenu('palettes', categoryId, anchorEl);
   }
+  // Background item menu ("⋯" on background cards). Previously missing, so tapping it
+  // threw TypeError. Delegates to the shared item menu (rename/move/duplicate/export/delete).
+  openBackgroundMenu(background, anchorEl) {
+    if (!background) { new Notice('Фон не найден.'); return; }
+    this.manageLibraryCatalogItem('background', background, anchorEl);
+  }
   openMoveCategoryMenu(categoryKind, categoryId, anchorEl) {
     const category = this.getCategoryById(categoryKind, categoryId);
     if (!category) return;
@@ -2904,6 +2959,7 @@ class DesignStudioModal extends Modal {
     const background = this.section(scroll, 'background', 'Фон заметки', 'Можно заменить отдельно, не меняя палитру', '▧', body => this.renderBackgroundSection(body));
     const blocksAuto = scroll.createDiv({ cls: 'esds-palette-frame-mode esds-palette-frame-mode-info esds-blocks-auto-note' });
     blocksAuto.createEl('strong', { text: 'Оформление блоков подбирается автоматически вместе с палитрой.' });
+
     blocksAuto.createEl('small', { text: 'У каждой палитры свои формы рамок, заливки, скругления, отступы и акценты. Отдельно выбирать стиль блоков не требуется.' });
     const fineTune = blocksAuto.createEl('button', { cls: 'esds-button esds-btn-quiet esds-auto-blocks-fine-tune', text: 'Дополнительная настройка этой заметки', attr: { type: 'button', 'data-esds-action': 'studio.open-note-style' } });
     fineTune.addEventListener('click', () => {
@@ -3370,6 +3426,106 @@ class DesignStudioModal extends Modal {
     }
     this.openItemMenu(anchorEl, actions);
   }
+  // Rich live sample for palette previews (LibraryItemPreviewModal + favorites).
+  // Previously missing: opening a palette preview or the favorites view threw TypeError.
+  // Structure matches the .esds-palette-rich-sample / .esds-rich-sample CSS design system.
+  renderPaletteRichSampleContent(container) {
+    const sample = container.createDiv({ cls: 'esds-rich-sample' });
+    sample.createEl('strong', { cls: 'esds-rich-title', text: 'Ключевое понятие' });
+    sample.createEl('span', { cls: 'esds-en', text: 'Foreign term' });
+    sample.createEl('span', { cls: 'esds-ipa', text: 'Произношение / транскрипция' });
+    sample.createEl('span', { cls: 'esds-translation', text: 'Перевод или краткое значение' });
+    const callout = sample.createDiv({ cls: 'esds-rich-mini-callout esds-demo-callout esds-callout-important' });
+    callout.createEl('strong', { text: 'Важно' });
+    callout.createEl('span', { text: 'Образец оформления из палитры' });
+    return sample;
+  }
+  // Compact palette thumbnail inside catalog cards.
+  // Previously missing: every palette card under a category or a search query threw
+  // TypeError, so palettes were invisible (counter said "35 палитр" over an empty grid).
+  renderPaletteCardThumbnail(preview) {
+    const sample = preview.createDiv({ cls: 'esds-rich-sample' });
+    sample.createEl('strong', { cls: 'esds-rich-title', text: 'Ключевое понятие' });
+    sample.createEl('span', { cls: 'esds-en', text: 'Foreign term' });
+    sample.createEl('span', { cls: 'esds-ipa', text: 'Произношение / транскрипция' });
+    sample.createEl('span', { cls: 'esds-translation', text: 'Перевод или краткое значение' });
+    const callout = sample.createDiv({ cls: 'esds-rich-mini-callout esds-demo-callout esds-callout-important' });
+    callout.createEl('strong', { text: 'Важно' });
+    callout.createEl('span', { text: 'Образец оформления из палитры' });
+    return sample;
+  }
+  // Palette card for renderPaletteSection results (category view + search results).
+  // Previously this method was missing entirely: every attempt to render palette cards
+  // inside a category or under a search query threw TypeError, so the counter said
+  // "35 палитр" while no cards were visible (see tests/unit/palette-card-contract.test.js).
+  renderPaletteCard(parent, palette, visibleItems = null) {
+    if (!palette) return null;
+    const userOwned = (this.plugin.userData.palettes || []).some(entry => entry.id === palette.id);
+    const isSelectedForBulk = userOwned && this.bulkMode && this.bulkPaletteSelection.has('palette:' + palette.id);
+    const paletteName = palette.name || palette.label || 'Без названия';
+    const card = parent.createDiv({
+      cls: 'esds-template-card esds-palette-template-card' + (isSelectedForBulk ? ' is-bulk-selected' : ''),
+      attr: { 'data-palette-id': palette.id }
+    });
+    const categoryId = this.categoryIdForItem('palettes', palette);
+    const category = this.getCategoryById('palettes', categoryId);
+    const background = this.findBackground(palette.defaultBackground) || this.selectedBackground || BACKGROUNDS[0];
+    const block = this.getPreferredBlockStyle(palette);
+    const thumbnail = card.createDiv({
+      cls: 'esds-palette-rich-sample esds-preview ' + palette.id + ' esds-palette-' + palette.id + ' ' + (background.id || '') + ' esds-frames-from-palette',
+      attr: { 'aria-hidden': 'true' }
+    });
+    this.setPreviewTheme(thumbnail, palette, background, block);
+    this.renderPaletteCardThumbnail(thumbnail);
+    const heading = card.createDiv({ cls: 'esds-template-card-heading' });
+    heading.createEl('strong', { text: paletteName });
+    const actions = heading.createDiv({ cls: 'esds-card-manage-tools' });
+    if (this.bulkMode && userOwned) {
+      const wrap = actions.createEl('label', { cls: 'esds-bulk-check-wrap', attr: { 'aria-label': 'Выбрать палитру ' + paletteName } });
+      const box = wrap.createEl('input', { attr: { type: 'checkbox' } });
+      box.checked = isSelectedForBulk;
+      wrap.createSpan({ cls: 'esds-bulk-check-label', text: 'выбрать' });
+      box.addEventListener('change', () => {
+        const key = 'palette:' + palette.id;
+        if (box.checked) this.bulkPaletteSelection.add(key); else this.bulkPaletteSelection.delete(key);
+        card.classList.toggle('is-bulk-selected', box.checked);
+        if (this._paletteBulkCountEl && Number.isFinite(this._paletteBulkTotal)) {
+          const selectedNow = [...this.bulkPaletteSelection].filter(key0 => key0.startsWith('palette:')
+            && (this.plugin.userData.palettes || []).some(entry => entry.id === key0.slice('palette:'.length))).length;
+          this._paletteBulkCountEl.textContent = 'Выбрано: ' + selectedNow + ' из ' + this._paletteBulkTotal + ' пользовательских палитр';
+        }
+      });
+      box.addEventListener('click', event => event.stopPropagation());
+      wrap.addEventListener('click', event => event.stopPropagation());
+    }
+    const favorite = actions.createEl('button', {
+      cls: 'esds-icon-btn esds-item-favorite-button',
+      text: this.isItemFavorite('palette', palette.id) ? '★' : '☆',
+      attr: { type: 'button', title: this.isItemFavorite('palette', palette.id) ? 'Убрать из избранных элементов' : 'В избранные элементы', 'aria-label': this.isItemFavorite('palette', palette.id) ? 'Убрать из избранных элементов' : 'В избранные элементы', 'data-esds-action': 'item.favorite' }
+    });
+    favorite.addEventListener('click', event => { event.stopPropagation(); this.toggleItemFavorite('palette', palette); });
+    if (userOwned) {
+      const menu = actions.createEl('button', {
+        cls: 'esds-icon-btn esds-more-btn esds-palette-manage-menu', text: '⋯',
+        attr: { type: 'button', title: 'Действия с палитрой', 'aria-label': 'Меню действий палитры', 'data-esds-action': 'item.menu.open' }
+      });
+      menu.addEventListener('click', event => { event.stopPropagation(); this.manageLibraryCatalogItem('palette', palette, menu); });
+    }
+    const info = card.createDiv({ cls: 'esds-palette-template-info' });
+    info.createEl('small', { text: category ? this.categoryPath('palettes', categoryId).join(' / ') : this.libraryCategoryName('palette', palette) });
+    const view = card.createEl('button', {
+      cls: 'esds-button esds-btn-quiet esds-palette-card-view',
+      text: 'Просмотр и применение',
+      attr: { type: 'button', 'data-esds-action': 'item.preview-apply', 'aria-label': 'Просмотр и применение палитры ' + paletteName }
+    });
+    view.addEventListener('click', event => { event.stopPropagation(); this.openLibraryItemPreview('palette', palette, visibleItems); });
+    card.addEventListener('click', event => { if (!event.target.closest('button,input,label')) this.openLibraryItemPreview('palette', palette, visibleItems); });
+    card.addEventListener('keydown', event => {
+      if (event.target !== card) return;
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.openLibraryItemPreview('palette', palette, visibleItems); }
+    });
+    return card;
+  }
   renderLibraryCatalogCard(parent, kind, item, visibleItems) {
     const arrayKey = kind === 'palette' ? 'palettes' : kind === 'background' ? 'backgrounds' : 'blockStyles';
     const userOwned = (this.plugin.userData[arrayKey] || []).some(entry => entry.id === item.id);
@@ -3581,7 +3737,7 @@ class DesignStudioModal extends Modal {
     };
     const render = () => {
       directory.empty(); grid.empty();
-      const query = String(search.value || '').trim().toLocaleLowerCase();
+      const query = esdsNormalizeSearchQuery(search.value);
       this.librarySearchText = search.value;
       const selectedId = getSelectedId();
       if (!query && !selectedId) {
@@ -3596,11 +3752,10 @@ class DesignStudioModal extends Modal {
       }
       const selected = selectedId ? byId.get(selectedId) : null;
       const visible = allItems.filter(item => {
-        const itemName = String(item.name || item.label || '').toLocaleLowerCase();
-        const description = String(item.description || item.mood || '').toLocaleLowerCase();
         const categoryId = this.categoryIdForItem(categoryKind, item);
         const categoryName = byId.get(categoryId)?.name || '';
-        const matchesQuery = !query || (itemName + ' ' + description + ' ' + categoryName.toLocaleLowerCase()).includes(query);
+        const haystack = esdsItemSearchHaystack(item, categoryName);
+        const matchesQuery = !query || haystack.includes(query);
         const matchesCategory = !selectedId || !!query || categoryId === selectedId;
         return matchesQuery && matchesCategory;
       });
@@ -3648,6 +3803,7 @@ class DesignStudioModal extends Modal {
     search.addEventListener('input', () => {
       this.bulkSelection.clear();
       if (this._bulkCounterEl) this._bulkCounterEl.textContent = 'Выбрано: 0';
+
       if (this._catalogSearchTimer) window.clearTimeout(this._catalogSearchTimer);
       this._catalogSearchTimer = window.setTimeout(() => { this._catalogSearchTimer = null; render(); }, 250);
     });
@@ -3730,6 +3886,8 @@ class DesignStudioModal extends Modal {
   renderPaletteSection(parent) {
     this.bulkPaletteSelection = this.bulkPaletteSelection || new Set();
     this.bulkCategorySelection = this.bulkCategorySelection || new Set();
+    this._paletteBulkCountEl = null;
+    this._paletteBulkTotal = NaN;
     const frameMode = parent.createDiv({ cls: 'esds-palette-frame-mode esds-palette-frame-mode-info' });
     frameMode.createEl('strong', { text: 'Каждая палитра — законченный дизайн всей заметки.' });
     frameMode.createEl('small', { text: 'Цвета, акценты, фон и оформление блоков согласованы. Категории навигируются по ID.' });
@@ -3838,11 +3996,10 @@ class DesignStudioModal extends Modal {
         return;
       }
       const matching = all.filter(item => {
-        const itemName = String(item.name || '').toLocaleLowerCase();
-        const description = String(item.description || item.mood || '').toLocaleLowerCase();
         const id = this.categoryIdForItem('palettes', item);
         const categoryName = byId.get(id)?.name || '';
-        return (!selectedId || !!query || id === selectedId) && (!query || (itemName + ' ' + description + ' ' + categoryName.toLocaleLowerCase()).includes(query));
+        const haystack = esdsItemSearchHaystack(item, categoryName);
+        return (!selectedId || !!query || id === selectedId) && (!query || haystack.includes(query));
       });
       if (selectedMeta && !query) {
         const parentMeta = selectedMeta.parentId ? byId.get(selectedMeta.parentId) : null;
@@ -3860,13 +4017,16 @@ class DesignStudioModal extends Modal {
         }
       }
       const resultHeader = results.createDiv({ cls: 'esds-catalog-results-heading' });
-      resultHeader.createEl('strong', { text: query ? 'Результаты поиска по всем категориям' : (selectedMeta ? selectedMeta.name : 'Все палитры') });
+      // When a category is selected, its name is already shown in the directory header above;
+      // repeating it here produced the duplicated category title (defect: duplicate heading).
+      if (query) resultHeader.createEl('strong', { text: 'Результаты поиска по всем категориям' });
       resultHeader.createEl('small', { text: matching.length + ' палитр' });
       if (this.bulkMode) {
         const userItems = matching.filter(item => (this.plugin.userData.palettes || []).some(entry => entry.id === item.id));
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-palette-bulk-bar' });
         const selected = userItems.filter(item => this.bulkPaletteSelection.has('palette:' + item.id));
-        bulkBar.createSpan({ cls: 'esds-bulk-count', text: 'Выбрано: ' + selected.length + ' из ' + userItems.length + ' пользовательских палитр' });
+        this._paletteBulkCountEl = bulkBar.createSpan({ cls: 'esds-bulk-count', text: 'Выбрано: ' + selected.length + ' из ' + userItems.length + ' пользовательских палитр' });
+        this._paletteBulkTotal = userItems.length;
         const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button', 'data-esds-action': 'palette.bulk.select-all' } });
         selectAll.addEventListener('click', () => { userItems.forEach(item => this.bulkPaletteSelection.add('palette:' + item.id)); renderDirectory(query); });
         const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button', 'data-esds-action': 'palette.bulk.clear' } });
@@ -3929,13 +4089,16 @@ class DesignStudioModal extends Modal {
       appendBatch();
     };
     search.addEventListener('input', () => {
+      // Store the raw text synchronously so an unrelated re-render (sort change, CRUD)
+      // restores exactly what the user typed instead of the last debounced value.
+      this.paletteSearchText = search.value;
       if (this._catalogSearchTimer) window.clearTimeout(this._catalogSearchTimer);
       this._catalogSearchTimer = window.setTimeout(() => {
-        this._catalogSearchTimer = null; this.paletteSearchText = search.value; this.bulkPaletteSelection.clear();
-        renderDirectory(search.value.trim().toLocaleLowerCase());
+        this._catalogSearchTimer = null; this.bulkPaletteSelection.clear();
+        renderDirectory(esdsNormalizeSearchQuery(search.value));
       }, 200);
     });
-    renderDirectory(search.value.trim().toLocaleLowerCase());
+    renderDirectory(esdsNormalizeSearchQuery(search.value));
   }
 
 
@@ -3989,7 +4152,7 @@ class DesignStudioModal extends Modal {
     };
     const render = () => {
       directory.empty(); results.empty();
-      const query = String(search.value || '').trim().toLocaleLowerCase();
+      const query = esdsNormalizeSearchQuery(search.value);
       this.searchText = search.value;
       const currentId = selectedId();
       const current = currentId ? byId.get(currentId) : null;
@@ -4017,14 +4180,16 @@ class DesignStudioModal extends Modal {
         }
       }
       const filtered = all.filter(bg => {
-        const name = String(bg.label || bg.name || '').toLocaleLowerCase();
         const id = groupOf(bg);
         const categoryName = byId.get(id)?.name || '';
-        return (!currentId || !!query || id === currentId) && (!query || (name + ' ' + categoryName.toLocaleLowerCase()).includes(query));
+        const haystack = esdsItemSearchHaystack(bg, categoryName);
+        return (!currentId || !!query || id === currentId) && (!query || haystack.includes(query));
       });
       const customFiltered = filtered.filter(bg => (this.plugin.userData.backgrounds || []).some(entry => entry.id === bg.id));
       const heading = results.createDiv({ cls: 'esds-catalog-results-heading' });
-      heading.createEl('strong', { text: query ? 'Результаты поиска по всем фонам' : (current?.name || 'Фоны') });
+      // Category name is already shown in the directory header when a category is open;
+      // do not repeat it here (duplicate heading defect, same as palette section).
+      if (query) heading.createEl('strong', { text: 'Результаты поиска по всем фонам' });
       heading.createEl('small', { text: filtered.length + ' фонов' });
       if (this.bulkBackgroundMode) {
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-background-bulk-bar' });
@@ -4119,6 +4284,7 @@ class DesignStudioModal extends Modal {
       appendBatch();
     };
     search.addEventListener('input', () => {
+      this.searchText = search.value;
       if (this._catalogSearchTimer) window.clearTimeout(this._catalogSearchTimer);
       this._catalogSearchTimer = window.setTimeout(() => {
         this._catalogSearchTimer = null;
@@ -4219,6 +4385,34 @@ class DesignStudioModal extends Modal {
     };
     search.addEventListener('input', filterCards);
     if (search.value) filterCards();
+  }
+
+  // Reorder a user palette among siblings of its own category ("↑ Поднять выше / ↓ Опустить ниже").
+  // Previously missing: both menu actions threw TypeError. Mirrors reorderBlockStyle semantics.
+  async reorderUserPalette(item, direction) {
+    const list = this.plugin.userData.palettes || [];
+    const palette = list.find(entry => entry.id === item.id);
+    if (!palette) { new Notice('Палитра уже отсутствует в библиотеке.'); return; }
+    const categoryId = this.categoryIdForItem('palettes', palette);
+    const sameCategory = list.filter(entry => this.categoryIdForItem('palettes', entry) === categoryId)
+      .sort((a, b) => (Number.isFinite(Number(a.order)) ? Number(a.order) : 0) - (Number.isFinite(Number(b.order)) ? Number(b.order) : 0));
+    const index = sameCategory.findIndex(entry => entry.id === palette.id);
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= sameCategory.length) return;
+    const otherId = sameCategory[targetIndex].id;
+    const saved = await this.plugin.mutateLibrary('Изменение порядка палитр', data => {
+      const entries = data.palettes || [];
+      const current = entries.find(entry => entry.id === palette.id);
+      const other = entries.find(entry => entry.id === otherId);
+      if (!current || !other || this.categoryIdForItem('palettes', current) !== categoryId ||
+          this.categoryIdForItem('palettes', other) !== categoryId) throw new Error('Категория палитры изменилась.');
+      const temporary = current.order;
+      current.order = other.order;
+      other.order = temporary;
+      const now = new Date().toISOString();
+      current.updatedAt = now; other.updatedAt = now;
+    }, { render: false });
+    if (saved) this.render();
   }
 
   async reorderBlockStyle(id, direction) {
@@ -4396,6 +4590,7 @@ class DesignStudioModal extends Modal {
     const sample = container.createDiv({ cls: 'esds-background-sample' });
     sample.createEl('strong', { cls: 'st-te', text: 'Основное понятие' });
     sample.createEl('span', { cls: 'st-de', text: 'Краткое определение' });
+
     sample.createEl('span', { cls: 'st-tr', text: 'Перевод или пояснение' });
     const line = sample.createDiv({ cls: 'esds-background-sample-line' });
     line.style.background = 'var(--esds-heading, var(--text-accent))';
@@ -5288,6 +5483,7 @@ class DesignStudioModal extends Modal {
           }
         }(this.app);
         reportModal.open();
+
         this.paletteCategoryId=destinationCategoryId;this.paletteCategory=this.getCategoryById('palettes',destinationCategoryId)?.name||destination;this.activeView='studio';this.activeSection='palette';this.render();
       } catch(error) {
         console.error('ESDS ZIP import failed:',error);
@@ -6272,6 +6468,7 @@ class NoteBlockStyleModal extends Modal {
         title.style.setProperty('font-weight', String(props.titleWeight), 'important');
         title.style.setProperty('margin-bottom', `${props.gap}px`, 'important');
       }
+
       if (content) { content.style.setProperty('color', textColor, 'important'); content.style.setProperty('font-size', `${props.bodySize}px`, 'important'); }
     });
   }
@@ -7364,6 +7561,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           if (!node || typeof node !== 'object') continue;
           const id = String(node.id || '');
           const parentId = typeof node.parentId === 'string' ? node.parentId : '';
+
           if (parentId && parentId === id) selfParents.push({ id: id || null, name: includeNames ? (node.name || '') : undefined });
           else if (parentId && !categoryById.has(parentId)) orphanParents.push({ id: id || null, parentId, name: includeNames ? (node.name || '') : undefined });
           if (id) {
