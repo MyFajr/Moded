@@ -38,6 +38,30 @@ function fallbackNameFor(kind) {
   return kind === 'backgrounds' ? 'Мои фоны' : kind === 'palettes' ? 'Мои палитры' : 'Мои стили';
 }
 
+// TZ 4.1 (BG-001..BG-008): repairs palette.defaultBackground links that point at
+// backgrounds which no longer exist. Prefers a stable built-in background over
+// whichever background happened to be selected last; removes the link when no
+// background survives at all.
+function repairPaletteBackgroundLinks(data, options = {}) {
+  const backgroundIds = new Set((Array.isArray(data.backgrounds) ? data.backgrounds : [])
+    .map(item => String((item && item.id) || '')).filter(Boolean));
+  if (options.excludeIds instanceof Set) for (const excluded of options.excludeIds) backgroundIds.delete(String(excluded));
+  const builtinIds = Array.isArray(options.builtinBackgroundIds)
+    ? options.builtinBackgroundIds.map(id => String(id)).filter(id => backgroundIds.has(id))
+    : [];
+  const firstSurvivor = backgroundIds.size ? backgroundIds.values().next().value : null;
+  let repaired = 0;
+  for (const item of Array.isArray(data.palettes) ? data.palettes : []) {
+    if (!item || typeof item !== 'object') continue;
+    if (typeof item.defaultBackground !== 'string' || !item.defaultBackground) continue;
+    if (backgroundIds.has(item.defaultBackground)) continue;
+    const replacement = builtinIds.length ? builtinIds[0] : firstSurvivor;
+    if (replacement) item.defaultBackground = replacement; else delete item.defaultBackground;
+    repaired++;
+  }
+  return { repaired, replacementId: builtinIds.length ? builtinIds[0] : firstSurvivor };
+}
+
 function pathOf(data, kind, id) {
   const list = categoryArray(data, kind);
   const byId = new Map(list.map(node => [node.id, node]));
@@ -70,17 +94,23 @@ function descendantIds(data, kind, id) {
 
 function makeFallback(data, kind, excludeIds = null) {
   const list = categoryArray(data, kind);
-  const name = fallbackNameFor(kind);
   const excluded = excludeIds instanceof Set ? excludeIds : new Set();
   // Never return a category that this very operation is about to delete,
   // otherwise items are moved into the doomed node and left dangling.
-  const existing = list.find(node => node.name === name && !node.parentId && !excluded.has(node.id));
-  if (existing) return existing;
+  // TZ 4.1 (CAT-002): the fallback must not resurrect a category the user just
+  // deleted: prefer an existing neutral node, then the legacy default root, and
+  // only create a fresh neutral node when neither survives.
+  const neutralName = kind === 'backgrounds' ? 'Фоны без категории' : kind === 'palettes' ? 'Палитры без категории' : 'Стили без категории';
+  const neutral = list.find(node => node.name === neutralName && !node.parentId && !excluded.has(node.id));
+  if (neutral) return neutral;
+  const legacyName = fallbackNameFor(kind);
+  const legacyRoot = list.find(node => node.name === legacyName && !node.parentId && !excluded.has(node.id));
+  if (legacyRoot) return legacyRoot;
   const ids = new Set(list.map(node => node.id));
   const createdAt = new Date().toISOString();
   const node = {
-    id: uniqueId(name, ids),
-    name,
+    id: uniqueId(neutralName, ids),
+    name: neutralName,
     order: list.length * 10,
     protected: false,
     parentId: '',
@@ -411,6 +441,11 @@ function deleteCategory(data, kind, id, options = {}) {
     for (const child of list) if (child.parentId === id) child.parentId = node.parentId || '';
   }
   data.categories[kind] = list.filter(category => !removedCategoryIds.has(category.id));
+  if (kind === 'backgrounds' && itemPolicy === 'delete' && Array.isArray(options.builtinBackgroundIds)) {
+    // TZ 4.1 (BG-001): deleting backgrounds must not leave palettes with a
+    // dangling defaultBackground link.
+    repairPaletteBackgroundLinks(data, { builtinBackgroundIds: options.builtinBackgroundIds });
+  }
   return {
     removedCategoryIds: [...removedCategoryIds],
     preservedCategoryIds: list.filter(category => !removedCategoryIds.has(category.id)).map(category => category.id),
@@ -450,5 +485,6 @@ function categoryCounts(data, kind) {
 module.exports = {
   clone, pathOf, descendantIds, categoryCounts, validateLibraryV4,
   migrateLibraryToV4, createCategory, renameCategory, moveCategory, deleteCategory, swapCategoryOrder,
-  suggestUniqueName, fallbackNameFor, itemKeyFor, displayFieldFor, makeFallback
+  suggestUniqueName, fallbackNameFor, itemKeyFor, displayFieldFor, makeFallback,
+  repairPaletteBackgroundLinks
 };

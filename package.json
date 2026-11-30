@@ -1,7 +1,7 @@
 {
   "name": "esds-moded",
   "private": true,
-  "version": "0.9.20",
+  "version": "0.9.36",
   "scripts": {
     "check": "node --check main.js && node --check library-model.js",
     "test": "node --test tests/*.js tests/unit/*.js tests/component/*.js",

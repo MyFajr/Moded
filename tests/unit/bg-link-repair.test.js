@@ -1,0 +1,104 @@
+'use strict';
+// TZ 4.1 BG-001..BG-008 / CAT-002: defaultBackground link repair and neutral fallback.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const Model = require('../../library-model');
+const source = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
+
+function baseData(overrides = {}) {
+  return {
+    schemaVersion: 4,
+    categories: {
+      palettes: [{ id: 'cat-p', name: 'P', parentId: '', order: 0 }],
+      backgrounds: [{ id: 'cat-b', name: 'B', parentId: '', order: 0 }],
+      blockStyles: []
+    },
+    palettes: [], backgrounds: [], blockStyles: [], favoriteItems: [], favorites: [], recent: [],
+    ...overrides
+  };
+}
+
+test('repairPaletteBackgroundLinks repoints broken links at a built-in background', () => {
+  const data = baseData({ backgrounds: [{ id: 'bg-01' }, { id: 'bg-02' }], palettes: [{ id: 'p1', name: 'P1', categoryId: 'cat-p', defaultBackground: 'bg-gone' }] });
+  const report = Model.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: ['bg-01', 'bg-02'] });
+  assert.equal(report.repaired, 1);
+  assert.equal(data.palettes[0].defaultBackground, 'bg-01');
+});
+
+test('repairPaletteBackgroundLinks keeps valid links untouched and is idempotent', () => {
+  const data = baseData({ backgrounds: [{ id: 'bg-02' }], palettes: [{ id: 'p1', categoryId: 'cat-p', defaultBackground: 'bg-02' }] });
+  Model.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: ['bg-01', 'bg-02'] });
+  assert.equal(data.palettes[0].defaultBackground, 'bg-02');
+  const again = Model.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: ['bg-01', 'bg-02'] });
+  assert.equal(again.repaired, 0);
+});
+
+test('repairPaletteBackgroundLinks removes the link when no background survives', () => {
+  const data = baseData({ backgrounds: [], palettes: [{ id: 'p1', categoryId: 'cat-p', defaultBackground: 'bg-gone' }] });
+  const report = Model.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: ['bg-01'] });
+  assert.equal(report.repaired, 1);
+  assert.equal('defaultBackground' in data.palettes[0], false);
+});
+
+test('repairPaletteBackgroundLinks can exclude backgrounds that are being deleted right now', () => {
+  const removed = new Set(['bg-01']);
+  const data = baseData({ backgrounds: [{ id: 'bg-01' }, { id: 'bg-02' }], palettes: [{ id: 'p1', categoryId: 'cat-p', defaultBackground: 'bg-gone' }] });
+  Model.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: ['bg-01', 'bg-02'], excludeIds: removed });
+  assert.equal(data.palettes[0].defaultBackground, 'bg-02');
+});
+
+test('deleteCategory(backgrounds, cascade+delete) repairs palette links (BG-001)', () => {
+  const data = baseData({
+    categories: {
+      palettes: [{ id: 'cat-p', name: 'P', parentId: '', order: 0 }],
+      backgrounds: [{ id: 'cat-b', name: 'B', parentId: '', order: 0 }, { id: 'cat-b2', name: 'B2', parentId: '', order: 10 }],
+      blockStyles: []
+    },
+    palettes: [{ id: 'p1', categoryId: 'cat-p', category: 'P', defaultBackground: 'bg-user' }],
+    backgrounds: [
+      { id: 'bg-user', categoryId: 'cat-b', group: 'B', category: 'B' },
+      { id: 'bg-builtin', categoryId: 'cat-b2', group: 'B2', category: 'B2' }
+    ]
+  });
+  const outcome = Model.deleteCategory(data, 'backgrounds', 'cat-b', { items: 'delete', children: 'cascade', builtinBackgroundIds: ['bg-builtin'] });
+  assert.ok(outcome.removedCategoryIds.includes('cat-b'));
+  assert.deepEqual(data.backgrounds.map(bg => bg.id), ['bg-builtin']);
+  assert.equal(data.palettes[0].defaultBackground, 'bg-builtin');
+  assert.equal(Model.validateLibraryV4(data).valid, true);
+});
+
+test('fallback never resurrects a deleted default name (CAT-002)', () => {
+  const data = baseData({
+    categories: { palettes: [{ id: 'mine', name: 'Мои палитры', parentId: '', order: 0 }], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p1', name: 'A', categoryId: 'mine', category: 'Мои палитры' }]
+  });
+  const outcome = Model.deleteCategory(data, 'palettes', 'mine', { items: 'move', children: 'promote' });
+  assert.deepEqual(data.categories.palettes.map(node => node.name), ['Палитры без категории']);
+  assert.equal(data.palettes[0].categoryId, outcome.fallbackCategoryId);
+  assert.equal(data.palettes[0].category, 'Палитры без категории');
+  assert.equal(Model.validateLibraryV4(data).valid, true);
+});
+
+test('legacy default root is still preferred when it survives (no orphan sprawl)', () => {
+  const defaults = {
+    palettes: [{ id: 'mine-p', name: 'Мои палитры', protected: true, order: 99 }],
+    backgrounds: [{ id: 'mine-b', name: 'Мои фоны', protected: true, order: 99 }],
+    blockStyles: [{ id: 'mine-s', name: 'Мои стили', protected: true, order: 99 }]
+  };
+  const migrated = Model.migrateLibraryToV4({
+    schemaVersion: 3, categories: { palettes: [], backgrounds: [], blockStyles: [] },
+    palettes: [{ id: 'p1', name: 'P' }], backgrounds: [], blockStyles: []
+  }, defaults);
+  assert.equal(migrated.data.palettes[0].categoryId, 'mine-p');
+});
+
+test('main.js wires the repair into bulk delete, single delete, category delete and normalization', () => {
+  assert.match(source, /LibraryModel\.repairPaletteBackgroundLinks\(data, \{ builtinBackgroundIds: BUILTIN_BACKGROUND_IDS, excludeIds: removed \}\)/);
+  assert.match(source, /if \(kind === 'background'\) LibraryModel\.repairPaletteBackgroundLinks\(data, \{ builtinBackgroundIds: BUILTIN_BACKGROUND_IDS, excludeIds: idSet \}\)/);
+  assert.match(source, /LibraryModel\.repairPaletteBackgroundLinks\(lib, \{ builtinBackgroundIds: BUILTIN_BACKGROUND_IDS \}\)/);
+  assert.match(source, /builtinBackgroundIds: categoryKind === 'backgrounds' \? BUILTIN_BACKGROUND_IDS : undefined/);
+  assert.match(source, /const BUILTIN_BACKGROUND_IDS = BACKGROUNDS\.map\(bg => bg\.id\);/);
+});

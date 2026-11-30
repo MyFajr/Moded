@@ -37,6 +37,30 @@ function fallbackNameFor(kind) {
   return kind === 'backgrounds' ? 'Мои фоны' : kind === 'palettes' ? 'Мои палитры' : 'Мои стили';
 }
 
+// TZ 4.1 (BG-001..BG-008): repairs palette.defaultBackground links that point at
+// backgrounds which no longer exist. Prefers a stable built-in background over
+// whichever background happened to be selected last; removes the link when no
+// background survives at all.
+function repairPaletteBackgroundLinks(data, options = {}) {
+  const backgroundIds = new Set((Array.isArray(data.backgrounds) ? data.backgrounds : [])
+    .map(item => String((item && item.id) || '')).filter(Boolean));
+  if (options.excludeIds instanceof Set) for (const excluded of options.excludeIds) backgroundIds.delete(String(excluded));
+  const builtinIds = Array.isArray(options.builtinBackgroundIds)
+    ? options.builtinBackgroundIds.map(id => String(id)).filter(id => backgroundIds.has(id))
+    : [];
+  const firstSurvivor = backgroundIds.size ? backgroundIds.values().next().value : null;
+  let repaired = 0;
+  for (const item of Array.isArray(data.palettes) ? data.palettes : []) {
+    if (!item || typeof item !== 'object') continue;
+    if (typeof item.defaultBackground !== 'string' || !item.defaultBackground) continue;
+    if (backgroundIds.has(item.defaultBackground)) continue;
+    const replacement = builtinIds.length ? builtinIds[0] : firstSurvivor;
+    if (replacement) item.defaultBackground = replacement; else delete item.defaultBackground;
+    repaired++;
+  }
+  return { repaired, replacementId: builtinIds.length ? builtinIds[0] : firstSurvivor };
+}
+
 function pathOf(data, kind, id) {
   const list = categoryArray(data, kind);
   const byId = new Map(list.map(node => [node.id, node]));
@@ -69,17 +93,23 @@ function descendantIds(data, kind, id) {
 
 function makeFallback(data, kind, excludeIds = null) {
   const list = categoryArray(data, kind);
-  const name = fallbackNameFor(kind);
   const excluded = excludeIds instanceof Set ? excludeIds : new Set();
   // Never return a category that this very operation is about to delete,
   // otherwise items are moved into the doomed node and left dangling.
-  const existing = list.find(node => node.name === name && !node.parentId && !excluded.has(node.id));
-  if (existing) return existing;
+  // TZ 4.1 (CAT-002): the fallback must not resurrect a category the user just
+  // deleted: prefer an existing neutral node, then the legacy default root, and
+  // only create a fresh neutral node when neither survives.
+  const neutralName = kind === 'backgrounds' ? 'Фоны без категории' : kind === 'palettes' ? 'Палитры без категории' : 'Стили без категории';
+  const neutral = list.find(node => node.name === neutralName && !node.parentId && !excluded.has(node.id));
+  if (neutral) return neutral;
+  const legacyName = fallbackNameFor(kind);
+  const legacyRoot = list.find(node => node.name === legacyName && !node.parentId && !excluded.has(node.id));
+  if (legacyRoot) return legacyRoot;
   const ids = new Set(list.map(node => node.id));
   const createdAt = new Date().toISOString();
   const node = {
-    id: uniqueId(name, ids),
-    name,
+    id: uniqueId(neutralName, ids),
+    name: neutralName,
     order: list.length * 10,
     protected: false,
     parentId: '',
@@ -410,6 +440,11 @@ function deleteCategory(data, kind, id, options = {}) {
     for (const child of list) if (child.parentId === id) child.parentId = node.parentId || '';
   }
   data.categories[kind] = list.filter(category => !removedCategoryIds.has(category.id));
+  if (kind === 'backgrounds' && itemPolicy === 'delete' && Array.isArray(options.builtinBackgroundIds)) {
+    // TZ 4.1 (BG-001): deleting backgrounds must not leave palettes with a
+    // dangling defaultBackground link.
+    repairPaletteBackgroundLinks(data, { builtinBackgroundIds: options.builtinBackgroundIds });
+  }
   return {
     removedCategoryIds: [...removedCategoryIds],
     preservedCategoryIds: list.filter(category => !removedCategoryIds.has(category.id)).map(category => category.id),
@@ -449,7 +484,8 @@ function categoryCounts(data, kind) {
 return {
   clone, pathOf, descendantIds, categoryCounts, validateLibraryV4,
   migrateLibraryToV4, createCategory, renameCategory, moveCategory, deleteCategory, swapCategoryOrder,
-  suggestUniqueName, fallbackNameFor, itemKeyFor, displayFieldFor, makeFallback
+  suggestUniqueName, fallbackNameFor, itemKeyFor, displayFieldFor, makeFallback,
+  repairPaletteBackgroundLinks
 };})();
 
 
@@ -793,6 +829,9 @@ const BACKGROUNDS = [
   { id: 'bg-29-cobalt-dusk', label: '29 · Кобальтовые сумерки', group: 'Выразительные фоны' },
   { id: 'bg-30-deep-lagoon', label: '30 · Глубокая лагуна', group: 'Выразительные фоны' }
 ];
+// Stable immutable built-in backgrounds: preferred repair targets when a palette's
+// linked background disappears (TZ 4.1 BG-001..BG-008).
+const BUILTIN_BACKGROUND_IDS = BACKGROUNDS.map(bg => bg.id);
 
 // Built-in background IDs are immutable; reuse one Set for ownership checks.
 const BUILTIN_BG_IDS = new Set(BACKGROUNDS.map(item => item.id));
@@ -1010,6 +1049,11 @@ function ensureLibraryShape(data) {
     });
     lib.categories[kind] = normalized;
   });
+  try {
+    LibraryModel.repairPaletteBackgroundLinks(lib, { builtinBackgroundIds: BUILTIN_BACKGROUND_IDS });
+  } catch (repairError) {
+    console.error('[ESDS] defaultBackground repair failed:', repairError);
+  }
   return lib;
 }
 
@@ -1087,6 +1131,26 @@ function classifyZipEntry(parsed) {
   return { kind: 'invalid', reason: 'не удалось определить формат элемента ESDS (нет type, palette или background)' };
 }
 
+
+// TZ 4.1 (ZIP-001/ZIP-002): nested ZIPs repeat their root name as the first
+// category path segment ("Pack.zip" -> "Pack/..."). When that leading segment
+// only duplicates the chosen destination (its name or its path), collapse it
+// instead of creating "Pack/Pack" inside the destination. Consecutive duplicate
+// segments ("A/A/B") collapse as well.
+function esdsNormalizeZipCategoryPath(rawPath, destinationPath, destinationName) {
+  const segments = String(rawPath || '').split('/').map(part => String(part || '').trim()).filter(Boolean);
+  const collapsed = [];
+  for (const segment of segments) {
+    if (collapsed.length && collapsed[collapsed.length - 1].toLocaleLowerCase() === segment.toLocaleLowerCase()) continue;
+    collapsed.push(segment);
+  }
+  const redundant = new Set(String(destinationPath || '').split('/')
+    .map(part => part.trim().toLocaleLowerCase()).filter(Boolean));
+  const destinationKey = String(destinationName || '').trim().toLocaleLowerCase();
+  if (destinationKey) redundant.add(destinationKey);
+  while (collapsed.length > 1 && redundant.has(collapsed[0].toLocaleLowerCase())) collapsed.shift();
+  return collapsed.join('/');
+}
 
 // Tombstones for built-in default categories the user deleted: keep them from
 // being resurrected by ensureLibraryShape / migrateLibraryToV4 on the next reload.
@@ -1864,7 +1928,7 @@ class LibraryItemPreviewModal extends Modal {
     if (!item) return;
     const s = this.studio;
     const palette = this.kind === 'palette' ? item : s.selectedPalette;
-    const background = this.kind === 'background' ? item : (this.kind === 'palette' ? (s.findBackground(item.defaultBackground) || s.selectedBackground) : s.selectedBackground);
+    const background = this.kind === 'background' ? item : (this.kind === 'palette' ? (s.findBackground(item.defaultBackground) || s.findBackground(BUILTIN_BACKGROUND_IDS[0]) || s.selectedBackground) : s.selectedBackground);
     const block = this.kind === 'blockStyle' ? item : s.getPreferredBlockStyle(palette);
     const name = item.name || item.label || 'Элемент оформления';
 
@@ -2368,6 +2432,9 @@ class CategoryManagerModal extends Modal {
           const outcome = LibraryModel.deleteCategory(data, this.kind, id, policy);
           esdsRecordDeletedDefaults(data, this.kind, outcome.removedCategoryIds);
         }
+        if (this.kind === 'backgrounds') {
+          LibraryModel.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: BUILTIN_BACKGROUND_IDS });
+        }
       }, { render: false });
       if (!ok) return;
       this.selectedCategoryIds.clear();
@@ -2730,7 +2797,11 @@ class DesignStudioModal extends Modal {
     const childPolicy = options.children || (options.withItems ? 'cascade' : 'promote');
     let outcome = null;
     const ok = await this.plugin.mutateLibrary('Удаление категории', data => {
-      outcome = LibraryModel.deleteCategory(data, categoryKind, categoryId, { items: itemPolicy, children: childPolicy });
+      outcome = LibraryModel.deleteCategory(data, categoryKind, categoryId, {
+        items: itemPolicy,
+        children: childPolicy,
+        builtinBackgroundIds: categoryKind === 'backgrounds' ? BUILTIN_BACKGROUND_IDS : undefined
+      });
       esdsRecordDeletedDefaults(data, categoryKind, outcome?.removedCategoryIds || []);
     }, { render: false, checkFresh: true });
     if (!ok) return false;
@@ -3538,6 +3609,7 @@ class DesignStudioModal extends Modal {
         if (!confirm('Удалить «' + getName(item) + '» из библиотеки?')) return;
         const saved = await run('Удаление элемента', data => {
           const idSet = new Set([item.id]);
+          if (kind === 'background') LibraryModel.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: BUILTIN_BACKGROUND_IDS, excludeIds: idSet });
           data[arrayKey] = (data[arrayKey] || []).filter(entry => entry.id !== item.id);
           data.favoriteItems = (data.favoriteItems || []).filter(entry => !(entry.kind === kind && entry.id === item.id));
           data.favorites = (data.favorites || []).filter(entry => !idSet.has(entry.id));
@@ -3563,9 +3635,10 @@ class DesignStudioModal extends Modal {
     sample.createEl('span', { cls: 'esds-en', text: 'Foreign term' });
     sample.createEl('span', { cls: 'esds-ipa', text: 'Произношение / транскрипция' });
     sample.createEl('span', { cls: 'esds-translation', text: 'Перевод или краткое значение' });
-    const callout = sample.createDiv({ cls: 'esds-rich-mini-callout esds-demo-callout esds-callout-important' });
-    callout.createEl('strong', { text: 'Важно' });
-    callout.createEl('span', { text: 'Образец оформления из палитры' });
+    // TZ 4.1 (PREV-001): the full palette preview must demonstrate the complete
+    // callout set, not a single block. The compact card thumbnail
+    // (renderPaletteCardThumbnail) intentionally stays minimal.
+    this.renderBlockGallery(sample, ['rule', 'example', 'important', 'tip', 'practice', 'success']);
     return sample;
   }
   // Compact palette thumbnail inside catalog cards.
@@ -3597,7 +3670,7 @@ class DesignStudioModal extends Modal {
     });
     const categoryId = this.categoryIdForItem('palettes', palette);
     const category = this.getCategoryById('palettes', categoryId);
-    const background = this.findBackground(palette.defaultBackground) || this.selectedBackground || BACKGROUNDS[0];
+    const background = this.findBackground(palette.defaultBackground) || this.findBackground(BUILTIN_BACKGROUND_IDS[0]) || this.selectedBackground || BACKGROUNDS[0];
     const block = this.getPreferredBlockStyle(palette);
     const thumbnail = card.createDiv({
       cls: 'esds-palette-rich-sample esds-preview ' + palette.id + ' esds-palette-' + palette.id + ' ' + (background.id || '') + ' esds-frames-from-palette',
@@ -3658,7 +3731,7 @@ class DesignStudioModal extends Modal {
     const arrayKey = kind === 'palette' ? 'palettes' : kind === 'background' ? 'backgrounds' : 'blockStyles';
     const userOwned = (this.plugin.userData[arrayKey] || []).some(entry => entry.id === item.id);
     const palette = kind === 'palette' ? item : this.selectedPalette;
-    const background = kind === 'background' ? item : (kind === 'palette' ? (this.findBackground(item.defaultBackground) || this.selectedBackground) : this.selectedBackground);
+    const background = kind === 'background' ? item : (kind === 'palette' ? (this.findBackground(item.defaultBackground) || this.findBackground(BUILTIN_BACKGROUND_IDS[0]) || this.selectedBackground) : this.selectedBackground);
     const block = kind === 'blockStyle' ? item : this.getPreferredBlockStyle(palette);
     const isSelectedForBulk = userOwned && this.bulkMode && this.bulkSelection.has(kind + ':' + item.id);
     const card = parent.createDiv({ cls: 'esds-library-catalog-card esds-library-catalog-' + kind + (isSelectedForBulk ? ' is-bulk-selected' : '') });
@@ -4356,6 +4429,8 @@ class DesignStudioModal extends Modal {
           await esdsRunBusy(remove, { busyText: 'Удаляем…', successText: '✓ Удалено' }, async () => {
             const ok = await this.plugin.mutateLibrary('Удаление фонов', data => {
               const removed = new Set(ids);
+              // TZ 4.1 (BG-001): palettes must not keep dangling defaultBackground links.
+              LibraryModel.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: BUILTIN_BACKGROUND_IDS, excludeIds: removed });
               data.backgrounds = (data.backgrounds || []).filter(bg => !removed.has(bg.id));
               data.favoriteItems = (data.favoriteItems || []).filter(ref => !(ref.kind === 'background' && removed.has(ref.id)));
               data.favorites = (data.favorites || []).filter(ref => !removed.has(ref.id));
@@ -5379,13 +5454,20 @@ class DesignStudioModal extends Modal {
             const oldName=String(item.palette.name || item.palette.label || 'Imported item').trim();
             const oldId=String(item.palette.id || '');
             const existing=itemArray(kind);
-            const targetSpec = kind === 'background'
-              ? { path: item.category ? [destinationPath, item.category].filter(Boolean).join('/') : destinationPath, parentId: '' }
-              : item.category
-                ? { path: destinationCategoryId ? item.category : [destinationPath, item.category].filter(Boolean).join('/'), parentId: destinationCategoryId || '' }
-                : destinationCategoryId
-                  ? { directId: destinationCategoryId, path: destinationPath, parentId: '' }
-                  : { path: destinationPath, parentId: '' };
+            const importedCategoryPath = esdsNormalizeZipCategoryPath(item.category, destinationPath, destination);
+            let targetSpec;
+            if (kind === 'background' || !destinationCategoryId) {
+              targetSpec = { path: [destinationPath, importedCategoryPath].filter(Boolean).join('/'), parentId: '' };
+            } else {
+              const destinationKey = String(destination || '').trim().toLocaleLowerCase();
+              const pathSegments = importedCategoryPath.split('/').map(part => part.trim()).filter(Boolean);
+              const relativePath = pathSegments.length && destinationKey && pathSegments[0].toLocaleLowerCase() === destinationKey
+                ? pathSegments.slice(1).join('/')
+                : importedCategoryPath;
+              targetSpec = relativePath
+                ? { path: relativePath, parentId: destinationCategoryId }
+                : { directId: destinationCategoryId, path: destinationPath, parentId: '' };
+            }
             const cacheKey = kind + ':' + (targetSpec.directId || targetSpec.parentId || '') + ':' + targetSpec.path;
             let target = categoryCache.get(cacheKey);
             try {
@@ -5590,13 +5672,20 @@ class DesignStudioModal extends Modal {
                     try {
                       const kind = item.kind || 'palette';
                       const categoryKind = kind === 'background' ? 'backgrounds' : 'palettes';
-                      const targetSpec = kind === 'background'
-                        ? { path: item.category ? [destinationPath, item.category].filter(Boolean).join('/') : destinationPath, parentId: '' }
-                        : item.category
-                          ? { path: destinationCategoryId ? item.category : [destinationPath, item.category].filter(Boolean).join('/'), parentId: destinationCategoryId || '' }
-                          : destinationCategoryId
-                            ? { directId: destinationCategoryId, path: destinationPath, parentId: '' }
-                            : { path: destinationPath, parentId: '' };
+                      const importedCategoryPath = esdsNormalizeZipCategoryPath(item.category, destinationPath, String(destinationPath || '').split('/').pop());
+                      let targetSpec;
+                      if (kind === 'background' || !destinationCategoryId) {
+                        targetSpec = { path: [destinationPath, importedCategoryPath].filter(Boolean).join('/'), parentId: '' };
+                      } else {
+                        const destinationKey = String(destinationPath || '').split('/').pop().trim().toLocaleLowerCase();
+                        const pathSegments = importedCategoryPath.split('/').map(part => part.trim()).filter(Boolean);
+                        const relativePath = pathSegments.length && destinationKey && pathSegments[0].toLocaleLowerCase() === destinationKey
+                          ? pathSegments.slice(1).join('/')
+                          : importedCategoryPath;
+                        targetSpec = relativePath
+                          ? { path: relativePath, parentId: destinationCategoryId }
+                          : { directId: destinationCategoryId, path: destinationPath, parentId: '' };
+                      }
                       const target = targetSpec.directId
                         ? studio.getCategoryById(categoryKind, targetSpec.directId)
                         : await ensureCategoryPath(categoryKind, targetSpec.path, targetSpec.parentId);
