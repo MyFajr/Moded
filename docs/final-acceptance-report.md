@@ -1,35 +1,29 @@
 # Final acceptance report
 
 **Branch:** `fix/esds-ui-audit-category-order-and-baseline`  
-**HEAD:** `2197d45`  
-**Base:** `89d76bb`
+**HEAD:** see git  
 
-## Automated results (this environment)
+## Automated results
 
 | Suite | Result |
 |-------|--------|
-| `node --check` | PASS |
-| Unit + component | **109 PASS / 0 FAIL** |
-| Playwright E2E | **10 PASS / 0 FAIL** |
-| **Total** | **119 PASS** |
+| Unit + component | **122 PASS** |
+| Playwright E2E | **10 PASS** |
+| **Total** | **132 PASS / 0 FAIL** |
 
-## What is covered without Android
+## P0 coverage added
 
-- Category/item CRUD, protected guards, sibling reorder, parentId integrity
-- Persistence simulation (mutate → JSON → migrate/reload)
-- JSON export/import id preservation
-- ZIP parser security (CRC, encryption, ZIP64, path `..` skip parity with main.js)
-- Clipboard success/fallback/empty contracts
-- Async busy double-click + aria-busy + DOM nested clicks
-- Keyboard Enter/Space on role=button, CSS 44px / focus-visible contracts
-- Playwright: apply/reset/remove busy, menu Escape, navigation, mobile+landscape viewports
-- Full `data-esds-action` inventory matrix + handler presence
+- Mutation failure restores exact library snapshot (no data loss)
+- Validation failure after mutate does not leave corrupted state
+- Cascade delete removes nested items + favorite refs; keeps protected categories
+- Promote+move reparents children and keeps child items
+- Mutation queue serialization order
+- Menu listener cleanup does not stack pointerdown handlers
+
+## Still BLOCKED
+
+Physical Android / WebView / TalkBack / system file picker / system clipboard.
 
 ## CI
 
-Workflow definition: `docs/github-actions-regression.yml`  
-Active `.github/workflows/` update requires a GitHub token with **workflow** scope (current PAT lacks it).
-
-## BLOCKED (physical Android only)
-
-Obsidian Mobile WebView, system file picker, system clipboard, TalkBack, real touch/gestures, safe-area, cold-start on device.
+`docs/github-actions-regression.yml` — enable in `.github/workflows/` with a token that has `workflow` scope.

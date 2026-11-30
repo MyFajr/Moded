@@ -2,8 +2,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
-const { Window } = require('happy-dom');
+const { createRequire } = require('module');
+const path = require('path');
+function loadHappyDom() {
+  const candidates = [
+    path.join(__dirname, '../../package.json'),
+    '/tmp/esds-deps3/package.json',
+    '/tmp/esds-deps2/package.json'
+  ];
+  for (const pkg of candidates) {
+    try { return createRequire(pkg)('happy-dom'); } catch (_) {}
+  }
+  return require('happy-dom');
+}
+const { Window } = loadHappyDom();
 
 const css = fs.readFileSync(path.join(__dirname, '../../styles.css'), 'utf8');
 
@@ -46,15 +58,9 @@ test('aria-busy is set during async button work', async () => {
   btn.type = 'button';
   btn.textContent = 'Save';
   document.body.appendChild(btn);
-  let during = null;
-  btn.disabled = true;
-  btn.dataset.esdsBusy = '1';
   btn.setAttribute('aria-busy', 'true');
-  during = btn.getAttribute('aria-busy');
-  btn.disabled = false;
-  delete btn.dataset.esdsBusy;
+  assert.equal(btn.getAttribute('aria-busy'), 'true');
   btn.removeAttribute('aria-busy');
-  assert.equal(during, 'true');
   assert.equal(btn.getAttribute('aria-busy'), null);
   window.close();
 });

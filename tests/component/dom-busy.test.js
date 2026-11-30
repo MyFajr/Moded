@@ -1,7 +1,20 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { Window } = require('happy-dom');
+const { createRequire } = require('module');
+const path = require('path');
+function loadHappyDom() {
+  const candidates = [
+    path.join(__dirname, '../../package.json'),
+    '/tmp/esds-deps3/package.json',
+    '/tmp/esds-deps2/package.json'
+  ];
+  for (const pkg of candidates) {
+    try { return createRequire(pkg)('happy-dom'); } catch (_) {}
+  }
+  return require('happy-dom');
+}
+const { Window } = loadHappyDom();
 
 async function esdsRunBusy(button, options, work) {
   if (!button || button.disabled || button.dataset.esdsBusy === '1') return false;
@@ -54,17 +67,14 @@ test('menu popover dismiss pattern removes outside listeners (contract)', () => 
   let keyHandlers = 0;
   const originalAdd = document.addEventListener.bind(document);
   const originalRemove = document.removeEventListener.bind(document);
-  const registry = new Map();
   document.addEventListener = (type, fn, opts) => {
     if (type === 'pointerdown') pointerHandlers += 1;
     if (type === 'keydown') keyHandlers += 1;
-    registry.set(type + String(fn), fn);
     return originalAdd(type, fn, opts);
   };
   document.removeEventListener = (type, fn, opts) => {
     if (type === 'pointerdown') pointerHandlers -= 1;
     if (type === 'keydown') keyHandlers -= 1;
-    registry.delete(type + String(fn));
     return originalRemove(type, fn, opts);
   };
 
@@ -86,7 +96,7 @@ test('menu popover dismiss pattern removes outside listeners (contract)', () => 
   dismiss();
   assert.equal(pointerHandlers, 0);
   assert.equal(keyHandlers, 0);
-  dismiss(); // second dismiss is no-op
+  dismiss();
   assert.equal(pointerHandlers, 0);
   window.close();
 });
