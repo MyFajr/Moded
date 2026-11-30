@@ -1,7 +1,7 @@
 # Agent progress
 
 - **Branch:** fix/esds-ui-audit-category-order-and-baseline
-- **HEAD:** pending commit
+- **HEAD:** 490efdb
 - **Status:** final functional audit cycle
 
 ## Fixed this cycle
