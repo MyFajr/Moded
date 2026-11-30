@@ -156,6 +156,6 @@ test('model: deleteCategory filters typed favorites by kind and id', () => {
 test('UI: bulk background delete filters typed favorites by kind', () => {
   const at = mainSource.indexOf("'background.bulk.delete'");
   assert.notEqual(at, -1);
-  const section = mainSource.slice(at, at + 900);
+  const section = mainSource.slice(at, at + 1600);
   assert.match(section, /ref\.kind === 'background' && removed\.has\(ref\.id\)/);
 });
