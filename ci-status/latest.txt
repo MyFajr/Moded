@@ -1,92 +1,63 @@
-status=failure sha=72d5787 branch=fix/zip-palette-background-isolation-audit
+status=failure sha=2d3bee9 branch=fix/zip-palette-background-isolation-audit
 --- SUMMARY ---
 # tests 217
-# pass 214
-# fail 3
+# pass 215
+# fail 2
 --- FAILED ---
-1016-  ...
-1017-# Subtest: single-segment path equal to the destination goes directly into the destination category
-1018:not ok 204 - single-segment path equal to the destination goes directly into the destination category
-1019-  ---
-1020-  duration_ms: 3.111067
-1021-  location: '/home/runner/work/Moded/Moded/tests/unit/zip-nested-root.test.js:38:1'
-1022-  failureType: 'testCodeFailure'
-1023-  error: |-
-1024-    The input did not match the regular expression /directId: destinationCategoryId, path: destinationPath, parentId: ''/. Input:
-1025-    
-1026-    'const importedCategoryPath = esdsNormalizeZipCategoryPath(item.category, destinationPath, destination);\n' +
-1027-      '            let targetSpec;\n' +
-1028-      "            if (kind === 'background' || !destinationCategoryId) {\n" +
-1029-      "              targetSpec = { path: [destinationPath, importedCategoryPath].filter(Boolean).join('/'), parentId: '' };\n" +
-1030-      '            } else {\n' +
-1031-      "              const destinationKey = String(destination || '').trim().toLocaleLowerCase();\n" +
-1032-      "              const pathSegments = importedCategoryPath.split('/').map(part => part.trim()).filter(Boolean);\n" +
-1033-      '              const relativePath = pathSegments.length && destinationKey && pathSegments[0].toLocaleLowerCase() === destinationKey\n' +
-1034-      "                ? pathSegments.slice(1).join('/')\n" +
-1035-      '                : importedCategoryPath;\n' +
-1036-      '              targetSpec = relativePath\n' +
-1037-      '                ? { path: relativePath, parentId: destinationCategoryId }\n' +
-1038-      '                : { directI'
-1039-    
-1040-  code: 'ERR_ASSERTION'
-1041-  name: 'AssertionError'
-1042-  expected:
-1043-  actual: |-
+1041-  ...
+1042-# Subtest: existing category chooser preserves ID and full path for ZIP import
+1043:not ok 209 - existing category chooser preserves ID and full path for ZIP import
+1044-  ---
+1045-  duration_ms: 3.696951
+1046-  location: '/home/runner/work/Moded/Moded/tests/zip-import-regression.test.js:38:1'
+1047-  failureType: 'testCodeFailure'
+1048-  error: |-
+1049-    The input did not match the regular expression /targetSpec = kind === 'background'/. Input:
+1050-    
+1051-    "const { Plugin, Modal, Notice, parseYaml } = require('obsidian');\n" +
+1052-      'const LibraryModel = (() => {function clone(value) {\n' +
+1053-      '  return value == null ? value : JSON.parse(JSON.stringify(value));\n' +
+1054-      '}\n' +
+1055-      '\n' +
+1056-      'function slug(value) {\n' +
+1057-      "  const result = String(value || '').normalize('NFKD').toLowerCase()\n" +
+1058-      "    .replace(/[\\u0300-\\u036f]/g, '')\n" +
+1059-      "    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);\n" +
+1060-      "  return result || 'category';\n" +
+1061-      '}\n' +
+1062-      '\n' +
+1063-      'function uniqueId(base, used) {\n' +
+1064-      '  const clean = slug(base);\n' +
+1065-      '  let candidate = clean;\n' +
+1066-      '  let suffix = 2;\n' +
+1067-      "  while (used.has(candidate)) candidate = clean + '-' + suffix++;\n" +
+1068-      '  used.add(candidate);\n' +
 --
-1086-  ...
-1087-# Subtest: existing category chooser preserves ID and full path for ZIP import
-1088:not ok 209 - existing category chooser preserves ID and full path for ZIP import
-1089-  ---
-1090-  duration_ms: 3.844143
-1091-  location: '/home/runner/work/Moded/Moded/tests/zip-import-regression.test.js:38:1'
-1092-  failureType: 'testCodeFailure'
-1093-  error: |-
-1094-    The input did not match the regular expression /targetSpec = kind === 'background'/. Input:
-1095-    
-1096-    "const { Plugin, Modal, Notice, parseYaml } = require('obsidian');\n" +
-1097-      'const LibraryModel = (() => {function clone(value) {\n' +
-1098-      '  return value == null ? value : JSON.parse(JSON.stringify(value));\n' +
-1099-      '}\n' +
-1100-      '\n' +
-1101-      'function slug(value) {\n' +
-1102-      "  const result = String(value || '').normalize('NFKD').toLowerCase()\n" +
-1103-      "    .replace(/[\\u0300-\\u036f]/g, '')\n" +
-1104-      "    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);\n" +
-1105-      "  return result || 'category';\n" +
-1106-      '}\n' +
-1107-      '\n' +
-1108-      'function uniqueId(base, used) {\n' +
-1109-      '  const clean = slug(base);\n' +
-1110-      '  let candidate = clean;\n' +
-1111-      '  let suffix = 2;\n' +
-1112-      "  while (used.has(candidate)) candidate = clean + '-' + suffix++;\n" +
-1113-      '  used.add(candidate);\n' +
---
-9489-  ...
-9490-# Subtest: ZIP backgrounds use their own category tree rather than palette category IDs
-9491:not ok 213 - ZIP backgrounds use their own category tree rather than palette category IDs
-9492-  ---
-9493-  duration_ms: 1.320961
-9494-  location: '/home/runner/work/Moded/Moded/tests/zip-import-regression.test.js:58:1'
-9495-  failureType: 'testCodeFailure'
-9496-  error: |-
-9497-    The input did not match the regular expression /kind === 'background'\s*\? \{ path: item\.category \? \[destinationPath, item\.category\].filter\(Boolean\).join\('\/'\) : destinationPath, parentId: '' \}/. Input:
-9498-    
-9499-    "const { Plugin, Modal, Notice, parseYaml } = require('obsidian');\n" +
-9500-      'const LibraryModel = (() => {function clone(value) {\n' +
-9501-      '  return value == null ? value : JSON.parse(JSON.stringify(value));\n' +
-9502-      '}\n' +
-9503-      '\n' +
-9504-      'function slug(value) {\n' +
-9505-      "  const result = String(value || '').normalize('NFKD').toLowerCase()\n" +
-9506-      "    .replace(/[\\u0300-\\u036f]/g, '')\n" +
-9507-      "    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);\n" +
-9508-      "  return result || 'category';\n" +
-9509-      '}\n' +
-9510-      '\n' +
-9511-      'function uniqueId(base, used) {\n' +
-9512-      '  const clean = slug(base);\n' +
-9513-      '  let candidate = clean;\n' +
-9514-      '  let suffix = 2;\n' +
-9515-      "  while (used.has(candidate)) candidate = clean + '-' + suffix++;\n" +
-9516-      '  used.add(candidate);\n' +
+9444-  ...
+9445-# Subtest: ZIP backgrounds use their own category tree rather than palette category IDs
+9446:not ok 213 - ZIP backgrounds use their own category tree rather than palette category IDs
+9447-  ---
+9448-  duration_ms: 1.008846
+9449-  location: '/home/runner/work/Moded/Moded/tests/zip-import-regression.test.js:58:1'
+9450-  failureType: 'testCodeFailure'
+9451-  error: |-
+9452-    The input did not match the regular expression /kind === 'background'\s*\? \{ path: item\.category \? \[destinationPath, item\.category\].filter\(Boolean\).join\('\/'\) : destinationPath, parentId: '' \}/. Input:
+9453-    
+9454-    "const { Plugin, Modal, Notice, parseYaml } = require('obsidian');\n" +
+9455-      'const LibraryModel = (() => {function clone(value) {\n' +
+9456-      '  return value == null ? value : JSON.parse(JSON.stringify(value));\n' +
+9457-      '}\n' +
+9458-      '\n' +
+9459-      'function slug(value) {\n' +
+9460-      "  const result = String(value || '').normalize('NFKD').toLowerCase()\n" +
+9461-      "    .replace(/[\\u0300-\\u036f]/g, '')\n" +
+9462-      "    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);\n" +
+9463-      "  return result || 'category';\n" +
+9464-      '}\n' +
+9465-      '\n' +
+9466-      'function uniqueId(base, used) {\n' +
+9467-      '  const clean = slug(base);\n' +
+9468-      '  let candidate = clean;\n' +
+9469-      '  let suffix = 2;\n' +
+9470-      "  while (used.has(candidate)) candidate = clean + '-' + suffix++;\n" +
+9471-      '  used.add(candidate);\n' +
