@@ -7,7 +7,7 @@ const path = require('path');
 function loadHappyDom() {
   const candidates = [
     path.join(__dirname, '../../package.json'),
-    '/tmp/esds-deps3/package.json',
+    '/tmp/esds-deps4/package.json',
     '/tmp/esds-deps2/package.json'
   ];
   for (const pkg of candidates) {

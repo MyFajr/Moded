@@ -4120,7 +4120,12 @@ class DesignStudioModal extends Modal {
     };
     search.addEventListener('input', () => {
       if (this._catalogSearchTimer) window.clearTimeout(this._catalogSearchTimer);
-      this._catalogSearchTimer = window.setTimeout(() => { this._catalogSearchTimer = null; render(); }, 250);
+      this._catalogSearchTimer = window.setTimeout(() => {
+        this._catalogSearchTimer = null;
+        this.bulkBackgroundSelection = this.bulkBackgroundSelection || new Set();
+        this.bulkBackgroundSelection.clear();
+        render();
+      }, 250);
     });
     render();
   }
@@ -6591,6 +6596,7 @@ async function esdsRunBusy(button, options, action) {
   const previousText = button.textContent;
   button.dataset.esdsBusy = '1';
   button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
   if (busyText) button.textContent = busyText;
   let result;
   let succeeded = false;
@@ -6604,6 +6610,7 @@ async function esdsRunBusy(button, options, action) {
   } finally {
     button.dataset.esdsBusy = '0';
     button.disabled = false;
+    button.removeAttribute('aria-busy');
     if (button.isConnected) {
       if (succeeded && successText) {
         button.textContent = successText;
