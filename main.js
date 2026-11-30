@@ -3637,7 +3637,7 @@ class DesignStudioModal extends Modal {
         rendered += batch.length;
         const old = grid.querySelector('.esds-catalog-more'); if (old) old.remove();
         if (rendered < visible.length) {
-          const more = grid.createEl('button', { cls: 'esds-button esds-btn-quiet esds-catalog-more', text: 'Показать ещё · ' + (visible.length - rendered), attr: { type: 'button' } });
+          const more = grid.createEl('button', { cls: 'esds-button esds-btn-quiet esds-catalog-more', text: 'Показать ещё · ' + (visible.length - rendered), attr: { type: 'button', 'data-esds-action': 'catalog.show-more' } });
           more.addEventListener('click', appendBatch);
         }
       };
@@ -3920,7 +3920,7 @@ class DesignStudioModal extends Modal {
         rendered += batch.length;
         const old = results.querySelector('.esds-catalog-more'); if (old) old.remove();
         if (rendered < matching.length) {
-          const more = results.createEl('button', { cls: 'esds-button esds-btn-quiet esds-catalog-more', text: 'Показать ещё · ' + (matching.length - rendered), attr: { type: 'button' } });
+          const more = results.createEl('button', { cls: 'esds-button esds-btn-quiet esds-catalog-more', text: 'Показать ещё · ' + (matching.length - rendered), attr: { type: 'button', 'data-esds-action': 'catalog.show-more' } });
           more.addEventListener('click', appendBatch);
         }
       };
@@ -4110,7 +4110,7 @@ class DesignStudioModal extends Modal {
         rendered += batch.length;
         const old = results.querySelector('.esds-catalog-more'); if (old) old.remove();
         if (rendered < filtered.length) {
-          const more = results.createEl('button', { cls: 'esds-button esds-btn-quiet esds-catalog-more', text: 'Показать ещё · ' + (filtered.length - rendered), attr: { type: 'button' } });
+          const more = results.createEl('button', { cls: 'esds-button esds-btn-quiet esds-catalog-more', text: 'Показать ещё · ' + (filtered.length - rendered), attr: { type: 'button', 'data-esds-action': 'catalog.show-more' } });
           more.addEventListener('click', appendBatch);
         }
       };

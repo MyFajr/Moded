@@ -551,3 +551,39 @@ test('openStudio reuses a single active studio modal instance', () => {
   assert.match(mainSource, /data-esds-action': 'studio\.random'/);
   assert.match(mainSource, /data-esds-action': 'studio\.open-library'/);
 });
+
+test('sibling order swap only affects same parentId nodes in model data', () => {
+  const data = library({
+    categories: {
+      palettes: [
+        { id: 'a', name: 'A', parentId: '', order: 0 },
+        { id: 'b', name: 'B', parentId: '', order: 1 },
+        { id: 'a1', name: 'A1', parentId: 'a', order: 0 },
+        { id: 'a2', name: 'A2', parentId: 'a', order: 1 },
+        { id: 'b1', name: 'B1', parentId: 'b', order: 0 }
+      ],
+      backgrounds: [],
+      blockStyles: []
+    }
+  });
+  const nodes = data.categories.palettes;
+  const byParent = new Map();
+  for (const cat of nodes) {
+    const pid = cat.parentId || '';
+    if (!byParent.has(pid)) byParent.set(pid, []);
+    byParent.get(pid).push(cat);
+  }
+  for (const siblings of byParent.values()) siblings.sort((a, b) => (a.order || 0) - (b.order || 0));
+  const aSiblings = byParent.get('a');
+  assert.equal(aSiblings.length, 2);
+  assert.equal(aSiblings[0].id, 'a1');
+  assert.equal(aSiblings[1].id, 'a2');
+  // swap a2 with a1
+  const tmp = aSiblings[0].order; aSiblings[0].order = aSiblings[1].order; aSiblings[1].order = tmp;
+  aSiblings.sort((a, b) => (a.order || 0) - (b.order || 0));
+  assert.equal(aSiblings[0].id, 'a2');
+  assert.equal(aSiblings[1].id, 'a1');
+  // B branch untouched
+  assert.equal(byParent.get('b')[0].id, 'b1');
+  assert.equal(byParent.get('')[0].id, 'a');
+});
