@@ -34,10 +34,16 @@ jobs:
         run: |
           set -o pipefail
           node --test tests/ 2>&1 | tee test-output.txt
-      - name: Report failures to an issue
-        if: failure()
+      - name: Report result to an issue
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          { echo '--- FAILED TESTS ---'; grep -n -B 2 -A 25 '^not ok' test-output.txt; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt; } > ci-failure-tail.txt || true
-          gh issue create --repo MyFajr/Moded --title "CI failure ${GITHUB_SHA::7}" --body-file ci-failure-tail.txt || true
+          if [ "${{ job.status }}" = "success" ]; then
+            TITLE="CI pass ${GITHUB_SHA::7}"
+            { echo "All checks passed for ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."; echo; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt || echo 'no test output'; } > ci-result.txt
+          else
+            TITLE="CI failure ${GITHUB_SHA::7}"
+            { echo "CI failed for ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."; echo; echo '--- FAILED TESTS ---'; grep -n -B 2 -A 25 '^not ok' test-output.txt || true; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt || true; } > ci-result.txt
+          fi
+          gh issue create --repo MyFajr/Moded --title "$TITLE" --body-file ci-result.txt || true
