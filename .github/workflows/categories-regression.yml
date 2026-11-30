@@ -43,7 +43,7 @@ jobs:
         run: |
           set +e
           if [ "${{ job.status }}" = "success" ]; then S=pass; else S=failure; fi
-          { echo "status=$S sha=${GITHUB_SHA::7} branch=${GITHUB_REF_NAME}"; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt 2>/dev/null || echo 'no test output'; echo '--- FAILED ---'; grep -n -B 2 -A 25 '^not ok' test-output.txt 2>/dev/null | head -120 || true; } > ci-result.txt
+          { echo "status=$S sha=${GITHUB_SHA::7} branch=${GITHUB_REF_NAME}"; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt 2>/dev/null || echo 'no test output'; echo '--- FAILED ---'; grep -n -B 2 -A 25 '^not ok' test-output.txt 2>/dev/null | head -300 || true; } > ci-result.txt
           gh api --method POST repos/MyFajr/Moded/git/refs -f ref=refs/heads/ci-status -f sha="$GITHUB_SHA" >/dev/null 2>&1 || true
           B64=$(base64 -w0 ci-result.txt)
           SHA=$(gh api "repos/MyFajr/Moded/contents/ci-status/latest.txt?ref=ci-status" --jq .sha 2>/dev/null || true)
