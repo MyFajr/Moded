@@ -1,31 +1,35 @@
 # Final acceptance report
 
 **Branch:** `fix/esds-ui-audit-category-order-and-baseline`  
-**Base:** `89d76bb`  
+**HEAD:** `2197d45`  
+**Base:** `89d76bb`
 
-## Automated results
+## Automated results (this environment)
 
 | Suite | Result |
 |-------|--------|
-| Syntax check | PASS |
-| Unit + component | **107 PASS** |
-| Playwright E2E | **10 PASS** |
-| **Total** | **117 PASS / 0 FAIL** |
+| `node --check` | PASS |
+| Unit + component | **109 PASS / 0 FAIL** |
+| Playwright E2E | **10 PASS / 0 FAIL** |
+| **Total** | **119 PASS** |
 
-## Coverage expanded this cycle
+## What is covered without Android
 
-- Persistence save/reload simulation (mutate → JSON → migrate)
-- JSON export/import contract for palette ids
-- Control handler presence for all inventory IDs
-- A11y/keyboard component tests + CSS min-height/focus-visible contracts
-- Playwright: reset/remove async, navigation, keyboard folder, mobile + landscape viewports
-- CRUD, clipboard, ZIP path safety, performance (prior)
+- Category/item CRUD, protected guards, sibling reorder, parentId integrity
+- Persistence simulation (mutate → JSON → migrate/reload)
+- JSON export/import id preservation
+- ZIP parser security (CRC, encryption, ZIP64, path `..` skip parity with main.js)
+- Clipboard success/fallback/empty contracts
+- Async busy double-click + aria-busy + DOM nested clicks
+- Keyboard Enter/Space on role=button, CSS 44px / focus-visible contracts
+- Playwright: apply/reset/remove busy, menu Escape, navigation, mobile+landscape viewports
+- Full `data-esds-action` inventory matrix + handler presence
 
 ## CI
 
-- `.github/workflows/categories-regression.yml` includes this branch and expanded test globs
-- Full Playwright workflow also under `.github/workflows/regression.yml` (may require `workflow` scope on push)
+Workflow definition: `docs/github-actions-regression.yml`  
+Active `.github/workflows/` update requires a GitHub token with **workflow** scope (current PAT lacks it).
 
-## BLOCKED without physical Android
+## BLOCKED (physical Android only)
 
-WebView, Obsidian Mobile, system file picker, system clipboard, TalkBack, real touch/gestures, safe-area, cold-start persistence on device.
+Obsidian Mobile WebView, system file picker, system clipboard, TalkBack, real touch/gestures, safe-area, cold-start on device.
