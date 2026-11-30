@@ -1,4 +1,4 @@
-status=pass sha=dd7fe47 branch=fix/esds-category-delete-and-zip-destination
+status=pass sha=0928680 branch=fix/esds-category-delete-and-zip-destination
 --- SUMMARY ---
 # tests 163
 # pass 163
