@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   issues: write
 
 jobs:
@@ -34,16 +34,15 @@ jobs:
         run: |
           set -o pipefail
           node --test tests/ 2>&1 | tee test-output.txt
-      - name: Report result to an issue
+      - name: Report result
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ job.status }}" = "success" ]; then
-            TITLE="CI pass ${GITHUB_SHA::7}"
-            { echo "All checks passed for ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."; echo; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt || echo 'no test output'; } > ci-result.txt
-          else
-            TITLE="CI failure ${GITHUB_SHA::7}"
-            { echo "CI failed for ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}."; echo; echo '--- FAILED TESTS ---'; grep -n -B 2 -A 25 '^not ok' test-output.txt || true; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt || true; } > ci-result.txt
-          fi
-          gh issue create --repo MyFajr/Moded --title "$TITLE" --body-file ci-result.txt || true
+          set +e
+          if [ "${{ job.status }}" = "success" ]; then S=pass; else S=failure; fi
+          { echo "status=$S sha=${GITHUB_SHA::7} branch=${GITHUB_REF_NAME}"; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt 2>/dev/null || echo 'no test output'; echo '--- FAILED ---'; grep -n -B 2 -A 25 '^not ok' test-output.txt 2>/dev/null | head -120 || true; } > ci-result.txt
+          gh api --method POST repos/MyFajr/Moded/git/refs -f ref=refs/heads/ci-status -f sha="$GITHUB_SHA" >/dev/null 2>&1 || true
+          B64=$(base64 -w0 ci-result.txt)
+          gh api --method PUT "repos/MyFajr/Moded/contents/ci-status/latest.txt" -f message="ci status ${GITHUB_SHA::7} $S" -f content="$B64" -f branch="ci-status" > ci-put.log 2>&1 || echo "PUT_FAILED: $(tail -c 400 ci-put.log)" >> ci-result.txt
+          gh issue create --repo MyFajr/Moded --title "CI $S ${GITHUB_SHA::7}" --body-file ci-result.txt || echo "ISSUE_FAILED: $?" >> ci-result.txt
