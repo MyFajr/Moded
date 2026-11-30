@@ -3726,11 +3726,11 @@ class DesignStudioModal extends Modal {
     frameMode.createEl('strong', { text: 'Каждая палитра — законченный дизайн всей заметки.' });
     frameMode.createEl('small', { text: 'Цвета, акценты, фон и оформление блоков согласованы. Категории навигируются по ID.' });
     const toolbar = parent.createDiv({ cls: 'esds-block-toolbar' });
-    toolbar.createEl('button', { cls: 'esds-button esds-btn-violet', text: '＋ Создать палитру', attr: { type: 'button' } })
+    toolbar.createEl('button', { cls: 'esds-button esds-btn-violet', text: '＋ Создать палитру', attr: { type: 'button', 'data-esds-action': 'palette.create' } })
       .addEventListener('click', () => new PaletteBuilderModal(this.app, this).open());
-    toolbar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: '⇧ ZIP-коллекция', attr: { type: 'button' } })
+    toolbar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: '⇧ ZIP-коллекция', attr: { type: 'button', 'data-esds-action': 'palette.import-zip' } })
       .addEventListener('click', () => this.pickPaletteZip(this.paletteCategoryId || null));
-    toolbar.createEl('button', { cls: 'esds-button esds-btn-teal', text: '⇩ ZIP экспорт', attr: { type: 'button' } })
+    toolbar.createEl('button', { cls: 'esds-button esds-btn-teal', text: '⇩ ZIP экспорт', attr: { type: 'button', 'data-esds-action': 'palette.export-zip' } })
       .addEventListener('click', () => this.exportPaletteCategoryZip(this.paletteCategoryId || null));
     toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button' } })
       .addEventListener('click', () => this.openCategoryManager('palettes'));
@@ -6510,13 +6510,12 @@ class NoteBlockStyleModal extends Modal {
     });
     const cancel = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Отмена', attr: { type: 'button' } });
     cancel.addEventListener('click', () => this.close());
-    const apply = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Применить к этой заметке', attr: { type: 'button' } });
-    apply.addEventListener('click', async () => {
+    const apply = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Применить к этой заметке', attr: { type: 'button', 'data-esds-action': 'note-style.apply' } });
+    apply.addEventListener('click', () => esdsRunBusy(apply, { busyText: 'Сохраняем…', successText: '✓ Применено' }, async () => {
       if (!this.file || !this.app.vault.getAbstractFileByPath(this.file.path)) {
         new Notice('Исходная заметка больше недоступна. Настройки не сохранены.');
-        return;
+        return false;
       }
-      apply.disabled = true;
       try {
         const currentId = safeNoteStyleId(this.draft.id) || makeNoteStyleId();
         const currentClass = `${NOTE_STYLE_CLASS_PREFIX}${currentId}`;
@@ -6542,12 +6541,13 @@ class NoteBlockStyleModal extends Modal {
         await this.plugin.refreshNoteStyles(this.file);
         new Notice(`Оформление применено только к заметке «${this.file.basename}».`);
         this.close();
+        return true;
       } catch (error) {
         console.error('ESDS local note style save failed:', error);
         new Notice('Не удалось сохранить оформление в эту заметку. Другие данные не изменены.');
-        apply.disabled = false;
+        return false;
       }
-    });
+    }));
   }
 }
 
