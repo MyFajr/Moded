@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "controls": [
+    {
+      "controlId": "background.bulk.clear",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "background.bulk.delete",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "background.bulk.move",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "background.bulk.select-all",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "background.category-manager",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "background.create",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "background.export-json",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "background.import-json",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "background.save",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "blockStyle.export-json",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "blockStyle.import-json",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "catalog.show-more",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.clear-selection",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.create-root",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.delete-preserve-items",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.delete-with-items",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.menu.open",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.move-selected",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.move-down",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.row.move-up",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.select-all",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "clipboard.copy-ai-instruction",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "clipboard.copy-short-classes",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "favorites.tab.combos",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "favorites.tab.items",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "item.favorite",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "item.menu.open",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library-preview.apply",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.clear",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.delete",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.export-json",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.export-zip",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.move",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.select-all",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.bulk.toggle",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.export-all",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.import-restore",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.tab.",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.apply",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.open",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.clear",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.delete",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.move",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.move-from-categories",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.bulk.select-all",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.category-manager",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.create",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.export-json",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.export-zip",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.import-json",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.import-zip",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.save",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "preview.apply",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.apply-note",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.back",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.open-favorites",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.open-library",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.open-note-style",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.open-recent",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.preview",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.random",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.remove-design",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "studio.reset-default",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "theme-pack.export",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "theme-pack.import",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "zip.preview.cancel",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "zip.preview.continue",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "zip.report.copy",
+      "type": "button",
+      "hasDataEsdsAction": true,
+      "androidStatus": "NOT_TESTED"
+    }
+  ]
+}
