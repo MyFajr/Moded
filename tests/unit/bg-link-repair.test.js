@@ -138,3 +138,72 @@ test('deleting the note-background category does not repair or remove a palette-
   assert.equal(data.palettes[0].backgroundAsset.name, 'Palette-only background');
   assert.equal(Model.validateLibraryV4(data).valid, true);
 });
+
+test('deleting legacy note backgrounds detaches their assets into linked palettes instead of resetting them', () => {
+  const data = baseData({
+    categories: {
+      palettes: [{ id: 'cat-p', name: 'P', parentId: '', order: 0 }],
+      backgrounds: [{ id: 'cat-b', name: 'Notes', parentId: '', order: 0 }],
+      blockStyles: []
+    },
+    palettes: [{
+      id: 'legacy-palette',
+      name: 'Legacy imported palette',
+      categoryId: 'cat-p',
+      category: 'P',
+      defaultBackground: 'bg-legacy-note'
+    }],
+    backgrounds: [{
+      id: 'bg-legacy-note',
+      name: 'Old ZIP background',
+      label: 'Old ZIP background',
+      categoryId: 'cat-b',
+      group: 'Notes',
+      light: '#fefefe',
+      dark: '#111111',
+      textColor: '#222222',
+      darkTextColor: '#eeeeee'
+    }]
+  });
+  const result = Model.deleteCategory(data, 'backgrounds', 'cat-b', {
+    items: 'delete',
+    children: 'cascade',
+    builtinBackgroundIds: []
+  });
+  const palette = data.palettes[0];
+  assert.ok(result.removedCategoryIds.includes('cat-b'));
+  assert.deepEqual(data.backgrounds, []);
+  assert.equal(palette.defaultBackground, palette.backgroundAsset.id);
+  assert.match(palette.backgroundAsset.id, /^bg-embedded-/);
+  assert.equal(palette.backgroundAsset.name, 'Old ZIP background');
+  assert.equal(palette.backgroundAsset.light, '#fefefe');
+  assert.equal(palette.backgroundAsset.dark, '#111111');
+  assert.equal(palette.backgroundAsset.source, 'embedded');
+  assert.equal(palette.backgroundAsset.embedded, true);
+  assert.equal(Model.validateLibraryV4(data).valid, true);
+});
+
+test('bulk removal can detach legacy palette background before filtering it from note backgrounds', () => {
+  const data = baseData({
+    palettes: [{
+      id: 'legacy-bulk-palette',
+      name: 'Legacy bulk palette',
+      defaultBackground: 'bg-legacy-bulk'
+    }],
+    backgrounds: [{
+      id: 'bg-legacy-bulk',
+      name: 'Legacy bulk background',
+      light: '#fafafa',
+      dark: '#121212'
+    }]
+  });
+  const result = Model.repairPaletteBackgroundLinks(data, {
+    builtinBackgroundIds: [],
+    excludeIds: new Set(['bg-legacy-bulk'])
+  });
+  data.backgrounds = data.backgrounds.filter(item => item.id !== 'bg-legacy-bulk');
+  assert.equal(result.preservedAsEmbedded, 1);
+  assert.equal(data.palettes[0].defaultBackground, data.palettes[0].backgroundAsset.id);
+  assert.equal(data.palettes[0].backgroundAsset.name, 'Legacy bulk background');
+  assert.deepEqual(data.backgrounds, []);
+});
