@@ -1712,7 +1712,7 @@ class LibraryItemPreviewModal extends Modal {
     if (this.kind !== 'palette') {
       const modeBar = root.createDiv({ cls: 'esds-library-preview-mode' });
       ['light', 'dark'].forEach(mode => {
-        const button = modeBar.createEl('button', { cls: `esds-button esds-btn-quiet${this.mode === mode ? ' is-active' : ''}`, text: mode === 'light' ? '☀ Светлая' : '☾ Тёмная', attr: { type: 'button' } });
+        const button = modeBar.createEl('button', { cls: `esds-button esds-btn-quiet${this.mode === mode ? ' is-active' : ''}`, text: mode === 'light' ? '☀ Светлая' : '☾ Тёмная', attr: { type: 'button', 'data-esds-action': mode === 'light' ? 'preview.theme.light' : 'preview.theme.dark', 'aria-pressed': this.mode === mode ? 'true' : 'false' } });
         button.addEventListener('click', () => { this.mode = mode; this.render(); });
       });
     }
@@ -1897,7 +1897,7 @@ class PaletteBuilderModal extends Modal {
         this.base[mapName] = { ...(this.base[mapName] || {}), [this.calloutType]: input.value };
         refreshLinkedPreview();
       });
-      const reset = cell.createEl('button', { cls: 'esds-icon-btn', text: '×', attr: { type: 'button', title: 'Использовать основной цвет этого блока' } });
+      const reset = cell.createEl('button', { cls: 'esds-icon-btn', text: '×', attr: { type: 'button', title: 'Использовать основной цвет этого блока', 'aria-label': 'Сбросить цвет блока', 'data-esds-action': 'palette.reset-callout-color' } });
       reset.addEventListener('click', () => { if (this.base[mapName]) delete this.base[mapName][this.calloutType]; this.render(); });
     });
     const frameSection = body.createDiv({ cls: 'esds-palette-frame-settings' });
@@ -2060,8 +2060,8 @@ class BackgroundBuilderModal extends Modal {
     categorySelect.value = this.categoryId;
     categorySelect.addEventListener('change', () => { this.categoryId = categorySelect.value; });
     const themeToggle = body.createDiv({ cls: 'esds-theme-toggle' });
-    const lightBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'light' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Light', attr: { type: 'button' } });
-    const darkBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'dark' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Dark', attr: { type: 'button' } });
+    const lightBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'light' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Light', attr: { type: 'button', 'data-esds-action': 'builder.theme.light', 'aria-pressed': this.themeMode === 'light' ? 'true' : 'false' } });
+    const darkBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'dark' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Dark', attr: { type: 'button', 'data-esds-action': 'builder.theme.dark', 'aria-pressed': this.themeMode === 'dark' ? 'true' : 'false' } });
     lightBtn.addEventListener('click', () => { this.themeMode = 'light'; this.render(); });
     darkBtn.addEventListener('click', () => { this.themeMode = 'dark'; this.render(); });
     const colors = body.createDiv({ cls: 'esds-color-grid esds-background-colors' });
@@ -2641,7 +2641,7 @@ class DesignStudioModal extends Modal {
       const btn = pop.createEl('button', {
         cls: `esds-menu-item ${cls || ''}`,
         text,
-        attr: { type: 'button', role: 'menuitem' }
+        attr: { type: 'button', role: 'menuitem', 'data-esds-action': 'menu.item' }
       });
       btn.addEventListener('click', (ev) => {
         ev.preventDefault();
@@ -3713,7 +3713,7 @@ class DesignStudioModal extends Modal {
     importAll.addEventListener('click', () => this.pickJson('library'));
 
     const advanced = parent.createDiv({ cls: 'esds-subsection esds-advanced-tools' });
-    const toggle = advanced.createEl('button', { cls: 'esds-advanced-toggle', text: `${this.advancedOpen ? '⌄' : '›'} Дополнительно`, attr: { type: 'button', 'aria-expanded': this.advancedOpen ? 'true' : 'false' } });
+    const toggle = advanced.createEl('button', { cls: 'esds-advanced-toggle', text: `${this.advancedOpen ? '⌄' : '›'} Дополнительно`, attr: { type: 'button', 'aria-expanded': this.advancedOpen ? 'true' : 'false', 'data-esds-action': 'library.advanced-toggle' } });
     toggle.addEventListener('click', () => { this.advancedOpen = !this.advancedOpen; this._focusAdvancedToggle = true; this.render(); });
     if (this.advancedOpen) {
       const details = advanced.createDiv({ cls: 'esds-advanced-content' });
