@@ -1014,6 +1014,80 @@ function ensureLibraryShape(data) {
 }
 
 
+// Canonical, key-order-insensitive serialization used ONLY for equality checks
+// between library snapshots. Object keys are sorted on every level; array order
+// is preserved because item/category order is meaningful. Library data itself
+// is never rewritten through this function (TZ 7.3).
+function stableStringify(value) {
+  if (value === undefined) return 'null';
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return '[' + value.map(item => stableStringify(item)).join(',') + ']';
+  const keys = Object.keys(value).sort();
+  return '{' + keys.map(key => JSON.stringify(key) + ':' + stableStringify(value[key])).join(',') + '}';
+}
+function libraryStatesEqual(a, b) {
+  return stableStringify(a === undefined ? null : a) === stableStringify(b === undefined ? null : b);
+}
+// Single normalization pipeline shared by the fresh-read conflict check and the
+// commit path. Earlier the commit path normalized with ensureLibraryShape only,
+// while the fresh-read path also ran migrateLibraryToV4; for identical logical
+// data the two produced different JSON (missing createdAt/updatedAt stamps,
+// stale protected flags, order coercion), so every guarded write could report a
+// false "external changes" conflict. Both sides now use the exact same pipeline.
+function normalizeLibraryState(raw) {
+  return ensureLibraryShape(LibraryModel.migrateLibraryToV4(raw, DEFAULT_CATEGORIES).data);
+}
+
+
+// Strict ZIP entry classification (TZ 4.1). Pure function: no DOM, no library
+// access. An explicit recognized `type` always wins over optional dependency
+// fields: a palette export may legitimately carry a `background` dependency,
+// which must never re-classify the whole file as a background.
+function classifyZipEntry(parsed) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { kind: 'invalid', reason: 'в файле отсутствует объект элемента' };
+  }
+  const isObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+  const rawType = typeof parsed.type === 'string' ? parsed.type.trim() : '';
+  if (rawType === 'esds-palette') {
+    return {
+      kind: 'palette',
+      item: isObject(parsed.palette) ? parsed.palette : parsed,
+      background: isObject(parsed.background) ? parsed.background : null,
+      blockStyle: isObject(parsed.blockStyle) ? parsed.blockStyle : null
+    };
+  }
+  if (rawType === 'esds-background') {
+    return { kind: 'background', item: isObject(parsed.background) ? parsed.background : parsed };
+  }
+  if (rawType === 'esds-block-style') {
+    return { kind: 'unsupported', reason: 'стили блоков не поддерживаются ZIP-импортом палитр и фонов' };
+  }
+  if (rawType) {
+    return { kind: 'unknown', reason: 'неизвестный тип элемента: ' + rawType };
+  }
+  // Legacy files without `type`: decide only by unambiguous structure.
+  // A `background` field alone is NOT a background marker while a recognizable
+  // palette payload is present (it is the palette's dependency).
+  if (isObject(parsed.palette)) {
+    return {
+      kind: 'palette',
+      item: parsed.palette,
+      background: isObject(parsed.background) ? parsed.background : null,
+      blockStyle: isObject(parsed.blockStyle) ? parsed.blockStyle : null
+    };
+  }
+  if (isObject(parsed.background)) {
+    return { kind: 'background', item: parsed.background };
+  }
+  // Bare legacy palette object (roles object without a wrapper).
+  if (isObject(parsed.roles)) {
+    return { kind: 'palette', item: parsed, background: null, blockStyle: null };
+  }
+  return { kind: 'invalid', reason: 'не удалось определить формат элемента ESDS (нет type, palette или background)' };
+}
+
+
 // Tombstones for built-in default categories the user deleted: keep them from
 // being resurrected by ensureLibraryShape / migrateLibraryToV4 on the next reload.
 function esdsRecordDeletedDefaults(data, kind, removedCategoryIds) {
@@ -2267,7 +2341,7 @@ class CategoryManagerModal extends Modal {
     const bulk = body.createDiv({ cls: 'esds-category-bulk-toolbar' });
     const bulkInfo = bulk.createSpan({ cls: 'esds-category-bulk-count', text: `Выбрано категорий: ${this.selectedCategoryIds.size}` });
     const refreshBulk = () => { bulkInfo.textContent = `Выбрано категорий: ${this.selectedCategoryIds.size}`; };
-    const selectAll = bulk.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать все', attr: { type: 'button', 'data-esds-action': 'category.select-all' } });
+    const selectAll = bulk.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать все категории', attr: { type: 'button', 'data-esds-action': 'category.select-all' } });
     selectAll.addEventListener('click', () => { list.forEach(cat => this.selectedCategoryIds.add(cat.id)); this.render(); });
     const clearSelection = bulk.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button', 'data-esds-action': 'category.clear-selection' } });
     clearSelection.addEventListener('click', () => { this.selectedCategoryIds.clear(); this.render(); });
@@ -2301,9 +2375,9 @@ class CategoryManagerModal extends Modal {
       studio.render();
       this.render();
     };
-    const deleteCategories = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить категории', attr: { type: 'button', 'data-esds-action': 'category.delete-preserve-items' } });
+    const deleteCategories = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранные, сохранив элементы', attr: { type: 'button', 'data-esds-action': 'category.delete-preserve-items' } });
     deleteCategories.addEventListener('click', () => esdsRunBusy(deleteCategories, { busyText: 'Удаляем…' }, async () => { await bulkDelete(false); return true; }));
-    const deleteWithItems = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить с элементами', attr: { type: 'button', 'data-esds-action': 'category.delete-with-items' } });
+    const deleteWithItems = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранные вместе с элементами', attr: { type: 'button', 'data-esds-action': 'category.delete-with-items' } });
     deleteWithItems.addEventListener('click', () => esdsRunBusy(deleteWithItems, { busyText: 'Удаляем…' }, async () => { await bulkDelete(true); return true; }));
     const moveSelected = bulk.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить выбранные', attr: { type: 'button', 'data-esds-action': 'category.move-selected' } });
     moveSelected.addEventListener('click', () => esdsRunBusy(moveSelected, { busyText: 'Перемещаем…' }, async () => {
@@ -2669,7 +2743,13 @@ class DesignStudioModal extends Modal {
       this.backgroundCategoryId = category.parentId || null;
       this.backgroundCategory = this.getCategoryById('backgrounds', this.backgroundCategoryId)?.name || null;
     }
-    if (removed.has(this.libraryCategoryId)) {
+    // libraryCategoryId belongs to the library tab (this.libraryKind holds
+    // 'palette' | 'background' | 'blockStyle'). Reset it only when the deleted
+    // category kind matches the open tab: identical string ids across
+    // palettes/backgrounds must never reset the wrong screen state (TZ 2.3/5.2).
+    const activeLibraryCategoryKind = this.libraryKind === 'palette' ? 'palettes'
+      : this.libraryKind === 'background' ? 'backgrounds' : 'blockStyles';
+    if (activeLibraryCategoryKind === categoryKind && removed.has(this.libraryCategoryId)) {
       this.libraryCategoryId = category.parentId || null;
       this.libraryCategory = this.getCategoryById(categoryKind, this.libraryCategoryId)?.name || null;
     }
@@ -4242,8 +4322,15 @@ class DesignStudioModal extends Modal {
       if (this.bulkBackgroundMode) {
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-background-bulk-bar' });
         const chosen = customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id));
-        bulkBar.createSpan({ cls: 'esds-bulk-count', text: 'Выбрано: ' + chosen.length + ' из ' + customFiltered.length + ' пользовательских фонов' });
-        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button', 'data-esds-action': 'background.bulk.select-all' } });
+        bulkBar.createSpan({ cls: 'esds-bulk-count', text: 'Режим выделения включён · Выбрано: ' + chosen.length + ' из ' + customFiltered.length + ' пользовательских фонов' });
+        // Scope of "select all" must be explicit: search results, open category,
+        // or the whole custom list (TZ 6.2) — never an ambiguous "delete all".
+        const selectAllLabel = query
+          ? 'Выбрать все результаты поиска (' + customFiltered.length + ')'
+          : currentId
+            ? 'Выбрать все фоны категории (' + customFiltered.length + ')'
+            : 'Выбрать все пользовательские фоны (' + customFiltered.length + ')';
+        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: selectAllLabel, attr: { type: 'button', 'data-esds-action': 'background.bulk.select-all' } });
         selectAll.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkBackgroundSelection.add('background:' + bg.id)); render(); });
         const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button', 'data-esds-action': 'background.bulk.clear' } });
         clear.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkBackgroundSelection.delete('background:' + bg.id)); render(); });
@@ -5134,8 +5221,14 @@ class DesignStudioModal extends Modal {
               if (parsed && parsed.type === 'esds-palette-collection' && typeof parsed.name === 'string') manifestName = parsed.name.trim();
               continue;
             }
-            const kind = parsed && (parsed.type === 'esds-background' || parsed.background) ? 'background' : 'palette';
-            const raw = kind === 'background' ? (parsed.background || parsed) : (parsed && parsed.palette ? parsed.palette : parsed);
+            const classification = classifyZipEntry(parsed);
+            if (classification.kind === 'unknown' || classification.kind === 'unsupported') {
+              unknownFiles.push(entry.name + ' (' + (classification.reason || 'неизвестный формат') + ')');
+              continue;
+            }
+            if (classification.kind === 'invalid') throw new Error(classification.reason || 'Неизвестный формат элемента ESDS.');
+            const kind = classification.kind;
+            const raw = classification.item;
             if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('в файле отсутствует объект элемента');
             if (!(raw.name || raw.label)) throw new Error('у элемента отсутствует название');
             if (kind === 'palette' && (!raw.roles || typeof raw.roles !== 'object' || !ROLE_KEYS.every(key => isHexColor(raw.roles[key])))) throw new Error('неполные или неверные цветовые роли палитры ESDS');
@@ -5315,7 +5408,10 @@ class DesignStudioModal extends Modal {
                 progressModal.update(i+1,candidates.length,'Пропуск дубликата: '+oldName);
                 continue;
               }
-              const payload=clone(item.data), imported=payload.background || payload.palette || payload;
+              // The classified item (item.palette) is the root element; for an
+              // esds-palette export payload.background is only a dependency and
+              // must not be mistaken for the imported item (P0 regression).
+              const payload=clone(item.data), imported=clone(item.palette);
               if(kind==='background') { imported.group=target.name; imported.category=target.name; imported.categoryId=target.id; payload.background=imported; }
               else { imported.category=target.name; imported.categoryId=target.id; payload.palette=imported; }
               if(duplicate && duplicateRule==='replace' && kind==='background') {
@@ -5506,7 +5602,7 @@ class DesignStudioModal extends Modal {
                         : await ensureCategoryPath(categoryKind, targetSpec.path, targetSpec.parentId);
                       if (!target) throw new Error('Не найдена категория назначения для повтора.');
                       const payload = clone(item.data);
-                      const raw = payload.background || payload.palette || payload;
+                      const raw = clone(item.palette);
                       const originalName = String(raw.name || raw.label || 'Imported item');
                       if (kind === 'background') {
                         raw.group = target.name; raw.category = target.name; raw.categoryId = target.id; payload.background = raw;
@@ -7139,7 +7235,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       const prepared = ensureLibraryShape(migrated.data);
       const validation = LibraryModel.validateLibraryV4(prepared);
       if (!validation.valid) throw new Error('Миграция обнаружила ошибки: ' + validation.errors.slice(0, 8).join(' '));
-      const needsWrite = Number(raw.schemaVersion || 1) !== 4 || JSON.stringify(raw) !== JSON.stringify(prepared);
+      const needsWrite = Number(raw.schemaVersion || 1) !== 4 || !libraryStatesEqual(raw, prepared);
       if (needsWrite) {
         const folder = 'ESDS Exports';
         if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
@@ -7198,7 +7294,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     const local = clone(localSnapshot || this.userData || {});
     const base = clone(baseSnapshot || this._libraryBaselineData || {});
     const remote = clone(remoteSnapshot || {});
-    if (JSON.stringify(local) === JSON.stringify(base)) return null;
+    if (libraryStatesEqual(local, base)) return null;
     const adapter = this.app.vault.adapter;
     const folder = 'ESDS Exports';
     if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
@@ -7233,8 +7329,8 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           throw new Error('Не удалось перечитать актуальный data.json перед сохранением. Запись отменена, чтобы не затереть данные.');
         }
         if (latestRaw && typeof latestRaw === 'object') {
-          const latest = ensureLibraryShape(LibraryModel.migrateLibraryToV4(latestRaw, DEFAULT_CATEGORIES).data);
-          if (JSON.stringify(latest) !== JSON.stringify(this._libraryBaselineData || rollback)) {
+          const latest = normalizeLibraryState(latestRaw);
+          if (!libraryStatesEqual(latest, this._libraryBaselineData || rollback)) {
             const localPending = clone(expectedInput || this.userData);
             const baseSnapshot = clone(this._libraryBaselineData || rollback);
             const conflictPath = await this.preserveLibraryConflictSnapshot('save-detected-external-change', localPending, latest, baseSnapshot);
@@ -7242,11 +7338,14 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
             this._libraryBaselineData = clone(latest);
             this._libraryBaseline = JSON.stringify(latest);
             if (this.activeStudioModal) this.activeStudioModal.render();
-            new Notice('Обнаружены внешние изменения библиотеки. Локальная версия сохранена: ' + (conflictPath || 'ESDS Exports') + '. Повторите действие поверх актуальных данных.');
+            new Notice('Обнаружены внешние изменения библиотеки. ' + (conflictPath
+              ? 'Локальная несохранённая версия сохранена отдельно: ' + conflictPath + '.'
+              : 'Несохранённых локальных изменений не было; загружены актуальные данные.')
+              + ' Повторите действие поверх актуальных данных.');
             return false;
           }
         }
-        const expected = ensureLibraryShape(clone(expectedInput));
+        const expected = normalizeLibraryState(clone(expectedInput));
         expected.libraryRevision = Math.max(Number(expected.libraryRevision) || 0, Number(this.userData.libraryRevision) || 0) + 1;
         const validation = LibraryModel.validateLibraryV4(expected);
         if (!validation.valid) throw new Error('Проверка библиотеки не пройдена: ' + validation.errors.slice(0, 5).join(' '));
@@ -7254,10 +7353,10 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         await this.saveData(expected);
         const persistedRaw = await this.loadData();
         if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('После записи data.json не удалось прочитать сохранённые данные.');
-        const persisted = ensureLibraryShape(persistedRaw);
+        const persisted = normalizeLibraryState(persistedRaw);
         const persistedValidation = LibraryModel.validateLibraryV4(persisted);
         if (!persistedValidation.valid) throw new Error('После записи найдены ошибки: ' + persistedValidation.errors.slice(0, 5).join(' '));
-        if (JSON.stringify(persisted) !== JSON.stringify(expected)) throw new Error('Состояние data.json после сохранения не совпадает с ожидаемым. Изменения не подтверждены.');
+        if (!libraryStatesEqual(persisted, expected)) throw new Error('Состояние data.json после сохранения не совпадает с ожидаемым. Изменения не подтверждены.');
         this.userData = persisted;
         this._libraryBaselineData = clone(persisted);
         this._libraryBaseline = JSON.stringify(persisted);
@@ -7275,11 +7374,11 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           try {
             await this.saveData(rollback);
             const restoredRaw = await this.loadData();
-            if (!restoredRaw || JSON.stringify(ensureLibraryShape(restoredRaw)) !== JSON.stringify(ensureLibraryShape(rollback))) {
+            if (!restoredRaw || !libraryStatesEqual(normalizeLibraryState(restoredRaw), normalizeLibraryState(rollback))) {
               throw new Error('Диск не подтвердил восстановление резервного состояния.');
             }
-            this._libraryBaselineData = clone(rollback);
-            this._libraryBaseline = JSON.stringify(ensureLibraryShape(rollback));
+            this._libraryBaselineData = normalizeLibraryState(restoredRaw);
+            this._libraryBaseline = stableStringify(this._libraryBaselineData);
           } catch (rollbackError) {
             this._libraryWriteBlocked = true;
             console.error('ESDS disk rollback failed:', rollbackError);
@@ -7316,21 +7415,24 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           }
           const migrated = LibraryModel.migrateLibraryToV4(fresh, DEFAULT_CATEGORIES);
           const canonical = ensureLibraryShape(migrated.data);
-          if (JSON.stringify(canonical) !== JSON.stringify(this._libraryBaselineData || this.userData)) {
+          if (!libraryStatesEqual(canonical, this._libraryBaselineData || this.userData)) {
             const localPending = clone(this.userData);
             const baseSnapshot = clone(this._libraryBaselineData || this.userData);
             const conflictPath = await this.preserveLibraryConflictSnapshot('mutation-detected-external-change', localPending, canonical, baseSnapshot);
             this.userData = canonical;
             this._libraryBaselineData = clone(canonical);
             if (this.activeStudioModal) this.activeStudioModal.render();
-            new Notice('Обнаружены внешние изменения библиотеки. Локальная версия сохранена: ' + (conflictPath || 'ESDS Exports') + '. Повторите действие поверх актуальных данных.');
+            new Notice('Обнаружены внешние изменения библиотеки. ' + (conflictPath
+              ? 'Локальная несохранённая версия сохранена отдельно: ' + conflictPath + '.'
+              : 'Несохранённых локальных изменений не было; загружены актуальные данные.')
+              + ' Повторите действие поверх актуальных данных.');
             return false;
           }
           this._libraryBaseline = JSON.stringify(canonical);
         }
         rollback = clone(this.userData);
         await mutator(this.userData);
-        const expected = ensureLibraryShape(this.userData);
+        const expected = normalizeLibraryState(this.userData);
         expected.libraryRevision = Math.max(Number(expected.libraryRevision) || 0, Number(rollback.libraryRevision) || 0) + 1;
         const validation = LibraryModel.validateLibraryV4(expected);
         if (!validation.valid) throw new Error('Проверка библиотеки не пройдена: ' + validation.errors.slice(0, 5).join(' '));
@@ -7338,10 +7440,10 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         await this.saveData(expected);
         const persistedRaw = await this.loadData();
         if (!persistedRaw || typeof persistedRaw !== 'object') throw new Error('После записи data.json не удалось прочитать сохранённые данные.');
-        const persisted = ensureLibraryShape(persistedRaw);
+        const persisted = normalizeLibraryState(persistedRaw);
         const persistedValidation = LibraryModel.validateLibraryV4(persisted);
         if (!persistedValidation.valid) throw new Error('После записи найдены ошибки: ' + persistedValidation.errors.slice(0, 5).join(' '));
-        if (JSON.stringify(persisted) !== JSON.stringify(expected)) throw new Error('Состояние data.json после сохранения не совпадает с ожидаемым.');
+        if (!libraryStatesEqual(persisted, expected)) throw new Error('Состояние data.json после сохранения не совпадает с ожидаемым.');
         this.userData = persisted;
         this._libraryBaselineData = clone(persisted);
         this._libraryBaseline = JSON.stringify(persisted);
@@ -7360,11 +7462,11 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
           try {
             await this.saveData(rollback);
             const restoredRaw = await this.loadData();
-            if (!restoredRaw || JSON.stringify(ensureLibraryShape(restoredRaw)) !== JSON.stringify(ensureLibraryShape(rollback))) {
+            if (!restoredRaw || !libraryStatesEqual(normalizeLibraryState(restoredRaw), normalizeLibraryState(rollback))) {
               throw new Error('Диск не подтвердил восстановление резервного состояния.');
             }
-            this._libraryBaselineData = clone(rollback);
-            this._libraryBaseline = JSON.stringify(ensureLibraryShape(rollback));
+            this._libraryBaselineData = normalizeLibraryState(restoredRaw);
+            this._libraryBaseline = stableStringify(this._libraryBaselineData);
           } catch (rollbackError) {
             this._libraryWriteBlocked = true;
             console.error('ESDS disk rollback failed:', rollbackError);
@@ -7389,7 +7491,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       const next = ensureLibraryShape(migrated.data);
       const validation = LibraryModel.validateLibraryV4(next);
       if (!validation.valid) throw new Error(validation.errors.slice(0, 8).join(' '));
-      const changed = JSON.stringify(next) !== JSON.stringify(this._libraryBaselineData || this.userData);
+      const changed = !libraryStatesEqual(next, this._libraryBaselineData || this.userData);
       if (changed) {
         const conflictPath = await this.preserveLibraryConflictSnapshot('refreshLibraryFromDisk', this.userData, next, this._libraryBaselineData || this.userData);
         this.userData = next;
@@ -7420,7 +7522,7 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
         const next = ensureLibraryShape(migrated.data);
         const validation = LibraryModel.validateLibraryV4(next);
         if (!validation.valid) throw new Error(validation.errors.slice(0, 5).join(' '));
-        if (JSON.stringify(next) === JSON.stringify(this._libraryBaselineData || this.userData)) return;
+        if (libraryStatesEqual(next, this._libraryBaselineData || this.userData)) return;
         const localSnapshot = clone(this.userData);
         const baseSnapshot = clone(this._libraryBaselineData || this.userData);
         const conflictPath = await this.preserveLibraryConflictSnapshot('onExternalSettingsChange', localSnapshot, next, baseSnapshot);
