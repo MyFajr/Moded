@@ -417,6 +417,19 @@ function deleteCategory(data, kind, id, options = {}) {
   };
 }
 
+
+function swapCategoryOrder(data, kind, idA, idB) {
+  const list = categoryArray(data, kind);
+  const a = list.find(node => node.id === idA);
+  const b = list.find(node => node.id === idB);
+  if (!a || !b) throw new Error('Category not found for order swap.');
+  if ((a.parentId || '') !== (b.parentId || '')) throw new Error('Order swap requires the same parentId.');
+  const tmp = a.order;
+  a.order = b.order;
+  b.order = tmp;
+  return true;
+}
+
 function categoryCounts(data, kind) {
   const categories = categoryArray(data, kind);
   const items = data[itemKeyFor(kind)] || [];
@@ -432,6 +445,6 @@ function categoryCounts(data, kind) {
 
 module.exports = {
   clone, pathOf, descendantIds, categoryCounts, validateLibraryV4,
-  migrateLibraryToV4, createCategory, renameCategory, moveCategory, deleteCategory,
+  migrateLibraryToV4, createCategory, renameCategory, moveCategory, deleteCategory, swapCategoryOrder,
   suggestUniqueName, fallbackNameFor, itemKeyFor, displayFieldFor, makeFallback
 };

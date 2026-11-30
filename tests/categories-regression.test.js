@@ -587,3 +587,24 @@ test('sibling order swap only affects same parentId nodes in model data', () => 
   assert.equal(byParent.get('b')[0].id, 'b1');
   assert.equal(byParent.get('')[0].id, 'a');
 });
+
+test('LibraryModel.swapCategoryOrder swaps only same-parent siblings', () => {
+  const data = library({
+    categories: {
+      palettes: [
+        { id: 'a', name: 'A', parentId: '', order: 0 },
+        { id: 'b', name: 'B', parentId: '', order: 1 },
+        { id: 'a1', name: 'A1', parentId: 'a', order: 10 },
+        { id: 'a2', name: 'A2', parentId: 'a', order: 20 }
+      ],
+      backgrounds: [],
+      blockStyles: []
+    }
+  });
+  Model.swapCategoryOrder(data, 'palettes', 'a2', 'a1');
+  const a1 = data.categories.palettes.find(c => c.id === 'a1');
+  const a2 = data.categories.palettes.find(c => c.id === 'a2');
+  assert.equal(a1.order, 20);
+  assert.equal(a2.order, 10);
+  assert.throws(() => Model.swapCategoryOrder(data, 'palettes', 'a1', 'b'), /same parentId/);
+});

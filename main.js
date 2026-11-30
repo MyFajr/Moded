@@ -417,6 +417,19 @@ function deleteCategory(data, kind, id, options = {}) {
   };
 }
 
+
+function swapCategoryOrder(data, kind, idA, idB) {
+  const list = categoryArray(data, kind);
+  const a = list.find(node => node.id === idA);
+  const b = list.find(node => node.id === idB);
+  if (!a || !b) throw new Error('Category not found for order swap.');
+  if ((a.parentId || '') !== (b.parentId || '')) throw new Error('Order swap requires the same parentId.');
+  const tmp = a.order;
+  a.order = b.order;
+  b.order = tmp;
+  return true;
+}
+
 function categoryCounts(data, kind) {
   const categories = categoryArray(data, kind);
   const items = data[itemKeyFor(kind)] || [];
@@ -432,7 +445,7 @@ function categoryCounts(data, kind) {
 
 return {
   clone, pathOf, descendantIds, categoryCounts, validateLibraryV4,
-  migrateLibraryToV4, createCategory, renameCategory, moveCategory, deleteCategory,
+  migrateLibraryToV4, createCategory, renameCategory, moveCategory, deleteCategory, swapCategoryOrder,
   suggestUniqueName, fallbackNameFor, itemKeyFor, displayFieldFor, makeFallback
 };
 })();
@@ -2287,11 +2300,7 @@ class CategoryManagerModal extends Modal {
           const currentId = cat.id;
           const siblingId = siblings[siblingIndex - 1].id;
           const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', data => {
-            const nodes = data.categories[this.kind] || [];
-            const current = nodes.find(node => node.id === currentId);
-            const sibling = nodes.find(node => node.id === siblingId);
-            if (!current || !sibling || (current.parentId || '') !== (sibling.parentId || '')) throw new Error('Соседняя категория изменилась.');
-            const tmp = current.order; current.order = sibling.order; sibling.order = tmp;
+            LibraryModel.swapCategoryOrder(data, this.kind, currentId, siblingId);
           }, { render: false });
           if (saved) this.render();
         });
@@ -2305,11 +2314,7 @@ class CategoryManagerModal extends Modal {
           const currentId = cat.id;
           const siblingId = siblings[siblingIndex + 1].id;
           const saved = await studio.plugin.mutateLibrary('Изменение порядка категорий', data => {
-            const nodes = data.categories[this.kind] || [];
-            const current = nodes.find(node => node.id === currentId);
-            const sibling = nodes.find(node => node.id === siblingId);
-            if (!current || !sibling || (current.parentId || '') !== (sibling.parentId || '')) throw new Error('Соседняя категория изменилась.');
-            const tmp = current.order; current.order = sibling.order; sibling.order = tmp;
+            LibraryModel.swapCategoryOrder(data, this.kind, currentId, siblingId);
           }, { render: false });
           if (saved) this.render();
         });
