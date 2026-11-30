@@ -57,6 +57,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "catalog.back",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "catalog.show-more",
       "type": "button",
       "androidStatus": "NOT_TESTED"

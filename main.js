@@ -3610,7 +3610,7 @@ class DesignStudioModal extends Modal {
       const header = grid.createDiv({ cls: 'esds-catalog-results-heading' });
       if (selected && !query) {
         const parentCategory = selected.parentId ? byId.get(selected.parentId) : null;
-        const back = header.createEl('button', { cls: 'esds-button esds-btn-quiet', text: parentCategory ? '‹ ' + parentCategory.name : '‹ Все категории', attr: { type: 'button' } });
+        const back = header.createEl('button', { cls: 'esds-button esds-btn-quiet', text: parentCategory ? '‹ ' + parentCategory.name : '‹ Все категории', attr: { type: 'button', 'data-esds-action': 'catalog.back' } });
         back.addEventListener('click', () => {
           this.bulkSelection.clear();
           this.libraryCategoryId = parentCategory?.id || null;
@@ -3850,7 +3850,7 @@ class DesignStudioModal extends Modal {
       if (selectedMeta && !query) {
         const parentMeta = selectedMeta.parentId ? byId.get(selectedMeta.parentId) : null;
         const header = directory.createDiv({ cls: 'esds-catalog-directory-heading' });
-        const back = header.createEl('button', { cls: 'esds-button esds-btn-quiet', text: parentMeta ? '‹ ' + parentMeta.name : '‹ Все категории', attr: { type: 'button' } });
+        const back = header.createEl('button', { cls: 'esds-button esds-btn-quiet', text: parentMeta ? '‹ ' + parentMeta.name : '‹ Все категории', attr: { type: 'button', 'data-esds-action': 'catalog.back' } });
         back.addEventListener('click', () => { this.paletteCategoryId = parentMeta?.id || null; this.paletteCategory = parentMeta?.name || null; renderDirectory(''); });
         header.createEl('strong', { text: selectedMeta.name });
         const children = childrenOf(selectedMeta.id);
@@ -4007,7 +4007,7 @@ class DesignStudioModal extends Modal {
       if (current && !query) {
         const heading = directory.createDiv({ cls: 'esds-catalog-directory-heading' });
         const parentCategory = current.parentId ? byId.get(current.parentId) : null;
-        const back = heading.createEl('button', { cls: 'esds-button esds-btn-quiet', text: parentCategory ? '‹ ' + parentCategory.name : '‹ Все категории', attr: { type: 'button' } });
+        const back = heading.createEl('button', { cls: 'esds-button esds-btn-quiet', text: parentCategory ? '‹ ' + parentCategory.name : '‹ Все категории', attr: { type: 'button', 'data-esds-action': 'catalog.back' } });
         back.addEventListener('click', () => { this.backgroundCategoryId = parentCategory?.id || null; this.backgroundCategory = parentCategory?.name || null; render(); });
         heading.createEl('strong', { text: current.name });
         const childIds = childrenOf(current.id);
