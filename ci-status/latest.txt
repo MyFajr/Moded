@@ -1,14 +1,14 @@
-status=failure sha=c941e76 branch=fix/zip-palette-background-isolation-audit
+status=failure sha=5ee6e6c branch=fix/zip-palette-background-isolation-audit
 --- SUMMARY ---
 # tests 217
-# pass 209
-# fail 8
+# pass 210
+# fail 7
 --- FAILED ---
 131-  ...
 132-# Subtest: diagnostic command exports raw categories, environment, mismatch and tree statistics
 133:not ok 27 - diagnostic command exports raw categories, environment, mismatch and tree statistics
 134-  ---
-135-  duration_ms: 1.279068
+135-  duration_ms: 3.83551
 136-  location: '/home/runner/work/Moded/Moded/tests/categories-regression.test.js:385:1'
 137-  failureType: 'testCodeFailure'
 138-  error: 'Expected "actual" to be strictly unequal to: -1'
@@ -29,7 +29,7 @@ status=failure sha=c941e76 branch=fix/zip-palette-background-isolation-audit
 153-# Subtest: all user-facing favorites and application actions use verified library mutation results
 154-ok 28 - all user-facing favorites and application actions use verified library mutation results
 155-  ---
-156-  duration_ms: 0.503666
+156-  duration_ms: 0.618703
 157-  ...
 158-# Subtest: ZIP creation of a new destination is deferred and cancellation restores the pre-import snapshot
 --
@@ -37,7 +37,7 @@ status=failure sha=c941e76 branch=fix/zip-palette-background-isolation-audit
 273-# Subtest: ui-controls fixture lists IDs present in main.js
 274:not ok 52 - ui-controls fixture lists IDs present in main.js
 275-  ---
-276-  duration_ms: 6.00629
+276-  duration_ms: 5.657446
 277-  location: '/home/runner/work/Moded/Moded/tests/ui-controls-inventory.test.js:10:1'
 278-  failureType: 'testCodeFailure'
 279-  error: 'missing in main.js: library.export-all'
@@ -59,68 +59,68 @@ status=failure sha=c941e76 branch=fix/zip-palette-background-isolation-audit
 295-# Subtest: critical control IDs from TZ are registered
 296-ok 53 - critical control IDs from TZ are registered
 297-  ---
-298-  duration_ms: 0.211267
+298-  duration_ms: 0.166962
 299-  ...
 --
-469-  ...
-470-# Subtest: UI: bulk background delete filters typed favorites by kind
-471:not ok 88 - UI: bulk background delete filters typed favorites by kind
-472-  ---
-473-  duration_ms: 1.801803
-474-  location: '/home/runner/work/Moded/Moded/tests/unit/category-isolation.test.js:156:1'
-475-  failureType: 'testCodeFailure'
-476-  error: |-
-477-    The input did not match the regular expression /ref\.kind === 'background' && removed\.has\(ref\.id\)/. Input:
-478-    
-479-    "'background.bulk.delete' } });\n" +
-480-      "        remove.addEventListener('click', async () => {\n" +
-481-      "          if (remove.disabled || remove.dataset.esdsBusy === '1') return;\n" +
-482-      "          const ids = customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id)).map(bg => bg.id);\n" +
-483-      "          if (!ids.length || !confirm('Удалить выбранные фоны (' + ids.length + ')?')) return;\n" +
-484-      "          await esdsRunBusy(remove, { busyText: 'Удаляем…', successText: '✓ Удалено' }, async () => {\n" +
-485-      "            const ok = await this.plugin.mutateLibrary('Удаление фонов', data => {\n" +
-486-      '              const removed = new Set(ids);\n' +
-487-      '              // TZ 4.1 (BG-001): palettes must not keep dangling defaultBackground links.\n' +
-488-      '              LibraryModel.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: BUILTIN_BACKGROUND_IDS, excludeIds: removed });\n' +
-489-      '              data.backgrounds = (data.backgrounds || []).filter(b'
-490-    
-491-  code: 'ERR_ASSERTION'
-492-  name: 'AssertionError'
-493-  expected:
-494-  actual: |-
-495-    'background.bulk.delete' } });
-496-            remove.addEventListener('click', async () => {
+534-  ...
+535-# Subtest: every inventory controlId appears in main.js near a button construction or setAttribute
+536:not ok 101 - every inventory controlId appears in main.js near a button construction or setAttribute
+537-  ---
+538-  duration_ms: 25.669549
+539-  location: '/home/runner/work/Moded/Moded/tests/unit/control-handlers-presence.test.js:10:1'
+540-  failureType: 'testCodeFailure'
+541-  error: |-
+542-    missing: library.export-all
+543-    
+544-    1 !== 0
+545-    
+546-  code: 'ERR_ASSERTION'
+547-  name: 'AssertionError'
+548-  expected: 0
+549-  actual: 1
+550-  operator: 'strictEqual'
+551-  stack: |-
+552-    TestContext.<anonymous> (/home/runner/work/Moded/Moded/tests/unit/control-handlers-presence.test.js:20:10)
+553-    Test.runInAsyncScope (node:async_hooks:206:9)
+554-    Test.run (node:internal/test_runner/test:796:25)
+555-    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+556-    node:internal/test_runner/harness:255:12
+557-    node:internal/process/task_queues:140:7
+558-    AsyncResource.runInAsyncScope (node:async_hooks:206:9)
+559-    AsyncResource.runMicrotask (node:internal/process/task_queues:137:8)
+560-  ...
+561-# Subtest: critical async actions are wrapped with esdsRunBusy in main.js
 --
-575-  ...
-576-# Subtest: every inventory controlId appears in main.js near a button construction or setAttribute
-577:not ok 101 - every inventory controlId appears in main.js near a button construction or setAttribute
-578-  ---
-579-  duration_ms: 10.814223
-580-  location: '/home/runner/work/Moded/Moded/tests/unit/control-handlers-presence.test.js:10:1'
-581-  failureType: 'testCodeFailure'
-582-  error: |-
-583-    missing: library.export-all
-584-    
-585-    1 !== 0
-586-    
-587-  code: 'ERR_ASSERTION'
-588-  name: 'AssertionError'
-589-  expected: 0
-590-  actual: 1
-591-  operator: 'strictEqual'
-592-  stack: |-
-593-    TestContext.<anonymous> (/home/runner/work/Moded/Moded/tests/unit/control-handlers-presence.test.js:20:10)
-594-    Test.runInAsyncScope (node:async_hooks:206:9)
-595-    Test.run (node:internal/test_runner/test:796:25)
-596-    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
-597-    node:internal/test_runner/harness:255:12
-598-    node:internal/process/task_queues:140:7
-599-    AsyncResource.runInAsyncScope (node:async_hooks:206:9)
-600-    AsyncResource.runMicrotask (node:internal/process/task_queues:137:8)
-601-  ...
-602-# Subtest: critical async actions are wrapped with esdsRunBusy in main.js
+850-  ...
+851-# Subtest: preview and catalog cards fall back to a built-in background (BG-006)
+852:not ok 160 - preview and catalog cards fall back to a built-in background (BG-006)
+853-  ---
+854-  duration_ms: 2.950927
+855-  location: '/home/runner/work/Moded/Moded/tests/unit/preview-rich-callouts.test.js:26:1'
+856-  failureType: 'testCodeFailure'
+857-  error: |-
+858-    The input did not match the regular expression /s\\.resolvePaletteBackground\\(item\\)/. Input:
+859-    
+860-    "const { Plugin, Modal, Notice, parseYaml } = require('obsidian');\n" +
+861-      'const LibraryModel = (() => {function clone(value) {\n' +
+862-      '  return value == null ? value : JSON.parse(JSON.stringify(value));\n' +
+863-      '}\n' +
+864-      '\n' +
+865-      'function slug(value) {\n' +
+866-      "  const result = String(value || '').normalize('NFKD').toLowerCase()\n" +
+867-      "    .replace(/[\\u0300-\\u036f]/g, '')\n" +
+868-      "    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48);\n" +
+869-      "  return result || 'category';\n" +
+870-      '}\n' +
+871-      '\n' +
+872-      'function uniqueId(base, used) {\n' +
+873-      '  const clean = slug(base);\n' +
+874-      '  let candidate = clean;\n' +
+875-      '  let suffix = 2;\n' +
+876-      "  while (used.has(candidate)) candidate = clean + '-' + suffix++;\n" +
+877-      '  used.add(candidate);\n' +
 --
-891-  ...
-892-# Subtest: preview and catalog cards fall back to a built-in background (BG-006)
-893:not ok 160 - preview and catalog cards fall back to a built-in background (BG-006)
-894-  ---
+9453-  ...
+9454-# Subtest: single-segment path equal to the destination goes directly into the destination category
+9455:not ok 204 - single-segment path equal to the destination goes directly into the destination category
+9456-  ---
