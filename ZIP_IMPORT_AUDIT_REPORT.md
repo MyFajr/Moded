@@ -29,3 +29,30 @@ All 20 manual scenarios in the audit specification remain **not device-verified*
 
 ## Risk / follow-up
 The code's directory UI still has broader name-based category navigation/selection behavior. The ZIP importer now prevents new ambiguous imported category labels, but legacy libraries containing duplicate category names should be separately inspected and tested. This patch does not claim complete Android acceptance or comprehensive ZIP edge-case coverage.
+
+## Follow-up audit: palette-owned backgrounds vs note backgrounds
+
+A second end-to-end pass found a data-model leak behind the reported regression:
+- ZIP classification correctly identifies an `esds-palette` file with a top-level `background` dependency as a palette. The error occurred later: `importJson('palette')` unconditionally inserted that dependency into `userData.backgrounds`.
+- The palette was linked to the same global background ID. Consequently it appeared in the note-background catalog, and deleting the global background triggered `repairPaletteBackgroundLinks`, which reassigned the palette to a fallback background.
+- A preview-only change was insufficient: embedded assets also need resolution in palette selection, the builder, favorites/catalog previews, combo previews, library restore and export, plus palette-scoped CSS for actual rendered notes.
+- ZIPs may contain standalone `esds-background` JSON entries alongside palettes. These are now explicitly reported and skipped by the palette-collection import path; standalone background imports remain available through the dedicated background import flow.
+
+## Isolation changes
+
+- Palette dependencies are stored at `palette.backgroundAsset` with `source: embedded` and an ID scoped to the palette asset lifecycle. They are never appended to `userData.backgrounds` or `categories.backgrounds` by ZIP palette import.
+- The import retry route applies the same policy. Palette replacement keeps the existing palette record available during import, preserving its embedded asset ID.
+- The palette editor can retain its embedded background or deliberately switch to a global note background. Switching to a global background removes the embedded asset only when the palette is saved.
+- Export writes an embedded asset as the palette JSON's top-level dependency and strips the internal `backgroundAsset` field from the exported palette object; ZIP re-import reattaches it.
+- Generated CSS scopes embedded background rules to the corresponding palette class and embedded asset class. The asset remains absent from `allBackgrounds()`, category listings and background bulk selection.
+- Both the standalone `library-model.js` and the model copy bundled in `main.js` skip palettes with a valid `backgroundAsset` when repairing missing global background links. Deleting note backgrounds therefore cannot rewrite the embedded palette link.
+
+## Regression coverage
+
+- ZIP classifier tests now assert the embedded import policy and explicit skipping of standalone background entries.
+- Background-link tests cover deleting the entire note-background category while preserving the palette's embedded asset and `defaultBackground` ID.
+- Additional static/behavioral tests cover resolver usage, palette-scoped CSS, editor behavior and export round-tripping.
+
+## Verification boundary
+
+The patch can be validated through repository CI and automated Node tests. Physical Obsidian Android/WebView interaction, including a real nested ZIP import and note rendering after app restart, still requires device QA; static checks do not claim that device test was completed.
