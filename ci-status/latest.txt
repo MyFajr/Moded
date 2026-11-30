@@ -1,4 +1,4 @@
-status=pass sha=e90a7f9 branch=fix/zip-palette-background-isolation-audit
+status=pass sha=f84b706 branch=fix/zip-palette-background-isolation-audit
 --- SUMMARY ---
 # tests 217
 # pass 217
