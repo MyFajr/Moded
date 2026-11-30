@@ -385,7 +385,7 @@ test('fallback categories are created for orphan items and all items have catego
 test('diagnostic command exports raw categories, environment, mismatch and tree statistics', () => {
   assert.match(mainSource, /ESDS: экспорт диагностики/);
   const diagnosticsStart = mainSource.indexOf('async exportLibraryDiagnostics()');
-  const diagnosticsEnd = mainSource.indexOf('async exportLibrary()', diagnosticsStart);
+  const diagnosticsEnd = mainSource.lastIndexOf('\n};');
   assert.notEqual(diagnosticsStart, -1);
   assert.notEqual(diagnosticsEnd, -1);
   const diagnosticsSource = mainSource.slice(diagnosticsStart, diagnosticsEnd);
