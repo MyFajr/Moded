@@ -38,6 +38,7 @@ test('ZIP import targetSpec uses the normalizer for both import passes', () => {
 test('single-segment path equal to the destination goes directly into the destination category', () => {
   const at = source.indexOf('const importedCategoryPath = esdsNormalizeZipCategoryPath(item.category, destinationPath, destination);');
   assert.notEqual(at, -1);
-  const section = source.slice(at, at + 900);
-  assert.match(section, /directId: destinationCategoryId, path: destinationPath, parentId: ''/);
+  const section = source.slice(at, at + 1400);
+  assert.match(section, /if \(kind === 'background' \|\| !destinationCategoryId\)/);
+  assert.match(section, /targetSpec = relativePath\s*\?\s*\{ path: relativePath, parentId: destinationCategoryId \}\s*:\s*\{ directId: destinationCategoryId, path: destinationPath, parentId: '' \}/);
 });
