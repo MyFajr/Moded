@@ -39,7 +39,8 @@ test('existing category chooser preserves ID and full path for ZIP import',()=>{
  assert.match(source,/this\.selected = match \? match\.id : ''/);
  assert.match(source,/categoryId: selectedCategory\.id, id: selectedCategory\.id/);
  assert.match(source,/destinationCategoryId = choice\.categoryId \|\| null/);
- assert.match(source,/targetSpec = kind === 'background'/);
+ assert.match(source,/if \(kind === 'background' \|\| !destinationCategoryId\)/);
+ assert.match(source,/targetSpec = relativePath\s*\?\s*\{ path: relativePath, parentId: destinationCategoryId \}\s*:\s*\{ directId: destinationCategoryId, path: destinationPath, parentId: '' \}/);
  assert.match(source,/targetSpec\.directId\s*\?\s*this\.getCategoryById\(categoryKindOf\(kind\), targetSpec\.directId\)/);
   assert.match(source,/destinationCategoryId\s*\?\s*\{\s*directId: destinationCategoryId, path: destinationPath, parentId: '' \}/);
 });
@@ -56,7 +57,9 @@ test('ZIP import refreshes plugin data before taking rollback snapshot',()=>{
 });
 
 test('ZIP backgrounds use their own category tree rather than palette category IDs',()=>{
- assert.match(source,/kind === 'background'\s*\? \{ path: item\.category \? \[destinationPath, item\.category\].filter\(Boolean\).join\('\/'\) : destinationPath, parentId: '' \}/);
+ assert.match(source,/const categoryKindOf = kind => kind === 'background' \? 'backgrounds' : 'palettes'/);
+ assert.match(source,/if \(kind === 'background' \|\| !destinationCategoryId\) \{[\s\S]{0,180}targetSpec = \{ path: \[destinationPath, importedCategoryPath\]/);
+ assert.match(source,/ensureCategoryPath\(categoryKindOf\(kind\), targetSpec\.path, targetSpec\.parentId\)/);
 });
 
 function crc32(data) {
