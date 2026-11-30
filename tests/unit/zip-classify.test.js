@@ -124,7 +124,7 @@ test('retry path takes the classified root item too', () => {
 });
 
 test('ZIP palette dependency is embedded and never enters the note-background catalogue', () => {
-  assert.match(source, /backgroundDependencyPolicy: kind==='palette' \\? 'palette-embedded'/);
+  assert.match(source, /backgroundDependencyPolicy: kind==='palette' \? 'palette-embedded'/);
   assert.match(source, /const embedPolicy =/);
   assert.match(source, /embeddedBackgroundAsset = \{/);
   assert.match(source, /palette\.backgroundAsset = \{/);
