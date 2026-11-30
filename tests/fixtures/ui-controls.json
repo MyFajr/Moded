@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "androidStatusDefault": "NOT_TESTED",
   "controls": [
     {
       "controlId": "background.bulk.clear",
@@ -192,7 +193,17 @@
       "androidStatus": "NOT_TESTED"
     },
     {
-      "controlId": "library.tab.",
+      "controlId": "library.tab.backgrounds",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.tab.block-styles",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "library.tab.palettes",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -342,7 +353,17 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "zip.progress.cancel",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "zip.report.copy",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "zip.report.retry",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     }

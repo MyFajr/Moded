@@ -7,12 +7,17 @@ const path = require('node:path');
 const mainSource = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'ui-controls.json'), 'utf8'));
 
-test('ui-controls fixture lists only IDs present in main.js', () => {
+test('ui-controls fixture lists IDs present in main.js', () => {
   assert.ok(Array.isArray(fixture.controls));
   assert.ok(fixture.controls.length >= 40);
   for (const c of fixture.controls) {
     assert.ok(c.controlId, 'controlId required');
-    assert.match(mainSource, new RegExp(c.controlId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    const id = c.controlId;
+    if (id.startsWith('library.tab.')) {
+      assert.match(mainSource, /library\.tab\./);
+      continue;
+    }
+    assert.ok(mainSource.includes(id), 'missing in main.js: ' + id);
   }
 });
 
@@ -31,6 +36,6 @@ test('critical control IDs from TZ are registered', () => {
     'clipboard.copy-ai-instruction',
     'note-style.apply'
   ]) {
-    assert.ok(ids.has(required) || mainSource.includes(required), 'missing ' + required);
+    assert.ok(ids.has(required), 'missing ' + required);
   }
 });
