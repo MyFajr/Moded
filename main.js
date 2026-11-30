@@ -4061,8 +4061,6 @@ class DesignStudioModal extends Modal {
     exportBackground.addEventListener('click', () => this.exportItem('background'));
     const exportBlocks = actions.createEl('button', { cls: 'esds-button esds-btn-teal', text: '⇩ Экспорт стиля блоков', attr: { type: 'button', 'data-esds-action': 'blockStyle.export-json' } });
     exportBlocks.addEventListener('click', () => this.exportItem('blockStyle'));
-    const exportAll = actions.createEl('button', { cls: 'esds-button esds-btn-teal', text: '⇩ Экспорт всей библиотеки', attr: { type: 'button', 'data-esds-action': 'library.export-all' } });
-    exportAll.addEventListener('click', () => this.plugin.exportLibrary());
     const importAll = actions.createEl('button', { cls: 'esds-button esds-btn-cyan', text: '⇧ Восстановить библиотеку', attr: { type: 'button', 'data-esds-action': 'library.import-restore' } });
     importAll.addEventListener('click', () => this.pickJson('library'));
 
@@ -7174,7 +7172,6 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
     this.app.workspace.onLayoutReady(() => this.refreshNoteStyles());
     this.addRibbonIcon('palette', 'English Study Design Studio', () => this.openStudio());
     this.addCommand({ id: 'open-design-studio', name: 'Open English Study Design Studio', callback: () => this.openStudio() });
-    this.addCommand({ id: 'export-user-library', name: 'Export English Study Design Studio library', callback: () => this.exportLibrary() });
     this.addCommand({ id: 'export-library-diagnostics', name: 'ESDS: экспорт диагностики', callback: () => this.exportLibraryDiagnostics() });
   }
   onunload() {
@@ -7327,11 +7324,6 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       if (!validation.valid) throw new Error('Миграция обнаружила ошибки: ' + validation.errors.slice(0, 8).join(' '));
       const needsWrite = Number(raw.schemaVersion || 1) !== 4 || !libraryStatesEqual(raw, prepared);
       if (needsWrite) {
-        const folder = 'ESDS Exports';
-        if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-        const backupPath = folder + '/esds-library-before-schema4-' + stamp + '.json';
-        await adapter.write(backupPath, JSON.stringify(raw, null, 2));
         let persisted;
         try {
           await this.saveData(prepared);
@@ -7351,12 +7343,9 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
             this._libraryWriteBlocked = true;
             console.error('ESDS schema migration rollback failed:', rollbackError);
           }
-          throw new Error('Миграция не зафиксирована. Исходная резервная копия сохранена: ' + backupPath + '. ' + (migrationWriteError.message || 'Ошибка сохранения.'));
+          throw new Error('Миграция не зафиксирована. ' + (migrationWriteError.message || 'Ошибка сохранения.'));
         }
         this.userData = persisted;
-        new Notice('Библиотека обновлена до схемы 4. Резервная копия: ' + backupPath);
-      } else {
-        this.userData = prepared;
       }
       this._libraryBaselineData = clone(this.userData);
       this._libraryBaseline = JSON.stringify(this.userData);
@@ -7380,27 +7369,9 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
   }
 
 
-  async preserveLibraryConflictSnapshot(reason, localSnapshot, remoteSnapshot, baseSnapshot) {
-    const local = clone(localSnapshot || this.userData || {});
-    const base = clone(baseSnapshot || this._libraryBaselineData || {});
-    const remote = clone(remoteSnapshot || {});
-    if (libraryStatesEqual(local, base)) return null;
-    const adapter = this.app.vault.adapter;
-    const folder = 'ESDS Exports';
-    if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const path = folder + '/esds-sync-conflict-' + stamp + '.json';
-    const conflict = {
-      plugin: 'English Study Design Studio',
-      generatedAt: new Date().toISOString(),
-      reason: String(reason || 'external-data-conflict'),
-      note: 'Local unsaved state, last synchronized baseline, and external state are kept separately. No automatic merge was attempted.',
-      local,
-      baseline: base,
-      remote
-    };
-    await adapter.write(path, JSON.stringify(conflict, null, 2));
-    return path;
+  async preserveLibraryConflictSnapshot() {
+    // Conflict snapshots are intentionally disabled; users manage their own backups.
+    return null;
   }
 
   async _enqueueLibraryCommit(label, expectedInput, rollbackInput) {
@@ -8072,16 +8043,5 @@ module.exports = class EnglishStudyDesignStudio extends Plugin {
       new Notice('Не удалось экспортировать диагностику: ' + (error.message || 'ошибка чтения/записи.'));
     }
   }
-  async exportLibrary() {
-    try {
-      const adapter = this.app.vault.adapter;
-      const folder = 'ESDS Exports';
-      if (!(await adapter.exists(folder))) await adapter.mkdir(folder);
-      await adapter.write(`${folder}/user-library-backup-${Date.now()}.json`, JSON.stringify(this.userData, null, 2));
-      new Notice('Резервная копия пользовательской библиотеки сохранена в папке `ESDS Exports`.');
-    } catch (error) {
-      console.error(error);
-      new Notice('Не удалось создать резервную копию библиотеки.');
-    }
-  }
+
 };
