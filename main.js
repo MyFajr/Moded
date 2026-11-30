@@ -4985,7 +4985,7 @@ class DesignStudioModal extends Modal {
             this.status=root.createEl('p',{text:'Подготовка палитр и фонов…'});
             this.bar=root.createEl('progress',{attr:{max:String(Math.max(candidates.length,1)),value:'0'}});
             this.count=root.createEl('p',{text:'0 из '+candidates.length});
-            const cancel=root.createEl('button',{text:'Отменить импорт',attr:{type:'button'}});
+            const cancel=root.createEl('button',{text:'Отменить импорт',attr:{type:'button','data-esds-action':'zip.progress.cancel'}});
             cancel.addEventListener('click',()=>{cancelled=true;cancel.disabled=true;cancel.textContent='Останавливаем…';});
           }
           update(done,total,current) {
@@ -5186,7 +5186,7 @@ class DesignStudioModal extends Modal {
               const actions=root.createDiv();
               const retryCandidates = candidates.filter(item => errors.some(error => error.file === item.source && error.stage === 'Запись'));
               if (retryCandidates.length) {
-                const retry = actions.createEl('button', { text: 'Повторить ошибки (' + retryCandidates.length + ')', attr: { type: 'button' } });
+                const retry = actions.createEl('button', { text: 'Повторить ошибки (' + retryCandidates.length + ')', attr: { type: 'button', 'data-esds-action': 'zip.report.retry' } });
                 retry.addEventListener('click', async () => {
                   retry.disabled = true;
                   retry.textContent = 'Повтор…';
