@@ -1,4 +1,6 @@
-status=failure sha=3b097d4 branch=fix/esds-category-delete-and-zip-destination
+status=pass sha=dd7fe47 branch=fix/esds-category-delete-and-zip-destination
 --- SUMMARY ---
-no test output
+# tests 163
+# pass 163
+# fail 0
 --- FAILED ---
