@@ -1,34 +1,6 @@
-status=failure sha=2c7604c branch=fix/zip-palette-background-isolation-audit
+status=pass sha=4d5cb9a branch=fix/zip-palette-background-isolation-audit
 --- SUMMARY ---
-# tests 217
-# pass 216
-# fail 1
+# tests 220
+# pass 220
+# fail 0
 --- FAILED ---
-146-  ...
-147-# Subtest: production main.js embeds the exact tested category model
-148:not ok 30 - production main.js embeds the exact tested category model
-149-  ---
-150-  duration_ms: 2.88459
-151-  location: '/home/runner/work/Moded/Moded/tests/categories-regression.test.js:427:1'
-152-  failureType: 'testCodeFailure'
-153-  error: |-
-154-    Expected values to be strictly equal:
-155-    + actual - expected ... Lines skipped
-156-    
-157-      'function clone(value) {\n' +
-158-        '  return value == null ? value : JSON.parse(JSON.stringify(value));\n' +
-159-    ...
-160-        '// background survives at all.\n' +
-161-        'function repairPaletteBackgroundLinks(data, options = {}) {\n' +
-162-    +   '  const backgroundIds = new Set((Array.isArray(data.backgrounds) ? data.backgrounds : [])\n' +
-163-    +   "    .map(item => String((item && item.id) || '')).filter(Boolean));\n" +
-164-    +   '  if (options.excludeIds instanceof Set) for (const excluded of options.excludeIds) backgroundIds.delete(String(excluded));\n' +
-165-    +   '  const builtinIds = Array.isArray(options.builtinBackgroundIds)\n' +
-166-    +   '    ? options.builtinBackgroundIds.map(id => String(id)).filter(id => backgroundIds.has(id))\n' +
-167-    +   '    : [];\n' +
-168-    +   '  const firstSurvivor = backgroundIds.size ? backgroundIds.values().next().value : null;\n' +
-169-    +   '  let repaired = 0;\n' +
-170-    +   '  for (const item of Array.isArray(data.palettes) ? data.palettes : []) {\n' +
-171-    +   "    if (!item || typeof item !== 'object') continue;\n" +
-172-    +   '    // Palette-owned assets are independent from the global note-background library.\n' +
-173-    +   "    if (item.backgroundAsset && typeof item.backgroundAsset === 'object' && (item.backgroundAsset.light || item.backgroundAsset.dark)) continue;\n" +
