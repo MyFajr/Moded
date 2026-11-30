@@ -2699,7 +2699,7 @@ class DesignStudioModal extends Modal {
         name: String(asset.name || asset.label || 'Встроенный фон палитры'), label: String(asset.label || asset.name || 'Встроенный фон палитры'),
         source: 'embedded', embedded: true };
     }
-    return this.findBackground(palette.defaultBackground) || null;
+    return this.findBackground(palette.defaultBackground) || this.findBackground(BUILTIN_BACKGROUND_IDS[0]) || null;
   }
   findBlockStyle(id) { return this.allBlockStyles().find(item => item.id === id); }
   getCategories(kind) {
