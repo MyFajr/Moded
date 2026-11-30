@@ -65,3 +65,11 @@ Base HEAD: 774a4ce35ccd8254ef805d6f71161f1d80a75854.
 Тесты: tests/unit/category-protection.test.js переписан под новую семантику; crud-categories и categories-regression обновлены (rename/move/delete дефолтов разрешены).
 
 NOT RUN в этой среде: физический Android, Obsidian Desktop, Playwright e2e.
+
+
+## Final CI verification (2026-11-30)
+
+- Branch: `fix/esds-category-delete-and-zip-destination` (from `774a4ce3` on `fix/esds-palette-category-search-delete-display`)
+- Final HEAD: `dd7fe4701ded31700c3b09911d56cd924e6480a9`
+- Real CI run: **163 tests, 163 pass, 0 fail** (workflow `ESDS category and ZIP regression`, result file on `ci-status` branch + issue "CI pass dd7fe47")
+- Extra fixes landed after the first green-code push: CI now installs devDependencies (happy-dom), package-lock.json resolved URLs repointed from a dead custom registry (`http://35.245.43.102/npm/`) to `https://registry.npmjs.org/`, and the last-category deletion contract test aligned with TZ v4 (technical fallback with a fresh unique ID is allowed; the deleted ID is never reused).
