@@ -24,7 +24,8 @@ test('compact card thumbnail stays compact (no full gallery)', () => {
 });
 
 test('preview and catalog cards fall back to a built-in background (BG-006)', () => {
-  assert.match(source, /s\.findBackground\(item\.defaultBackground\) \|\| s\.findBackground\(BUILTIN_BACKGROUND_IDS\[0\]\) \|\| s\.selectedBackground/);
-  assert.match(source, /this\.findBackground\(palette\.defaultBackground\) \|\| this\.findBackground\(BUILTIN_BACKGROUND_IDS\[0\]\)/);
-  assert.match(source, /this\.findBackground\(item\.defaultBackground\) \|\| this\.findBackground\(BUILTIN_BACKGROUND_IDS\[0\]\)/);
+  assert.match(source, /return this\\.findBackground\\(palette\\.defaultBackground\\) \\|\\| this\\.findBackground\\(BUILTIN_BACKGROUND_IDS\\[0\\]\\) \\|\\| null/);
+  assert.match(source, /s\\.resolvePaletteBackground\\(item\\)/);
+  assert.match(source, /this\\.resolvePaletteBackground\\(palette\\)/);
+  assert.match(source, /this\\.resolvePaletteBackground\\(item\\)/);
 });
