@@ -22,6 +22,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "background.bulk.toggle",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "background.category-manager",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -57,12 +62,32 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "builder.theme.dark",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "builder.theme.light",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "catalog.back",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
     {
       "controlId": "catalog.show-more",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.bulk.clear-visual",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.bulk.select-all-visual",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -83,6 +108,11 @@
     },
     {
       "controlId": "category.delete-preserve-items",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "category.delete-promote",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -137,6 +167,16 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "chooser.mode.existing",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "chooser.mode.new",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "clipboard.copy-ai-instruction",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -158,6 +198,21 @@
     },
     {
       "controlId": "combo.favorite",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "export.clear",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "export.select-all",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "export.selected",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -227,6 +282,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "library.advanced-toggle",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "library.bulk.clear",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -287,6 +347,11 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "menu.item",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "modal.back",
       "type": "button",
       "androidStatus": "NOT_TESTED"
@@ -307,7 +372,47 @@
       "androidStatus": "NOT_TESTED"
     },
     {
+      "controlId": "note-style.apply-to-all-callouts",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.back",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.copy-theme",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
       "controlId": "note-style.open",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.propagate-callout",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.reset-frame",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.reset-local",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.theme.dark",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "note-style.theme.light",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -363,6 +468,11 @@
     },
     {
       "controlId": "palette.import-zip",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "palette.reset-callout-color",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },
@@ -433,6 +543,16 @@
     },
     {
       "controlId": "theme-pack.import",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "wizard.back",
+      "type": "button",
+      "androidStatus": "NOT_TESTED"
+    },
+    {
+      "controlId": "wizard.next",
       "type": "button",
       "androidStatus": "NOT_TESTED"
     },

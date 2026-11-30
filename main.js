@@ -3809,9 +3809,9 @@ class DesignStudioModal extends Modal {
         heading.createEl('small', { text: all.length + ' палитр · ' + categories.length + ' категорий' });
         const selection = directory.createDiv({ cls: 'esds-category-select-toolbar' });
         selection.createSpan({ cls: 'esds-category-select-count', text: 'Выбрано категорий: ' + this.bulkCategorySelection.size + ' из ' + categories.length });
-        const selectAll = selection.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выделить всё', attr: { type: 'button' } });
+        const selectAll = selection.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выделить всё', attr: { type: 'button', 'data-esds-action': 'category.bulk.select-all-visual' } });
         selectAll.addEventListener('click', () => { categories.forEach(category => this.bulkCategorySelection.add(category.id)); renderDirectory(''); });
-        const clear = selection.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button' } });
+        const clear = selection.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выделение', attr: { type: 'button', 'data-esds-action': 'category.bulk.clear-visual' } });
         clear.addEventListener('click', () => { this.bulkCategorySelection.clear(); renderDirectory(''); });
         const move = selection.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить палитры из категорий', attr: { type: 'button', title: 'Перемещает только прямые палитры выбранных категорий (без вложенных подкатегорий)', 'data-esds-action': 'palette.bulk.move-from-categories' } });
         move.disabled = this.bulkCategorySelection.size === 0;
@@ -3948,7 +3948,7 @@ class DesignStudioModal extends Modal {
       .addEventListener('click', () => new BackgroundBuilderModal(this.app, this).open());
     toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Категории…', attr: { type: 'button', 'data-esds-action': 'background.category-manager' } })
       .addEventListener('click', () => this.openCategoryManager('backgrounds'));
-    const bulkToggle = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: this.bulkBackgroundMode ? '✕ Выйти из выделения' : '☑ Выделение фонов', attr: { type: 'button' } });
+    const bulkToggle = toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: this.bulkBackgroundMode ? '✕ Выйти из выделения' : '☑ Выделение фонов', attr: { type: 'button', 'data-esds-action': 'background.bulk.toggle' } });
     bulkToggle.addEventListener('click', () => { this.bulkBackgroundMode = !this.bulkBackgroundMode; this.bulkBackgroundSelection.clear(); this.render(); });
     const search = parent.createEl('input', { cls: 'esds-text-input esds-bg-search', attr: { type: 'search', placeholder: 'Поиск по всем фонам…' } });
     search.value = this.searchText || '';
@@ -4612,8 +4612,8 @@ class DesignStudioModal extends Modal {
           head.createEl('p', { text: options.description || 'Выберите существующую категорию или создайте новую.' });
           if (options.summary) root.createEl('p', { cls: 'esds-category-picker-summary', text: options.summary });
           const modeWrap = root.createDiv({ cls: 'esds-category-picker-mode' });
-          const existingBtn = modeWrap.createEl('button', { cls: 'esds-button ' + (this.mode === 'existing' ? 'esds-primary' : 'esds-btn-quiet'), text: 'Существующая категория', attr: { type: 'button' } });
-          const newBtn = modeWrap.createEl('button', { cls: 'esds-button ' + (this.mode === 'new' ? 'esds-primary' : 'esds-btn-quiet'), text: 'Новая категория', attr: { type: 'button' } });
+          const existingBtn = modeWrap.createEl('button', { cls: 'esds-button ' + (this.mode === 'existing' ? 'esds-primary' : 'esds-btn-quiet'), text: 'Существующая категория', attr: { type: 'button', 'data-esds-action': 'chooser.mode.existing' } });
+          const newBtn = modeWrap.createEl('button', { cls: 'esds-button ' + (this.mode === 'new' ? 'esds-primary' : 'esds-btn-quiet'), text: 'Новая категория', attr: { type: 'button', 'data-esds-action': 'chooser.mode.new' } });
           existingBtn.addEventListener('click', () => { this.mode = 'existing'; this.renderPicker(); });
           newBtn.addEventListener('click', () => { this.mode = 'new'; this.renderPicker(); });
           const field = root.createDiv({ cls: 'esds-category-picker-field' });
@@ -4963,8 +4963,8 @@ class DesignStudioModal extends Modal {
               const select = this.contentEl.createEl('select');
               [['skip','Пропустить совпадения'],['rename','Импортировать как копии (переименовать)'],['replace','Заменить существующие']].forEach(([value,label])=>select.createEl('option',{text:label,attr:{value}}));
               const buttons=this.contentEl.createDiv();
-              buttons.createEl('button',{text:'Назад',attr:{type:'button'}}).addEventListener('click',()=>this.finish(null));
-              buttons.createEl('button',{text:'Далее',attr:{type:'button'}}).addEventListener('click',()=>this.finish(select.value));
+              buttons.createEl('button',{text:'Назад',attr:{type:'button','data-esds-action':'wizard.back'}}).addEventListener('click',()=>this.finish(null));
+              buttons.createEl('button',{text:'Далее',attr:{type:'button','data-esds-action':'wizard.next'}}).addEventListener('click',()=>this.finish(select.value));
             }
             onClose(){if(!done){done=true;resolve(null);}}
           }(this.app);
@@ -5319,9 +5319,9 @@ class DesignStudioModal extends Modal {
           const toolbar = root.createDiv({ cls: 'esds-zip-export-toolbar' });
           const count = toolbar.createEl('span', { cls: 'esds-zip-export-count' });
           const updateCount = () => { count.textContent = 'Выбрано: ' + selected.size + ' из ' + scopedItems.length; };
-          toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } })
+          toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button', 'data-esds-action': 'export.select-all' } })
             .addEventListener('click', () => { scopedItems.forEach(item => selected.add(item.id)); this.renderPicker(); });
-          toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } })
+          toolbar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button', 'data-esds-action': 'export.clear' } })
             .addEventListener('click', () => { selected.clear(); this.renderPicker(); });
           updateCount();
           const list = root.createDiv({ cls: 'esds-zip-export-list' });
@@ -5346,7 +5346,7 @@ class DesignStudioModal extends Modal {
           const actions = root.createDiv({ cls: 'esds-zip-export-actions' });
           actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Отмена', attr: { type: 'button', 'data-esds-action': 'modal.cancel' } })
             .addEventListener('click', () => this.finish(null));
-          const exportBtn = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Экспортировать выбранные', attr: { type: 'button' } });
+          const exportBtn = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Экспортировать выбранные', attr: { type: 'button', 'data-esds-action': 'export.selected' } });
           exportBtn.disabled = selected.size === 0;
           exportBtn.addEventListener('click', () => this.finish([...selected]));
         }
@@ -6364,7 +6364,7 @@ class NoteBlockStyleModal extends Modal {
     const root = this.contentEl;
     root.empty();
     const header = root.createDiv({ cls: 'esds-header esds-builder-header' });
-    const back = header.createEl('button', { cls: 'esds-button esds-btn-quiet esds-back-button esds-builder-back-button', text: '‹ Назад', attr: { type: 'button' } });
+    const back = header.createEl('button', { cls: 'esds-button esds-btn-quiet esds-back-button esds-builder-back-button', text: '‹ Назад', attr: { type: 'button', 'data-esds-action': 'note-style.back' } });
     back.addEventListener('click', () => this.close());
     const heading = header.createDiv({ cls: 'esds-heading-wrap' });
     heading.createEl('h2', { text: 'Настройки для этой заметки' });
@@ -6376,11 +6376,11 @@ class NoteBlockStyleModal extends Modal {
     info.createEl('p', { text: 'Все изменения сохраняются внутри этой заметки. Общая библиотека, data.json и другие заметки не изменяются.' });
 
     const themeToggle = body.createDiv({ cls: 'esds-theme-toggle' });
-    const lightBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'light' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Светлая тема', attr: { type: 'button' } });
-    const darkBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'dark' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Тёмная тема', attr: { type: 'button' } });
+    const lightBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'light' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Светлая тема', attr: { type: 'button', 'data-esds-action': 'note-style.theme.light' } });
+    const darkBtn = themeToggle.createEl('button', { cls: `esds-button ${this.themeMode === 'dark' ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Тёмная тема', attr: { type: 'button', 'data-esds-action': 'note-style.theme.dark' } });
     lightBtn.addEventListener('click', () => { this.themeMode = 'light'; this.renderSafely(); });
     darkBtn.addEventListener('click', () => { this.themeMode = 'dark'; this.renderSafely(); });
-    const copyBtn = themeToggle.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Копировать в другую тему', attr: { type: 'button' } });
+    const copyBtn = themeToggle.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Копировать в другую тему', attr: { type: 'button', 'data-esds-action': 'note-style.copy-theme' } });
     copyBtn.addEventListener('click', () => {
       const from = this.themeMode;
       const to = from === 'light' ? 'dark' : 'light';
@@ -6420,14 +6420,14 @@ class NoteBlockStyleModal extends Modal {
 
     body.createEl('label', { text: 'Для каких блоков менять параметры' });
     const targets = body.createDiv({ cls: 'esds-callout-target-row' });
-    const allBtn = targets.createEl('button', { cls: `esds-button ${!this.activeCallout ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Всем', attr: { type: 'button' } });
+    const allBtn = targets.createEl('button', { cls: `esds-button ${!this.activeCallout ? 'esds-primary' : 'esds-btn-quiet'}`, text: 'Всем', attr: { type: 'button', 'data-esds-action': 'note-style.apply-to-all-callouts' } });
     allBtn.addEventListener('click', () => { this.activeCallout = null; this.renderSafely(); });
     CALLOUTS.forEach(([key, label]) => {
       const button = targets.createEl('button', { cls: `esds-button ${this.activeCallout === key ? 'esds-primary' : 'esds-btn-quiet'}`, text: label, attr: { type: 'button' } });
       button.addEventListener('click', () => { this.activeCallout = key; this.renderSafely(); });
     });
     if (this.activeCallout) {
-      const copyAll = body.createEl('button', { cls: 'esds-button esds-btn-quiet esds-note-style-copy-all', text: 'Применить параметры этого блока ко всем', attr: { type: 'button' } });
+      const copyAll = body.createEl('button', { cls: 'esds-button esds-btn-quiet esds-note-style-copy-all', text: 'Применить параметры этого блока ко всем', attr: { type: 'button', 'data-esds-action': 'note-style.propagate-callout' } });
       copyAll.addEventListener('click', () => {
         const source = this.activeCallout;
         CALLOUT_KEYS.forEach(type => {
@@ -6450,7 +6450,7 @@ class NoteBlockStyleModal extends Modal {
       const frameSection = body.createDiv({ cls: 'esds-note-style-frame-section' });
       const frameHeading = frameSection.createDiv({ cls: 'esds-note-style-frame-heading' });
       frameHeading.createEl('label', { text: 'Вид обрамления' });
-      const resetFrame = frameHeading.createEl('button', { cls: 'esds-button esds-btn-quiet esds-note-style-reset-frame', text: 'Сбросить', attr: { type: 'button', title: 'Вернуть рамку, заданную палитрой' } });
+      const resetFrame = frameHeading.createEl('button', { cls: 'esds-button esds-btn-quiet esds-note-style-reset-frame', text: 'Сбросить', attr: { type: 'button', title: 'Вернуть рамку, заданную палитрой', 'data-esds-action': 'note-style.reset-frame' } });
       const frameGrid = frameSection.createDiv({ cls: 'esds-frame-presets' });
       const selectedId = getNoteStyleFramePresetId(this.getCurrentBorder());
       NOTE_STYLE_FRAME_PRESET_LABELS.forEach(([id, label]) => {
@@ -6515,7 +6515,7 @@ class NoteBlockStyleModal extends Modal {
     this.updatePreview(preview);
 
     const actions = root.createDiv({ cls: 'esds-preview-actions esds-note-style-actions' });
-    const reset = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Сбросить локальные настройки', attr: { type: 'button' } });
+    const reset = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Сбросить локальные настройки', attr: { type: 'button', 'data-esds-action': 'note-style.reset-local' } });
     reset.addEventListener('click', () => {
       if (this.activeCallout) {
         delete this.draft.calloutOverrides[this.activeCallout];
