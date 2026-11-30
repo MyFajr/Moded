@@ -2614,27 +2614,95 @@ class DesignStudioModal extends Modal {
       modal.open();
     });
   }
-  openItemMenu(anchorEl, actions) {
+  /**
+   * Shared popover menu helper.
+   * - Only one menu at a time
+   * - Removes previous DOM + document listeners + Escape handler
+   * - Positions using measured size and available viewport space
+   * - Closes on outside pointerdown, Escape, item select
+   * - Does not leave orphaned listeners after item click
+   */
+  dismissOpenMenu() {
+    if (this._esdsMenuCleanup) {
+      try { this._esdsMenuCleanup(); } catch (_) { /* ignore */ }
+      this._esdsMenuCleanup = null;
+    }
     const existing = document.querySelector('.esds-style-menu-popover');
     if (existing) existing.remove();
-    const pop = document.body.createDiv({ cls: 'esds-style-menu-popover' });
-    const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { bottom: 8, left: 8 };
-    pop.style.position = 'fixed';
-    pop.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 180)}px`;
-    pop.style.left = `${Math.max(8, Math.min(rect.left - 60, window.innerWidth - 190))}px`;
-    pop.style.zIndex = '10000';
+  }
+  openItemMenu(anchorEl, actions) {
+    this.dismissOpenMenu();
+    const pop = document.body.createDiv({ cls: 'esds-style-menu-popover', attr: { role: 'menu' } });
+    const rect = anchorEl && anchorEl.getBoundingClientRect ? anchorEl.getBoundingClientRect() : { top: 8, bottom: 8, left: 8, right: 8, width: 0, height: 0 };
+
     actions.forEach(entry => {
       const [text, cls, fn] = entry;
-      const btn = pop.createEl('button', { cls: `esds-menu-item ${cls || ''}`, text, attr: { type: 'button' } });
-      btn.addEventListener('click', () => { pop.remove(); fn(); });
+      const btn = pop.createEl('button', {
+        cls: `esds-menu-item ${cls || ''}`,
+        text,
+        attr: { type: 'button', role: 'menuitem' }
+      });
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this.dismissOpenMenu();
+        try { fn(); } catch (err) { console.error(err); new Notice('Действие меню завершилось с ошибкой.'); }
+      });
     });
-    const close = (ev) => {
-      if (!pop.contains(ev.target) && ev.target !== anchorEl) {
-        pop.remove();
-        document.removeEventListener('pointerdown', close, true);
+
+    pop.style.position = 'fixed';
+    pop.style.zIndex = '10000';
+    pop.style.visibility = 'hidden';
+    const menuW = Math.max(pop.offsetWidth || 180, 160);
+    const menuH = Math.max(pop.offsetHeight || 120, 40);
+    const gap = 4;
+    const pad = 8;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let top = rect.bottom + gap;
+    let left = rect.left;
+    if (top + menuH > vh - pad && rect.top - gap - menuH >= pad) {
+      top = rect.top - gap - menuH;
+    }
+    if (top + menuH > vh - pad) {
+      const available = Math.max(80, vh - pad - top);
+      pop.style.maxHeight = `${available}px`;
+      pop.style.overflowY = 'auto';
+    }
+    if (top < pad) top = pad;
+    if (left + menuW > vw - pad) left = Math.max(pad, vw - pad - menuW);
+    if (left < pad) left = pad;
+    pop.style.top = `${Math.round(top)}px`;
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.visibility = 'visible';
+
+    const onPointerDown = (ev) => {
+      if (!pop.isConnected) { cleanup(); return; }
+      if (pop.contains(ev.target) || (anchorEl && (ev.target === anchorEl || (anchorEl.contains && anchorEl.contains(ev.target))))) {
+        return;
+      }
+      cleanup();
+    };
+    const onKeyDown = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        cleanup();
+        if (anchorEl && typeof anchorEl.focus === 'function') {
+          try { anchorEl.focus(); } catch (_) { /* ignore */ }
+        }
       }
     };
-    setTimeout(() => document.addEventListener('pointerdown', close, true), 0);
+    const cleanup = () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (pop.isConnected) pop.remove();
+      if (this._esdsMenuCleanup === cleanup) this._esdsMenuCleanup = null;
+    };
+    this._esdsMenuCleanup = cleanup;
+    setTimeout(() => {
+      document.addEventListener('pointerdown', onPointerDown, true);
+      document.addEventListener('keydown', onKeyDown, true);
+    }, 0);
   }
   openCategoryMenu(categoryKind, categoryId, anchorEl) {
     const category = this.getCategoryById(categoryKind, categoryId);
@@ -2714,6 +2782,7 @@ class DesignStudioModal extends Modal {
     if (this.plugin.activeStudioModal === this) this.plugin.activeStudioModal = null;
     if (this._catalogSearchTimer) window.clearTimeout(this._catalogSearchTimer);
     this._catalogSearchTimer = null;
+    if (typeof this.dismissOpenMenu === 'function') this.dismissOpenMenu();
     this.contentEl.empty();
   }
   section(root, id, title, subtitle, icon, builder = null) {
@@ -2952,13 +3021,13 @@ class DesignStudioModal extends Modal {
     const actions = parent.createDiv({ cls: 'esds-profile-tools' });
     const copyAll = actions.createEl('button', { cls: 'esds-button esds-btn-violet', text: 'Скопировать универсальную инструкцию ИИ', attr: { type: 'button' } });
     copyAll.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(buildUniversalAiInstruction()); new Notice('Универсальная инструкция ESDS скопирована.'); }
-      catch (error) { console.error(error); new Notice('Не удалось скопировать инструкцию.'); }
+      if (await esdsCopyToClipboard(buildUniversalAiInstruction())) new Notice('Универсальная инструкция ESDS скопирована.');
+      else new Notice('Не удалось скопировать. Сохраните текст вручную или экспортируйте файл.');
     });
     const copyClasses = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Скопировать короткие классы', attr: { type: 'button' } });
     copyClasses.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(SHORT_SEMANTIC_CLASSES.map(([code]) => code).join('\n')); new Notice('Список коротких классов скопирован.'); }
-      catch (error) { console.error(error); new Notice('Не удалось скопировать список.'); }
+      if (await esdsCopyToClipboard(SHORT_SEMANTIC_CLASSES.map(([code]) => code).join('\n'))) new Notice('Список коротких классов скопирован.');
+      else new Notice('Не удалось скопировать. Сохраните текст вручную.');
     });
   }
 
@@ -2969,8 +3038,8 @@ class DesignStudioModal extends Modal {
     summary.createEl('p', { text: 'Markdown для структуры; короткие st-xx классы для смысловых фрагментов; стандартные Callout только для действительно важных блоков. Акценты, таблицы, фон и блоки оформляются активной палитрой.' });
     const copy = parent.createEl('button', { cls: 'esds-button esds-btn-violet', text: '⧉ Скопировать инструкцию для ИИ', attr: { type: 'button' } });
     copy.addEventListener('click', async () => {
-      try { await navigator.clipboard.writeText(buildUniversalAiInstruction()); new Notice('Универсальная инструкция для ИИ скопирована.'); }
-      catch (error) { console.error(error); new Notice('Не удалось скопировать инструкцию.'); }
+      if (await esdsCopyToClipboard(buildUniversalAiInstruction())) new Notice('Универсальная инструкция для ИИ скопирована.');
+      else new Notice('Не удалось скопировать. Сохраните текст вручную или экспортируйте файл.');
     });
     const preview = parent.createDiv({ cls: 'esds-semantic-preview esds-preview esds-note' });
     this.setPreviewTheme(preview, this.selectedPalette, this.selectedBackground, this.selectedBlocks);
@@ -4181,72 +4250,50 @@ class DesignStudioModal extends Modal {
   }
 
   openBlockStyleMenu(block, anchorEl) {
-    const existing = document.querySelector('.esds-style-menu-popover');
-    if (existing) existing.remove();
-
-    const pop = document.body.createDiv({ cls: 'esds-style-menu-popover' });
-    const rect = anchorEl.getBoundingClientRect();
-    pop.style.position = 'fixed';
-    pop.style.top = `${Math.min(rect.bottom + 4, window.innerHeight - 180)}px`;
-    pop.style.left = `${Math.max(8, Math.min(rect.left - 60, window.innerWidth - 190))}px`;
-    pop.style.zIndex = '10000';
-
-    const addItem = (text, cls, fn) => {
-      const btn = pop.createEl('button', { cls: `esds-menu-item ${cls || ''}`, text, attr: { type: 'button' } });
-      btn.addEventListener('click', () => { pop.remove(); fn(); });
-    };
-
-    addItem('⧉ Дублировать', '', async () => {
-      const existingStyles = this.plugin.userData.blockStyles || [];
-      const copyName = esdsUniqueName(String(block.name || 'Стиль') + ' (копия)', this.allBlockStyles().map(item => item.name), 120);
-      const copy = normalizeBlockStyle({
-        ...clone(block),
-        id: esdsUniqueId('user-blocks-' + slugify(copyName), this.allBlockStyles().map(item => item.id)),
-        name: copyName,
-        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-        source: 'user',
-        order: (block.order || 50) + 1
-      });
-      const saved = await this.plugin.mutateLibrary('Дублирование стиля блоков', data => {
-        if (!(data.blockStyles || []).some(item => item.id === block.id)) throw new Error('Исходный стиль уже отсутствует.');
-        data.blockStyles.push(clone(copy));
-      }, { render: false });
-      if (!saved) return;
-      this.plugin.refreshGeneratedStyles();
-      this.render();
-      new Notice('Создана копия «' + copy.name + '».');
-    });
-
-    addItem('⇩ Экспорт', '', async () => {
-      const prev = this.selectedBlocks;
-      this.selectedBlocks = block;
-      await this.exportItem('blockStyle');
-      this.selectedBlocks = prev;
-    });
-    addItem('✕ Удалить', 'esds-menu-danger', async () => {
-      if (!confirm('Удалить стиль «' + block.name + '»?')) return;
-      const saved = await this.plugin.mutateLibrary('Удаление стиля блоков', data => {
-        data.blockStyles = (data.blockStyles || []).filter(item => item.id !== block.id);
-        data.favoriteItems = (data.favoriteItems || []).filter(item => !(item.kind === 'blockStyle' && item.id === block.id));
-        data.favorites = (data.favorites || []).filter(item => item.id !== block.id);
-        data.recent = (data.recent || []).filter(item => item.id !== block.id);
-        if (data.activeBlockStyleId === block.id) data.activeBlockStyleId = BUILTIN_BLOCK_STYLES[0].id;
-      }, { render: false });
-      if (!saved) return;
-      if (this.selectedBlocks && this.selectedBlocks.id === block.id) this.selectedBlocks = BUILTIN_BLOCK_STYLES[0];
-      this.plugin.refreshGeneratedStyles();
-      this.render();
-      new Notice('Стиль удалён.');
-    });
-
-
-    const close = (ev) => {
-      if (!pop.contains(ev.target) && ev.target !== anchorEl) {
-        pop.remove();
-        document.removeEventListener('pointerdown', close, true);
-      }
-    };
-    setTimeout(() => document.addEventListener('pointerdown', close, true), 0);
+    const actions = [
+      ['⧉ Дублировать', '', async () => {
+        const existingStyles = this.plugin.userData.blockStyles || [];
+        const copyName = esdsUniqueName(String(block.name || 'Стиль') + ' (копия)', this.allBlockStyles().map(item => item.name), 120);
+        const copy = normalizeBlockStyle({
+          ...clone(block),
+          id: esdsUniqueId('user-blocks-' + slugify(copyName), this.allBlockStyles().map(item => item.id)),
+          name: copyName,
+          createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+          source: 'user',
+          order: (block.order || 50) + 1
+        });
+        const saved = await this.plugin.mutateLibrary('Дублирование стиля блоков', data => {
+          if (!(data.blockStyles || []).some(item => item.id === block.id)) throw new Error('Исходный стиль уже отсутствует.');
+          data.blockStyles.push(clone(copy));
+        }, { render: false });
+        if (!saved) return;
+        this.plugin.refreshGeneratedStyles();
+        this.render();
+        new Notice('Создана копия «' + copy.name + '».');
+      }],
+      ['⇩ Экспорт', '', async () => {
+        const prev = this.selectedBlocks;
+        this.selectedBlocks = block;
+        await this.exportItem('blockStyle');
+        this.selectedBlocks = prev;
+      }],
+      ['✕ Удалить', 'esds-menu-danger', async () => {
+        if (!confirm('Удалить стиль «' + block.name + '»?')) return;
+        const saved = await this.plugin.mutateLibrary('Удаление стиля блоков', data => {
+          data.blockStyles = (data.blockStyles || []).filter(item => item.id !== block.id);
+          data.favoriteItems = (data.favoriteItems || []).filter(item => !(item.kind === 'blockStyle' && item.id === block.id));
+          data.favorites = (data.favorites || []).filter(item => item.id !== block.id);
+          data.recent = (data.recent || []).filter(item => item.id !== block.id);
+          if (data.activeBlockStyleId === block.id) data.activeBlockStyleId = BUILTIN_BLOCK_STYLES[0].id;
+        }, { render: false });
+        if (!saved) return;
+        if (this.selectedBlocks && this.selectedBlocks.id === block.id) this.selectedBlocks = BUILTIN_BLOCK_STYLES[0];
+        this.plugin.refreshGeneratedStyles();
+        this.render();
+        new Notice('Стиль удалён.');
+      }]
+    ];
+    this.openItemMenu(anchorEl, actions);
   }
 
   openCategoryManager(kind) {
@@ -4458,13 +4505,13 @@ class DesignStudioModal extends Modal {
   }
   async copyClassNames() {
     const text = this.getSelectedClasses().join(' ');
-    try { await navigator.clipboard.writeText(text); new Notice('CSS-классы скопированы.'); }
-    catch (error) { console.error(error); new Notice('Не удалось открыть буфер обмена. Используй «Применить».'); }
+    if (await esdsCopyToClipboard(text)) new Notice('CSS-классы скопированы.');
+    else new Notice('Не удалось скопировать CSS-классы.');
   }
   async copyProperties() {
     const text = `cssclasses:\n${this.getSelectedClasses().map(item => `  - ${item}`).join('\n')}`;
-    try { await navigator.clipboard.writeText(text); new Notice('Блок свойств скопирован.'); }
-    catch (error) { console.error(error); new Notice('Не удалось открыть буфер обмена. Используй «Применить».'); }
+    if (await esdsCopyToClipboard(text)) new Notice('Блок свойств скопирован.');
+    else new Notice('Не удалось скопировать блок свойств.');
   }
   async removeDesign() {
     // A single vault.process call updates Properties and the Markdown body
@@ -5233,7 +5280,7 @@ class DesignStudioModal extends Modal {
               }
 
               actions.createEl('button',{text:'Закрыть',attr:{type:'button'}}).addEventListener('click',()=>this.close());
-              actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button'}}).addEventListener('click',()=>navigator.clipboard?.writeText(JSON.stringify(report,null,2)));
+              actions.createEl('button',{text:'Копировать отчёт',attr:{type:'button','data-esds-action':'zip.report.copy'}}).addEventListener('click',async()=>{const ok=await esdsCopyToClipboard(JSON.stringify(report,null,2));new Notice(ok?'Отчёт скопирован.':'Не удалось скопировать отчёт. Сохраните его файлом.');});
             };
             renderReport();
           }
@@ -6526,6 +6573,40 @@ class NoteBlockStyleModal extends Modal {
         apply.disabled = false;
       }
     });
+  }
+}
+
+
+/**
+ * Clipboard helper with fallback. Returns true only after a successful copy.
+ * Never shows success Notice itself — caller decides messaging.
+ */
+async function esdsCopyToClipboard(text) {
+  const value = text == null ? '' : String(text);
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch (err) {
+      // fall through to execCommand fallback
+    }
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = value;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand && document.execCommand('copy');
+    document.body.removeChild(ta);
+    return !!ok;
+  } catch (err) {
+    return false;
   }
 }
 

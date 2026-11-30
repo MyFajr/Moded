@@ -469,3 +469,44 @@ test('ZIP64 markers are rejected before multi-volume entry-count mismatch', () =
   assert.notEqual(multi, -1);
   assert.ok(zip64 < multi);
 });
+
+test('openItemMenu cleans up listeners and supports Escape; openBlockStyleMenu reuses shared helper', () => {
+  assert.match(mainSource, /dismissOpenMenu\s*\(/);
+  assert.match(mainSource, /_esdsMenuCleanup/);
+  assert.match(mainSource, /document\.removeEventListener\('pointerdown'/);
+  assert.match(mainSource, /document\.removeEventListener\('keydown'/);
+  assert.match(mainSource, /ev\.key === 'Escape'/);
+  // openBlockStyleMenu must delegate to openItemMenu (no second independent listener path)
+  const start = mainSource.indexOf('openBlockStyleMenu(block, anchorEl)');
+  assert.notEqual(start, -1);
+  const section = mainSource.slice(start, start + 2500);
+  assert.match(section, /this\.openItemMenu\(anchorEl, actions\)/);
+  assert.doesNotMatch(section, /document\.addEventListener\('pointerdown'/);
+});
+
+test('clipboard uses shared esdsCopyToClipboard helper with success-only feedback', () => {
+  assert.match(mainSource, /async function esdsCopyToClipboard\(text\)/);
+  assert.match(mainSource, /document\.execCommand && document\.execCommand\('copy'\)/);
+  // ZIP report must use the helper, not bare navigator.clipboard?.writeText
+  assert.match(mainSource, /data-esds-action':'zip\.report\.copy'/);
+  assert.match(mainSource, /await esdsCopyToClipboard\(JSON\.stringify\(report/);
+  assert.doesNotMatch(mainSource, /navigator\.clipboard\?\.writeText/);
+  // Call sites should not claim success before the helper returns true
+  assert.match(mainSource, /if \(await esdsCopyToClipboard/);
+});
+
+test('CategoryManagerModal order arrows are scoped to siblings by parentId', () => {
+  assert.match(mainSource, /siblingsByParent/);
+  assert.match(mainSource, /data-esds-action': 'category\.row\.move-up'/);
+  assert.match(mainSource, /data-esds-action': 'category\.row\.move-down'/);
+  // Must not use global list[index-1] without sibling grouping
+  assert.doesNotMatch(mainSource, /siblingId = list\[index - 1\]\.id/);
+  assert.doesNotMatch(mainSource, /siblingId = list\[index \+ 1\]\.id/);
+});
+
+test('studio modal dismisses open menu on close', () => {
+  const start = mainSource.indexOf('onClose() {\n    if (this.plugin.activeStudioModal === this)');
+  assert.notEqual(start, -1);
+  const section = mainSource.slice(start, start + 400);
+  assert.match(section, /dismissOpenMenu/);
+});
