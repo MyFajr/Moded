@@ -3502,7 +3502,7 @@ class DesignStudioModal extends Modal {
   renderLibraryCatalog(parent) {
     const tabs = parent.createDiv({ cls: 'esds-library-catalog-tabs' });
     [['palette', 'Палитры'], ['background', 'Фоны'], ['blockStyle', 'Стили блоков']].forEach(([kind, label]) => {
-      const button = tabs.createEl('button', { cls: 'esds-button ' + (this.libraryKind === kind ? 'esds-primary' : 'esds-btn-quiet'), text: label, attr: { type: 'button', 'aria-pressed': this.libraryKind === kind ? 'true' : 'false' } });
+      const button = tabs.createEl('button', { cls: 'esds-button ' + (this.libraryKind === kind ? 'esds-primary' : 'esds-btn-quiet'), text: label, attr: { type: 'button', 'aria-pressed': this.libraryKind === kind ? 'true' : 'false', 'data-esds-action': 'library.tab.' + (kind === 'blockStyle' ? 'block-styles' : kind === 'background' ? 'backgrounds' : 'palettes') } });
       button.addEventListener('click', () => {
         this.libraryKind = kind; this.libraryCategoryId = null; this.libraryCategory = null;
         this.librarySearchText = ''; this.bulkMode = false; this.bulkSelection.clear(); this._focusLibraryTab = true; this.render();
@@ -3534,7 +3534,7 @@ class DesignStudioModal extends Modal {
     const bulkToggle = controls.createEl('button', {
       cls: 'esds-button esds-btn-quiet' + (this.bulkMode ? ' is-active' : ''),
       text: this.bulkMode ? '✕ Выйти из выделения' : '☑ Выделение',
-      attr: { type: 'button', 'aria-pressed': this.bulkMode ? 'true' : 'false', title: 'Массовые операции с элементами этого типа' }
+      attr: { type: 'button', 'aria-pressed': this.bulkMode ? 'true' : 'false', title: 'Массовые операции с элементами этого типа', 'data-esds-action': 'library.bulk.toggle' }
     });
     bulkToggle.addEventListener('click', () => { this.bulkMode = !this.bulkMode; this.bulkSelection.clear(); this.render(); });
     const search = controls.createEl('input', { cls: 'esds-text-input', attr: { type: 'search', placeholder: 'Поиск по всей коллекции…' } });

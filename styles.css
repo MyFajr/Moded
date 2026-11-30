@@ -37,7 +37,7 @@
 .esds-swatch { width:19px; height:19px; border-radius:50%; border:1px solid rgba(0,0,0,.12); }
 .esds-empty { color:var(--text-muted); font-size:.78rem; margin:6px 0; }
 .esds-inline-actions, .esds-library-actions { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; }
-.esds-button { min-height:40px; padding:8px 12px; border-radius:9px; border:1px solid var(--background-modifier-border); background:var(--background-secondary); color:var(--text-normal); font-size:.8rem; }
+.esds-button { min-height:44px; padding:8px 12px; border-radius:9px; border:1px solid var(--background-modifier-border); background:var(--background-secondary); color:var(--text-normal); font-size:.8rem; }
 .esds-button.esds-primary { background:var(--interactive-accent); color:var(--text-on-accent); border-color:var(--interactive-accent); }
 .esds-button.esds-danger { color:var(--text-error); }
 .esds-bg-search { margin:0 0 8px; }
