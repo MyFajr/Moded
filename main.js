@@ -1,6 +1,5 @@
 const { Plugin, Modal, Notice, parseYaml } = require('obsidian');
-const LibraryModel = (() => {
-function clone(value) {
+const LibraryModel = (() => {function clone(value) {
   return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
@@ -193,7 +192,11 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
           : (typeof node.createdAt === 'string' && node.createdAt ? node.createdAt : new Date().toISOString()) });
     });
     const defaults = Array.isArray(defaultCategories[kind]) ? defaultCategories[kind] : [];
+    // Tombstones: defaults the user explicitly deleted must not be resurrected by
+    // repeated migrations/normalization (data.deletedDefaults[kind] holds their ids).
+    const deletedDefaults = data.deletedDefaults && typeof data.deletedDefaults === 'object' && Array.isArray(data.deletedDefaults[kind]) ? data.deletedDefaults[kind].map(String) : [];
     for (const def of defaults) {
+      if (deletedDefaults.includes(String(def.id))) continue;
       const exactDefault = normalized.some(node => node.id === def.id && node.name === def.name && !node.parentId);
       const sameNamedRoot = normalized.some(node => node.name.toLocaleLowerCase() === String(def.name).toLocaleLowerCase() && !node.parentId);
       if (exactDefault || sameNamedRoot) continue;
@@ -332,7 +335,6 @@ function renameCategory(data, kind, id, requestedName) {
   const list = categoryArray(data, kind);
   const node = list.find(item => item.id === id);
   if (!node) throw new Error('Категория не найдена.');
-  if (node.protected) throw new Error('Стандартная категория защищена от переименования.');
   const name = String(requestedName || '').trim();
   if (!name) throw new Error('Название категории не может быть пустым.');
   const siblingNames = list.filter(item => item.id !== id && (item.parentId || '') === (node.parentId || '')).map(item => item.name);
@@ -357,7 +359,6 @@ function moveCategory(data, kind, id, newParentId = '') {
   const list = categoryArray(data, kind);
   const node = list.find(item => item.id === id);
   if (!node) throw new Error('Категория не найдена.');
-  if (node.protected) throw new Error('Стандартная категория защищена от перемещения.');
   if (newParentId && !list.some(item => item.id === newParentId)) throw new Error('Целевая родительская категория не найдена.');
   if (newParentId && descendantIds(data, kind, id).has(newParentId)) throw new Error('Нельзя переместить категорию внутрь собственного поддерева.');
   const sibling = list.find(item => item.id !== id && (item.parentId || '') === (newParentId || '')
@@ -377,7 +378,6 @@ function deleteCategory(data, kind, id, options = {}) {
   const list = categoryArray(data, kind);
   const node = list.find(item => item.id === id);
   if (!node) throw new Error('Категория не найдена.');
-  if (node.protected) throw new Error('Стандартная категория защищена и не удаляется.');
   const itemKey = itemKeyFor(kind);
   const field = displayFieldFor(kind);
   const subtree = descendantIds(data, kind, id);
@@ -447,8 +447,7 @@ return {
   clone, pathOf, descendantIds, categoryCounts, validateLibraryV4,
   migrateLibraryToV4, createCategory, renameCategory, moveCategory, deleteCategory, swapCategoryOrder,
   suggestUniqueName, fallbackNameFor, itemKeyFor, displayFieldFor, makeFallback
-};
-})();
+};})();
 
 
 const PALETTES = [
@@ -948,7 +947,10 @@ function ensureLibraryShape(data) {
     if (!Array.isArray(lib.categories[kind])) lib.categories[kind] = [];
     const list = lib.categories[kind];
     const seenIds = new Set(list.map(item => item && item.id).filter(Boolean));
+    const deletedDefaultIds = new Set(Array.isArray(lib.deletedDefaults && lib.deletedDefaults[kind]) ? lib.deletedDefaults[kind].map(String) : []);
     (DEFAULT_CATEGORIES[kind] || []).forEach(defaultCategory => {
+      // A default the user deliberately deleted stays deleted (tombstone).
+      if (deletedDefaultIds.has(String(defaultCategory.id))) return;
       const hasDefault = list.some(item => item && (
         (item.id === defaultCategory.id && item.name === defaultCategory.name) ||
         (String(item.name || '').toLocaleLowerCase() === String(defaultCategory.name).toLocaleLowerCase() && !(item.parentId || ''))
@@ -1008,6 +1010,43 @@ function ensureLibraryShape(data) {
   return lib;
 }
 
+
+// Tombstones for built-in default categories the user deleted: keep them from
+// being resurrected by ensureLibraryShape / migrateLibraryToV4 on the next reload.
+function esdsRecordDeletedDefaults(data, kind, removedCategoryIds) {
+  if (!Array.isArray(removedCategoryIds) || !removedCategoryIds.length) return;
+  const defaults = DEFAULT_CATEGORIES[kind] || [];
+  const matched = defaults.filter(def => removedCategoryIds.some(id => String(id) === def.id));
+  if (!matched.length) return;
+  if (!data.deletedDefaults || typeof data.deletedDefaults !== 'object') data.deletedDefaults = {};
+  if (!Array.isArray(data.deletedDefaults[kind])) data.deletedDefaults[kind] = [];
+  const tombstones = data.deletedDefaults[kind];
+  matched.forEach(def => { if (!tombstones.includes(def.id)) tombstones.push(def.id); });
+}
+
+// Deepest shared ancestor of the given category ids ('' when they span several roots).
+function esdsCommonAncestorId(categories, ids) {
+  const valid = (ids || []).map(String).filter(id => categories.some(category => category.id === id));
+  if (!valid.length) return '';
+  if (valid.length === 1) return valid[0];
+  const chains = valid.map(id => {
+    const chain = [];
+    let node = categories.find(category => category.id === id);
+    const seen = new Set();
+    while (node && !seen.has(node.id)) { seen.add(node.id); chain.unshift(node.id); const parentId = node.parentId; node = parentId ? categories.find(category => category.id === parentId) : null; }
+    return chain;
+  });
+  let prefixChain = chains[0];
+  for (const chain of chains.slice(1)) {
+    const next = [];
+    for (let i = 0; i < Math.min(prefixChain.length, chain.length); i++) {
+      if (prefixChain[i] !== chain[i]) break;
+      next.push(prefixChain[i]);
+    }
+    prefixChain = next;
+  }
+  return prefixChain[prefixChain.length - 1] || '';
+}
 
 function normalizeClasses(value) {
   if (Array.isArray(value)) return value.map(String).filter(Boolean);
@@ -2232,9 +2271,7 @@ class CategoryManagerModal extends Modal {
     const bulkDelete = async (withItems) => {
       const requestedIds = [...this.selectedCategoryIds].filter(id => list.some(cat => cat.id === id));
       if (!requestedIds.length) { new Notice('Сначала выберите категории.'); return; }
-      const protectedIds = requestedIds.filter(id => list.find(cat => cat.id === id)?.protected === true);
-      const ids = requestedIds.filter(id => !protectedIds.includes(id));
-      if (!ids.length) { new Notice('Выбранные категории защищены и не удаляются.'); return; }
+      const ids = requestedIds;
       const selected = new Set(ids);
       const roots = list.filter(cat => selected.has(cat.id) && !list.some(parent => selected.has(parent.id) && studio.categoryDescendantIds(this.kind, parent.id).has(cat.id)));
       const itemCount = [...new Set(roots.flatMap(cat => [...studio.categoryDescendantIds(this.kind, cat.id)]))].reduce((sum, id) => {
@@ -2250,8 +2287,9 @@ class CategoryManagerModal extends Modal {
       const ok = await studio.plugin.mutateLibrary('Массовое удаление категорий', data => {
         for (const id of orderedIds) {
           const existing = (data.categories[this.kind] || []).find(node => node.id === id);
-          if (!existing || existing.protected) continue;
-          LibraryModel.deleteCategory(data, this.kind, id, policy);
+          if (!existing) continue;
+          const outcome = LibraryModel.deleteCategory(data, this.kind, id, policy);
+          esdsRecordDeletedDefaults(data, this.kind, outcome.removedCategoryIds);
         }
       }, { render: false });
       if (!ok) return;
@@ -2259,7 +2297,6 @@ class CategoryManagerModal extends Modal {
       studio.plugin.refreshGeneratedStyles();
       studio.render();
       this.render();
-      if (protectedIds.length) new Notice('Защищённые категории пропущены: ' + protectedIds.length + '.');
     };
     const deleteCategories = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить категории', attr: { type: 'button', 'data-esds-action': 'category.delete-preserve-items' } });
     deleteCategories.addEventListener('click', () => esdsRunBusy(deleteCategories, { busyText: 'Удаляем…' }, async () => { await bulkDelete(false); return true; }));
@@ -2307,8 +2344,7 @@ class CategoryManagerModal extends Modal {
         });
       }
       const buttons = row.createDiv({ cls: 'esds-category-manage-actions' });
-      const move = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '↳ В категорию', attr: { type: 'button', title: cat.protected ? 'Стандартная категория защищена' : 'Переместить в другую категорию', 'data-esds-action': 'category.row.move-into' } });
-      move.disabled = cat.protected === true;
+      const move = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '↳ В категорию', attr: { type: 'button', title: 'Переместить в другую категорию', 'data-esds-action': 'category.row.move-into' } });
       move.addEventListener('click', () => studio.openMoveCategoryMenu(this.kind, cat.id, move));
       const sub = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '✚ Подкатегория', attr: { type: 'button', title: 'Создать подкатегорию внутри', 'data-esds-action': 'category.row.create-child' } });
       sub.addEventListener('click', async () => {
@@ -2318,8 +2354,7 @@ class CategoryManagerModal extends Modal {
         if (created) this.render();
       });
       {
-        const rename = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Переименовать', attr: { type: 'button', title: cat.protected ? 'Стандартная категория защищена' : 'Переименовать категорию', 'data-esds-action': 'category.row.rename' } });
-        rename.disabled = cat.protected === true;
+        const rename = buttons.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Переименовать', attr: { type: 'button', title: 'Переименовать категорию', 'data-esds-action': 'category.row.rename' } });
         rename.addEventListener('click', async () => {
           const name = await promptText(this.app, { title: 'Переименование категории', description: 'Категория: ' + cat.name, value: cat.name, placeholder: 'Новое название категории', submitLabel: 'Переименовать' });
           if (!name || !name.trim()) return;
@@ -2327,11 +2362,9 @@ class CategoryManagerModal extends Modal {
         });
         const del = buttons.createEl('button', {
           cls: 'esds-button esds-btn-outline-coral', text: 'Удалить…',
-          attr: { type: 'button', title: cat.protected ? 'Стандартная категория защищена и не удаляется' : 'Выбрать судьбу элементов и подкатегорий', 'data-esds-action': 'category.row.delete' }
+          attr: { type: 'button', title: 'Выбрать судьбу элементов и подкатегорий', 'data-esds-action': 'category.row.delete' }
         });
-        del.disabled = cat.protected === true;
         del.addEventListener('click', async () => {
-          if (cat.protected) { new Notice('Стандартная категория защищена и не удаляется.'); return; }
           const policy = await studio.confirmDeleteCategory(this.kind, cat.id);
           if (policy && await studio.deleteCategoryById(this.kind, cat.id, policy)) this.render();
         });
@@ -2499,6 +2532,22 @@ class DesignStudioModal extends Modal {
   categoryPath(categoryKind, categoryId) {
     return LibraryModel.pathOf(this.plugin.userData, categoryKind, categoryId);
   }
+  // Technical fallback id for items without a usable category (used by imports).
+  // Reuses the visible fallback when it exists; otherwise creates a fresh,
+  // user-manageable category instead of resurrecting a deleted default.
+  ensureFallbackCategoryId(categoryKind) {
+    const categories = this.getCategories(categoryKind);
+    const name = LibraryModel.fallbackNameFor(categoryKind);
+    const existing = categories.find(cat => cat.name === name && !cat.parentId);
+    if (existing) return existing.id;
+    const id = esdsUniqueId(slugify(name) || 'category', categories.map(cat => cat.id));
+    const now = new Date().toISOString();
+    if (!this.plugin.userData.categories || typeof this.plugin.userData.categories !== 'object') this.plugin.userData.categories = {};
+    const list = Array.isArray(this.plugin.userData.categories[categoryKind]) ? this.plugin.userData.categories[categoryKind] : [];
+    const node = { id, name, order: list.length * 10, protected: false, parentId: '', createdAt: now, updatedAt: now };
+    this.plugin.userData.categories[categoryKind] = [...list, node];
+    return id;
+  }
   categoryIdForItem(categoryKind, item) {
     if (!item) return '';
     const categories = this.getCategories(categoryKind);
@@ -2600,12 +2649,12 @@ class DesignStudioModal extends Modal {
   async deleteCategoryById(categoryKind, categoryId, options = {}) {
     const category = this.getCategoryById(categoryKind, categoryId);
     if (!category) { new Notice('Категория уже отсутствует.'); return false; }
-    if (category.protected === true) { new Notice('Стандартная категория защищена и не удаляется.'); return false; }
     const itemPolicy = options.items || (options.withItems ? 'delete' : 'move');
     const childPolicy = options.children || (options.withItems ? 'cascade' : 'promote');
     let outcome = null;
     const ok = await this.plugin.mutateLibrary('Удаление категории', data => {
       outcome = LibraryModel.deleteCategory(data, categoryKind, categoryId, { items: itemPolicy, children: childPolicy });
+      esdsRecordDeletedDefaults(data, categoryKind, outcome?.removedCategoryIds || []);
     }, { render: false, checkFresh: true });
     if (!ok) return false;
     const removed = new Set(outcome?.removedCategoryIds || [categoryId]);
@@ -2631,8 +2680,8 @@ class DesignStudioModal extends Modal {
   }
   confirmDeleteCategory(categoryKind, categoryId) {
     const category = this.getCategoryById(categoryKind, categoryId);
-    if (!category || category.protected) {
-      new Notice(category?.protected ? 'Стандартная категория защищена и не удаляется.' : 'Категория не найдена.');
+    if (!category) {
+      new Notice('Категория не найдена.');
       return Promise.resolve(null);
     }
     const itemKind = categoryKind === 'palettes' ? 'palette' : categoryKind === 'backgrounds' ? 'background' : 'blockStyle';
@@ -2765,18 +2814,15 @@ class DesignStudioModal extends Modal {
         if (created) this.render();
       }],
       ['✏ Переименовать…', '', async () => {
-        if (category.protected) { new Notice('Стандартная категория защищена и не переименовывается.'); return; }
         const name = await promptText(this.app, { title: 'Переименование категории', description: 'Категория: ' + category.name, value: category.name, placeholder: 'Новое название категории', submitLabel: 'Переименовать' });
         if (!name || !name.trim()) return;
         if (await this.renameCategoryById(categoryKind, category.id, name)) this.render();
       }],
       ['↳ Переместить…', '', () => {
-        if (category.protected) { new Notice('Стандартная категория защищена от перемещения.'); return; }
         this.openMoveCategoryMenu(categoryKind, category.id, anchorEl);
       }],
       ['▤ Управление категориями', '', () => this.openCategoryManager(categoryKind)],
       ['🗑 Удалить…', 'esds-menu-danger', async () => {
-        if (category.protected) { new Notice('Стандартная категория защищена и не удаляется.'); return; }
         const policy = await this.confirmDeleteCategory(categoryKind, category.id);
         if (policy && await this.deleteCategoryById(categoryKind, category.id, policy)) this.render();
       }]
@@ -2795,7 +2841,6 @@ class DesignStudioModal extends Modal {
   openMoveCategoryMenu(categoryKind, categoryId, anchorEl) {
     const category = this.getCategoryById(categoryKind, categoryId);
     if (!category) return;
-    if (category.protected) { new Notice('Стандартная категория защищена от перемещения.'); return; }
     const forbidden = this.categoryDescendantIds(categoryKind, categoryId);
     const actions = [['⌂ В корень (без родителя)', '', () => this.moveCategoryInto(categoryKind, categoryId, '')]];
     this.getCategories(categoryKind).forEach(other => {
@@ -3729,7 +3774,7 @@ class DesignStudioModal extends Modal {
       const footer = folder.createDiv({ cls: 'esds-catalog-folder-footer' });
       footer.createSpan({ text: total + ' элементов · прямо: ' + direct.length });
       footer.createSpan({ text: 'Открыть ›' });
-      const menu = folder.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu', text: '⋯', attr: { type: 'button', title: category.protected ? 'Стандартная категория' : 'Управление категорией', 'aria-label': 'Управление категорией ' + category.name, 'data-esds-action': 'category.menu.open' } });
+      const menu = folder.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией', 'aria-label': 'Управление категорией ' + category.name, 'data-esds-action': 'category.menu.open' } });
       menu.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this.openCategoryMenu(categoryKind, id, menu); });
       const open = () => { this.bulkSelection.clear(); this.libraryCategoryId = id; this.libraryCategory = category.name; render(); };
       folder.addEventListener('click', event => { if (!event.target.closest('button,input,label')) open(); });

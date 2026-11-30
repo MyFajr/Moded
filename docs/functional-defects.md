@@ -32,3 +32,12 @@
 
 - `node --test tests/*.js` → **52 pass**
 - Physical Android → **BLOCKED / NOT TESTED**
+
+
+## v4 cycle (branch fix/esds-category-delete-and-zip-destination)
+
+| ID | Severity | Summary | Status |
+|----|----------|---------|--------|
+| DEF-PROT-002 | P0 | Любая видимая категория (включая встроенные дефолты) не удалялась: блокирующие проверки protected в UI и модели | **FIXED** — все блокировки сняты; модель едина (embedded LibraryModel синхронизирован с library-model.js) |
+| DEF-PROT-003 | P0 | Удалённая дефолтная категория воскрешалась при перезапуске/нормализации | **FIXED** — томбстоуны deletedDefaults в ensureLibraryShape + migrateLibraryToV4 |
+| DEF-FALLBACK-001 | P1 | При отсутствии fallback-категории импорт/удаление теряли безопасное место | **FIXED** — ensureFallbackCategoryId создаёт пользовательскую категорию |

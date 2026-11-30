@@ -50,3 +50,18 @@ Executed in this agent environment via a node:test-compatible harness
 4. Категории фонов → то же самое.
 5. Переименование/создание категории → отображается без переоткрытия окна.
 6. Перезапуск Obsidian → удаление сохранилось, категория не вернулась.
+
+
+## v4 cycle — полное снятие защиты категорий и томбстоуны (branch fix/esds-category-delete-and-zip-destination)
+
+Base HEAD: 774a4ce35ccd8254ef805d6f71161f1d80a75854.
+
+| Дефект | Причина | Исправление |
+|---|---|---|
+| Любая категория (включая встроенные дефолты) не удаляется: «защищена» | Блокирующие проверки protected: UI (disabled + Notice в CategoryManagerModal, openCategoryMenu, openMoveCategoryMenu), deleteCategoryById, confirmDeleteCategory и модель (deleteCategory/rename/moveCategory в library-model.js) | Все блокирующие проверки сняты; флаг protected остался только информационной меткой «стандартная» |
+| Удалённая дефолтная категория возвращается после перезапуска | ensureLibraryShape и migrateLibraryToV4 безусловно досоздают DEFAULT_CATEGORIES | Томбстоуны data.deletedDefaults: удаление дефолта записывает id (esdsRecordDeletedDefaults, одиночное и массовое удаление); нормализация и миграция пропускают томбстоуны; технический fallback создаётся по необходимости (ensureFallbackCategoryId), а не восстановлением удалённой категории |
+| Импорт без безопасного места (fallback удалён) падал бы валидацией | categoryIdForItem возвращал '' без fallback-категории | ensureFallbackCategoryId создаёт новую пользовательскую категорию вместо восстановления удалённой |
+
+Тесты: tests/unit/category-protection.test.js переписан под новую семантику; crud-categories и categories-regression обновлены (rename/move/delete дефолтов разрешены).
+
+NOT RUN в этой среде: физический Android, Obsidian Desktop, Playwright e2e.

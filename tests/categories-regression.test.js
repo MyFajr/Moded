@@ -257,15 +257,19 @@ test('deleting a category by ID never touches same-name items in another branch'
   assert.ok(category(data, 'palettes', bc.id));
 });
 
-test('protected category cannot be deleted by direct model call', () => {
+test('default category is deletable by direct model call (no protection block)', () => {
   const data = library();
-  assert.throws(() => Model.deleteCategory(data, 'palettes', 'mine-p', { items: 'delete', children: 'cascade' }), /защищена/);
+  const result = Model.deleteCategory(data, 'palettes', 'mine-p', { items: 'delete', children: 'cascade' });
+  assert.ok(result.removedCategoryIds.includes('mine-p'));
+  assert.equal(data.categories.palettes.find(node => node.id === 'mine-p'), undefined);
 });
 
-test('protected category cannot be renamed or moved', () => {
+test('default category can be renamed and moved (no protection block)', () => {
   const data = library();
-  assert.throws(() => Model.renameCategory(data, 'palettes', 'mine-p', 'Renamed'), /защищена/);
-  assert.throws(() => Model.moveCategory(data, 'palettes', 'mine-p', ''), /защищена/);
+  const renamed = Model.renameCategory(data, 'palettes', 'mine-p', 'Renamed');
+  assert.equal(renamed.name, 'Renamed');
+  const moved = Model.moveCategory(data, 'palettes', 'mine-p', '');
+  assert.equal(moved.parentId, '');
 });
 
 test('background delete cleans references and keeps unrelated backgrounds', () => {

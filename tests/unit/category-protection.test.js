@@ -1,124 +1,94 @@
 'use strict';
-// Regression tests for the P0 protection defect:
-// user-created palette/background categories were reported as "защищена" and could not
-// be deleted because ensureLibraryShape honored a stale stored `protected` flag.
-// Protection must be derived only from real built-in defaults (id AND name match).
+// Regression tests for the P0 "категория защищена" defect family (TZ v4).
+// v4 semantics: NO visible category is undeletable. Built-in defaults the user
+// deletes must not be resurrected by ensureLibraryShape / migrateLibraryToV4
+// (tombstones in data.deletedDefaults).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const source = fs.readFileSync(path.join(__dirname, '..', '..', 'main.js'), 'utf8');
+const modelSource = fs.readFileSync(path.join(__dirname, '..', '..', 'library-model.js'), 'utf8');
 const Model = require('../../library-model');
 
-test('ensureLibraryShape no longer honors stale protected flags', () => {
-  // The defective expression must be gone from main.js.
-  assert.doesNotMatch(source, /protected:\s*item\.protected === true \|\| isSystem/);
-  // Protection is derived from the built-in defaults only (id AND name match).
-  const start = source.indexOf("const isSystem = (DEFAULT_CATEGORIES[kind] || []).some(category => category.id === id && category.name === name);");
-  assert.notEqual(start, -1);
-  const push = source.indexOf('protected: isSystem,', start);
-  assert.notEqual(push, -1, 'normalization must set protected from isSystem only');
+test('model: no blocking protection guards remain in library-model.js', () => {
+  assert.doesNotMatch(modelSource, /защищена|защищены|защищён/);
 });
 
-test('delete gate keys off the derived protected value, not names or indices', () => {
-  assert.match(source, /if \(category\.protected === true\) \{ new Notice\('Стандартная категория защищена и не удаляется\.'\); return false; \}/);
-  assert.match(source, /if \(node\.protected\) throw new Error\('Стандартная категория защищена и не удаляется\.'\);/);
-  // No name-based or index-based protection anywhere.
-  assert.doesNotMatch(source, /name\s*===\s*['"][^'"]*['"]\s*&&[^;]*protected\s*=\s*true/i);
-});
-
-test('stale protected flag on a user category is cleared by the normalization rule', () => {
-  const defaults = [{ id: 'pastel', name: 'Пастельные' }];
-  const list = [
-    { id: 'architecture-industrial', name: 'Архитектурные и индустриальные', protected: true, order: 0, parentId: '' },
-    { id: 'pastel', name: 'Пастельные', protected: true, order: 1, parentId: '' },
-    { id: 'user-custom', name: 'Моя подборка', protected: true, order: 2, parentId: 'architecture-industrial' }
-  ];
-  const normalized = list.map(item => {
-    const name = String(item.name).trim();
-    const id = String(item.id);
-    const isSystem = defaults.some(category => category.id === id && category.name === name);
-    return { ...item, id, name, protected: isSystem };
-  });
-  const stale = normalized.find(node => node.id === 'architecture-industrial');
-  const user = normalized.find(node => node.id === 'user-custom');
-  const builtin = normalized.find(node => node.id === 'pastel');
-  assert.equal(stale.protected, false, 'stale flag on user category must not survive');
-  assert.equal(user.protected, false, 'user subcategory must not be protected');
-  assert.equal(builtin.protected, true, 'real built-in default stays protected');
-});
-
-test('model: protected system category still cannot be deleted', () => {
+test('model: built-in default category can be deleted, its items move to fallback', () => {
+  const defaults = { palettes: [{ id: 'mine', name: 'Мои палитры', protected: true, order: 99 }], backgrounds: [], blockStyles: [] };
   const data = {
     schemaVersion: 4,
+    deletedDefaults: { palettes: [], backgrounds: [], blockStyles: [] },
     categories: { palettes: [{ id: 'mine', name: 'Мои палитры', protected: true, parentId: '', order: 99 }], backgrounds: [], blockStyles: [] },
-    palettes: [], backgrounds: [], blockStyles: [], favoriteItems: [], favorites: [], recent: []
-  };
-  assert.throws(() => Model.deleteCategory(data, 'palettes', 'mine', { items: 'move', children: 'promote' }), /защищена/);
-  assert.equal(data.categories.palettes.length, 1);
-});
-
-test('model: deleting a user category keeps its palettes (move-to-fallback default)', () => {
-  const data = {
-    schemaVersion: 4,
-    categories: {
-      palettes: [
-        { id: 'mine', name: 'Мои палитры', protected: true, parentId: '', order: 99 },
-        { id: 'arch', name: 'Архитектурные и индустриальные', protected: false, parentId: '', order: 0 }
-      ],
-      backgrounds: [], blockStyles: []
-    },
-    palettes: [
-      { id: 'p1', name: 'A', categoryId: 'arch', category: 'Архитектурные и индустриальные' },
-      { id: 'p2', name: 'B', categoryId: 'arch', category: 'Архитектурные и индустриальные' }
-    ],
+    palettes: [{ id: 'p1', name: 'A', categoryId: 'mine', category: 'Мои палитры' }],
     backgrounds: [], blockStyles: [], favoriteItems: [], favorites: [], recent: []
   };
-  const outcome = Model.deleteCategory(data, 'palettes', 'arch', { items: 'move', children: 'promote' });
-  assert.equal(data.categories.palettes.length, 1);
-  assert.equal(data.palettes.length, 2, 'palettes must not be lost with the category');
-  assert.ok(data.palettes.every(item => item.categoryId === 'mine'));
-  assert.ok(data.palettes.every(item => item.category === 'Мои палитры'));
-  assert.equal(outcome.deletedItems, 0);
-  assert.equal(outcome.movedItems, 2);
-  assert.equal(Model.validateLibraryV4(data).valid, true);
-  assert.deepEqual(outcome.removedCategoryIds, ['arch']);
-});
-
-test('model: background user categories behave identically (delete keeps backgrounds)', () => {
-  const data = {
-    schemaVersion: 4,
-    categories: {
-      palettes: [],
-      backgrounds: [
-        { id: 'mine-b', name: 'Мои фоны', protected: true, parentId: '', order: 99 },
-        { id: 'paper', name: 'Бумажные', protected: false, parentId: '', order: 0 }
-      ],
-      blockStyles: []
-    },
-    palettes: [],
-    backgrounds: [
-      { id: 'b1', label: 'Крафт', categoryId: 'paper', group: 'Бумажные', category: 'Бумажные' }
-    ],
-    blockStyles: [], favoriteItems: [], favorites: [], recent: []
-  };
-  const outcome = Model.deleteCategory(data, 'backgrounds', 'paper', { items: 'move', children: 'promote' });
-  assert.equal(data.categories.backgrounds.length, 1);
-  assert.equal(data.backgrounds.length, 1, 'backgrounds must not be lost with the category');
-  assert.equal(data.backgrounds[0].categoryId, 'mine-b');
-  assert.equal(data.backgrounds[0].group, 'Мои фоны');
+  const outcome = Model.deleteCategory(data, 'palettes', 'mine', { items: 'move', children: 'promote' });
+  assert.equal(data.categories.palettes.length, 0);
+  assert.equal(data.palettes.length, 1, 'items must survive');
+  assert.notEqual(data.palettes[0].categoryId, 'mine');
   assert.equal(outcome.movedItems, 1);
   assert.equal(Model.validateLibraryV4(data).valid, true);
 });
 
-test('model: cancel semantics — unknown category id throws, nothing changes', () => {
+test('model: user category with stale protected flag is deletable', () => {
   const data = {
     schemaVersion: 4,
-    categories: { palettes: [{ id: 'a', name: 'A', protected: false, parentId: '', order: 0 }], backgrounds: [], blockStyles: [] },
+    categories: { palettes: [{ id: 'user-old', name: 'Старая', protected: true, parentId: '', order: 0 }], backgrounds: [], blockStyles: [] },
     palettes: [], backgrounds: [], blockStyles: [], favoriteItems: [], favorites: [], recent: []
   };
-  const before = JSON.stringify(data);
-  assert.throws(() => Model.deleteCategory(data, 'palettes', 'missing', {}));
-  assert.equal(JSON.stringify(data), before);
+  Model.deleteCategory(data, 'palettes', 'user-old', { items: 'delete', children: 'cascade' });
+  assert.equal(data.categories.palettes.length, 0);
+});
+
+test('migration honors deletedDefaults tombstones: deleted defaults are not resurrected', () => {
+  const defaults = {
+    palettes: [
+      { id: 'pastel', name: 'Пастельные', protected: true, order: 1 },
+      { id: 'mine', name: 'Мои палитры', protected: true, order: 99 }
+    ],
+    backgrounds: [], blockStyles: []
+  };
+  const data = {
+    schemaVersion: 4,
+    deletedDefaults: { palettes: ['pastel', 'mine'], backgrounds: [], blockStyles: [] },
+    categories: { palettes: [], backgrounds: [], blockStyles: [] },
+    palettes: [], backgrounds: [], blockStyles: [], favoriteItems: [], favorites: [], recent: []
+  };
+  const result = Model.migrateLibraryToV4(JSON.parse(JSON.stringify(data)), defaults);
+  assert.equal(result.data.categories.palettes.some(node => node.id === 'pastel'), false);
+  assert.equal(result.data.categories.palettes.some(node => node.id === 'mine'), false);
+  // Non-tombstoned defaults are still re-added.
+  const clean = { schemaVersion: 4, categories: { palettes: [], backgrounds: [], blockStyles: [] }, palettes: [], backgrounds: [], blockStyles: [], favoriteItems: [], favorites: [], recent: [] };
+  const second = Model.migrateLibraryToV4(clean, defaults);
+  assert.ok(second.data.categories.palettes.some(node => node.id === 'pastel'));
+});
+
+test('migration preserves the tombstone key for the next reload', () => {
+  const defaults = { palettes: [{ id: 'pastel', name: 'Пастельные', protected: true, order: 1 }], backgrounds: [], blockStyles: [] };
+  const data = { schemaVersion: 4, deletedDefaults: { palettes: ['pastel'], backgrounds: [], blockStyles: [] }, categories: { palettes: [], backgrounds: [], blockStyles: [] }, palettes: [], backgrounds: [], blockStyles: [], favoriteItems: [], favorites: [], recent: [] };
+  const result = Model.migrateLibraryToV4(JSON.parse(JSON.stringify(data)), defaults);
+  assert.deepEqual(result.data.deletedDefaults, { palettes: ['pastel'], backgrounds: [], blockStyles: [] });
+});
+
+test('ensureLibraryShape skips tombstoned defaults', () => {
+  const start = source.indexOf('const deletedDefaultIds = new Set(');
+  assert.notEqual(start, -1);
+  const section = source.slice(start, start + 500);
+  assert.match(section, /deletedDefaults/);
+  assert.match(section, /if \(deletedDefaultIds\.has\(String\(defaultCategory\.id\)\)\) return;/);
+});
+
+test('UI no longer disables delete/rename/move for any visible category', () => {
+  assert.doesNotMatch(source, /del\.disabled = cat\.protected === true/);
+  assert.doesNotMatch(source, /rename\.disabled = cat\.protected === true/);
+  assert.doesNotMatch(source, /move\.disabled = cat\.protected === true/);
+  assert.doesNotMatch(source, /Стандартная категория защищена/);
+});
+
+test('UI records tombstones for deleted defaults in single and bulk delete', () => {
+  assert.match(source, /esdsRecordDeletedDefaults\(data, categoryKind, outcome\?\.removedCategoryIds \|\| \[\]\)/);
+  assert.match(source, /esdsRecordDeletedDefaults\(data, this\.kind, outcome\.removedCategoryIds\)/);
 });

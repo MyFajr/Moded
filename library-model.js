@@ -193,7 +193,11 @@ function migrateLibraryToV4(rawData, defaultCategories = {}) {
           : (typeof node.createdAt === 'string' && node.createdAt ? node.createdAt : new Date().toISOString()) });
     });
     const defaults = Array.isArray(defaultCategories[kind]) ? defaultCategories[kind] : [];
+    // Tombstones: defaults the user explicitly deleted must not be resurrected by
+    // repeated migrations/normalization (data.deletedDefaults[kind] holds their ids).
+    const deletedDefaults = data.deletedDefaults && typeof data.deletedDefaults === 'object' && Array.isArray(data.deletedDefaults[kind]) ? data.deletedDefaults[kind].map(String) : [];
     for (const def of defaults) {
+      if (deletedDefaults.includes(String(def.id))) continue;
       const exactDefault = normalized.some(node => node.id === def.id && node.name === def.name && !node.parentId);
       const sameNamedRoot = normalized.some(node => node.name.toLocaleLowerCase() === String(def.name).toLocaleLowerCase() && !node.parentId);
       if (exactDefault || sameNamedRoot) continue;
@@ -332,7 +336,6 @@ function renameCategory(data, kind, id, requestedName) {
   const list = categoryArray(data, kind);
   const node = list.find(item => item.id === id);
   if (!node) throw new Error('Категория не найдена.');
-  if (node.protected) throw new Error('Стандартная категория защищена от переименования.');
   const name = String(requestedName || '').trim();
   if (!name) throw new Error('Название категории не может быть пустым.');
   const siblingNames = list.filter(item => item.id !== id && (item.parentId || '') === (node.parentId || '')).map(item => item.name);
@@ -357,7 +360,6 @@ function moveCategory(data, kind, id, newParentId = '') {
   const list = categoryArray(data, kind);
   const node = list.find(item => item.id === id);
   if (!node) throw new Error('Категория не найдена.');
-  if (node.protected) throw new Error('Стандартная категория защищена от перемещения.');
   if (newParentId && !list.some(item => item.id === newParentId)) throw new Error('Целевая родительская категория не найдена.');
   if (newParentId && descendantIds(data, kind, id).has(newParentId)) throw new Error('Нельзя переместить категорию внутрь собственного поддерева.');
   const sibling = list.find(item => item.id !== id && (item.parentId || '') === (newParentId || '')
@@ -377,7 +379,6 @@ function deleteCategory(data, kind, id, options = {}) {
   const list = categoryArray(data, kind);
   const node = list.find(item => item.id === id);
   if (!node) throw new Error('Категория не найдена.');
-  if (node.protected) throw new Error('Стандартная категория защищена и не удаляется.');
   const itemKey = itemKeyFor(kind);
   const field = displayFieldFor(kind);
   const subtree = descendantIds(data, kind, id);
