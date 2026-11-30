@@ -2163,9 +2163,9 @@ class CategoryManagerModal extends Modal {
     const bulk = body.createDiv({ cls: 'esds-category-bulk-toolbar' });
     const bulkInfo = bulk.createSpan({ cls: 'esds-category-bulk-count', text: `Выбрано категорий: ${this.selectedCategoryIds.size}` });
     const refreshBulk = () => { bulkInfo.textContent = `Выбрано категорий: ${this.selectedCategoryIds.size}`; };
-    const selectAll = bulk.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать все', attr: { type: 'button' } });
+    const selectAll = bulk.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать все', attr: { type: 'button', 'data-esds-action': 'category.select-all' } });
     selectAll.addEventListener('click', () => { list.forEach(cat => this.selectedCategoryIds.add(cat.id)); this.render(); });
-    const clearSelection = bulk.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } });
+    const clearSelection = bulk.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button', 'data-esds-action': 'category.clear-selection' } });
     clearSelection.addEventListener('click', () => { this.selectedCategoryIds.clear(); this.render(); });
     const bulkDelete = async (withItems) => {
       const requestedIds = [...this.selectedCategoryIds].filter(id => list.some(cat => cat.id === id));
@@ -2199,11 +2199,11 @@ class CategoryManagerModal extends Modal {
       this.render();
       if (protectedIds.length) new Notice('Защищённые категории пропущены: ' + protectedIds.length + '.');
     };
-    const deleteCategories = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить категории', attr: { type: 'button' } });
+    const deleteCategories = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить категории', attr: { type: 'button', 'data-esds-action': 'category.delete-preserve-items' } });
     deleteCategories.addEventListener('click', () => bulkDelete(false));
-    const deleteWithItems = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить с элементами', attr: { type: 'button' } });
+    const deleteWithItems = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить с элементами', attr: { type: 'button', 'data-esds-action': 'category.delete-with-items' } });
     deleteWithItems.addEventListener('click', () => bulkDelete(true));
-    const moveSelected = bulk.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить выбранные', attr: { type: 'button' } });
+    const moveSelected = bulk.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить выбранные', attr: { type: 'button', 'data-esds-action': 'category.move-selected' } });
     moveSelected.addEventListener('click', async () => {
       const ids = [...this.selectedCategoryIds].filter(id => list.some(cat => cat.id === id));
       if (!ids.length) { new Notice('Сначала выберите категории.'); return; }
@@ -2315,7 +2315,7 @@ class CategoryManagerModal extends Modal {
       }
     });
 
-    const add = body.createEl('button', { cls: 'esds-button esds-btn-teal', text: '＋ Новая категория', attr: { type: 'button' } });
+    const add = body.createEl('button', { cls: 'esds-button esds-btn-teal', text: '＋ Новая категория', attr: { type: 'button', 'data-esds-action': 'category.create-root' } });
     add.addEventListener('click', async () => {
       const name = await promptText(this.app, { title: 'Новая категория', description: 'Название для нового раздела библиотеки.', placeholder: 'Название категории', submitLabel: 'Создать' });
       if (!name || !name.trim()) return;
@@ -3445,15 +3445,15 @@ class DesignStudioModal extends Modal {
       if (!ids.length) { new Notice('Сначала отметьте пользовательские элементы.'); return null; }
       return ids;
     };
-    actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } })
+    actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button', 'data-esds-action': 'library.bulk.select-all' } })
       .addEventListener('click', () => { items.forEach(item => this.bulkSelection.add(itemKind + ':' + item.id)); this.render(); });
-    actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } })
+    actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button', 'data-esds-action': 'library.bulk.clear' } })
       .addEventListener('click', () => { items.forEach(item => this.bulkSelection.delete(itemKind + ':' + item.id)); this.render(); });
-    const move = actions.createEl('button', { cls: 'esds-button esds-btn-cyan', text: '↗ Переместить', attr: { type: 'button', title: 'Переместить выбранные элементы в категорию' } });
-    move.addEventListener('click', async () => {
-      const ids = requireSelection(); if (!ids) return;
+    const move = actions.createEl('button', { cls: 'esds-button esds-btn-cyan', text: '↗ Переместить', attr: { type: 'button', title: 'Переместить выбранные элементы в категорию', 'data-esds-action': 'library.bulk.move' } });
+    move.addEventListener('click', () => esdsRunBusy(move, { busyText: 'Перемещаем…' }, async () => {
+      const ids = requireSelection(); if (!ids) return false;
       const choice = await this.chooseCategory(categoryKind, { title: 'Массовое перемещение', description: 'Выберите категорию назначения.' });
-      if (!choice) return;
+      if (!choice) return false;
       const ok = await this.plugin.mutateLibrary('Массовое перемещение элементов', data => {
         const destination = data.categories[categoryKind].find(category => category.id === choice.categoryId);
         if (!destination) throw new Error('Категория назначения больше не существует.');
@@ -3467,28 +3467,33 @@ class DesignStudioModal extends Modal {
         });
       }, { render: false });
       if (ok) { this.bulkSelection.clear(); this.plugin.refreshGeneratedStyles(); this.render(); new Notice('Перемещено элементов: ' + ids.length + '.'); }
-    });
-    actions.createEl('button', { cls: 'esds-button esds-btn-teal', text: '↘ ZIP', attr: { type: 'button', title: 'Экспорт выбранных в ZIP' } })
+      return !!ok;
+    }));
+    actions.createEl('button', { cls: 'esds-button esds-btn-teal', text: '↘ ZIP', attr: { type: 'button', title: 'Экспорт выбранных в ZIP', 'data-esds-action': 'library.bulk.export-zip' } })
       .addEventListener('click', () => { const ids = requireSelection(); if (ids) { const set = new Set(ids); this.exportBulkZip(itemKind, items.filter(item => set.has(item.id))); } });
-    actions.createEl('button', { cls: 'esds-button esds-btn-teal', text: '↘ JSON', attr: { type: 'button', title: 'Экспорт выбранных в JSON' } })
+    actions.createEl('button', { cls: 'esds-button esds-btn-teal', text: '↘ JSON', attr: { type: 'button', title: 'Экспорт выбранных в JSON', 'data-esds-action': 'library.bulk.export-json' } })
       .addEventListener('click', () => { const ids = requireSelection(); if (ids) { const set = new Set(ids); this.exportBulkJson(itemKind, items.filter(item => set.has(item.id))); } });
-    const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: '✕ Удалить', attr: { type: 'button', title: 'Удалить выбранные из личной библиотеки' } });
+    const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: '✕ Удалить', attr: { type: 'button', title: 'Удалить выбранные из личной библиотеки', 'data-esds-action': 'library.bulk.delete' } });
     remove.addEventListener('click', async () => {
+      if (remove.disabled || remove.dataset.esdsBusy === '1') return;
       const ids = requireSelection(); if (!ids) return;
       if (!confirm('Удалить выбранные элементы (' + ids.length + ') из личной библиотеки?')) return;
-      const idSet = new Set(ids);
-      const ok = await this.plugin.mutateLibrary('Массовое удаление элементов', data => {
-        data[arrayKey] = (data[arrayKey] || []).filter(item => !idSet.has(item.id));
-        data.favoriteItems = (data.favoriteItems || []).filter(entry => !(entry.kind === itemKind && idSet.has(entry.id)));
-        data.favorites = (data.favorites || []).filter(entry => !idSet.has(entry.id));
-        data.recent = (data.recent || []).filter(entry => !idSet.has(entry.id));
-      }, { render: false });
-      if (!ok) return;
-      if (itemKind === 'palette' && idSet.has(this.selectedPalette?.id)) this.selectPalette(PALETTES[0], false);
-      if (itemKind === 'background' && idSet.has(this.selectedBackground?.id)) this.selectBackground(BACKGROUNDS[0], false);
-      if (itemKind === 'blockStyle' && idSet.has(this.selectedBlocks?.id)) this.selectedBlocks = BUILTIN_BLOCK_STYLES[0];
-      this.bulkSelection.clear(); this.plugin.refreshGeneratedStyles(); this.render();
-      new Notice('Удалено элементов: ' + ids.length + '.');
+      await esdsRunBusy(remove, { busyText: 'Удаляем…', successText: '✓ Удалено' }, async () => {
+        const idSet = new Set(ids);
+        const ok = await this.plugin.mutateLibrary('Массовое удаление элементов', data => {
+          data[arrayKey] = (data[arrayKey] || []).filter(item => !idSet.has(item.id));
+          data.favoriteItems = (data.favoriteItems || []).filter(entry => !(entry.kind === itemKind && idSet.has(entry.id)));
+          data.favorites = (data.favorites || []).filter(entry => !idSet.has(entry.id));
+          data.recent = (data.recent || []).filter(entry => !idSet.has(entry.id));
+        }, { render: false });
+        if (!ok) return false;
+        if (itemKind === 'palette' && idSet.has(this.selectedPalette?.id)) this.selectPalette(PALETTES[0], false);
+        if (itemKind === 'background' && idSet.has(this.selectedBackground?.id)) this.selectBackground(BACKGROUNDS[0], false);
+        if (itemKind === 'blockStyle' && idSet.has(this.selectedBlocks?.id)) this.selectedBlocks = BUILTIN_BLOCK_STYLES[0];
+        this.bulkSelection.clear(); this.plugin.refreshGeneratedStyles(); this.render();
+        new Notice('Удалено элементов: ' + ids.length + '.');
+        return true;
+      });
     });
   }
 
@@ -3859,39 +3864,43 @@ class DesignStudioModal extends Modal {
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-palette-bulk-bar' });
         const selected = userItems.filter(item => this.bulkPaletteSelection.has('palette:' + item.id));
         bulkBar.createSpan({ cls: 'esds-bulk-count', text: 'Выбрано: ' + selected.length + ' из ' + userItems.length + ' пользовательских палитр' });
-        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
+        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button', 'data-esds-action': 'palette.bulk.select-all' } });
         selectAll.addEventListener('click', () => { userItems.forEach(item => this.bulkPaletteSelection.add('palette:' + item.id)); renderDirectory(query); });
-        const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } });
+        const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button', 'data-esds-action': 'palette.bulk.clear' } });
         clear.addEventListener('click', () => { userItems.forEach(item => this.bulkPaletteSelection.delete('palette:' + item.id)); renderDirectory(query); });
-        const move = bulkBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить', attr: { type: 'button' } });
-        move.addEventListener('click', async () => {
+        const move = bulkBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить', attr: { type: 'button', 'data-esds-action': 'palette.bulk.move' } });
+        move.addEventListener('click', () => esdsRunBusy(move, { busyText: 'Перемещаем…' }, async () => {
           const ids = userItems.filter(item => this.bulkPaletteSelection.has('palette:' + item.id)).map(item => item.id);
-          if (!ids.length) { new Notice('Выберите пользовательские палитры.'); return; }
+          if (!ids.length) { new Notice('Выберите пользовательские палитры.'); return false; }
           const choice = await this.chooseCategory('palettes', { title: 'Перемещение палитр', description: 'Выберите категорию назначения.' });
-          if (!choice) return;
+          if (!choice) return false;
           const ok = await this.plugin.mutateLibrary('Перемещение палитр', data => {
             const destination = data.categories.palettes.find(category => category.id === choice.categoryId);
             if (!destination) throw new Error('Категория назначения не найдена.');
             (data.palettes || []).forEach(item => { if (ids.includes(item.id)) { item.categoryId = destination.id; item.category = destination.name; item.updatedAt = new Date().toISOString(); } });
           }, { render: false });
           if (ok) { this.bulkPaletteSelection.clear(); this.plugin.refreshGeneratedStyles(); renderDirectory(query); new Notice('Перемещено палитр: ' + ids.length); }
-        });
-        const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button' } });
+          return !!ok;
+        }));
+        const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button', 'data-esds-action': 'palette.bulk.delete' } });
         remove.addEventListener('click', async () => {
+          if (remove.disabled || remove.dataset.esdsBusy === '1') return;
           const ids = userItems.filter(item => this.bulkPaletteSelection.has('palette:' + item.id)).map(item => item.id);
           if (!ids.length || !confirm('Удалить выбранные пользовательские палитры (' + ids.length + ')?')) return;
-          const ok = await this.plugin.mutateLibrary('Удаление палитр', data => {
-            const removed = new Set(ids);
-            data.palettes = (data.palettes || []).filter(item => !removed.has(item.id));
-            data.favoriteItems = (data.favoriteItems || []).filter(entry => !(entry.kind === 'palette' && removed.has(entry.id)));
-            data.favorites = (data.favorites || []).filter(entry => !removed.has(entry.id));
-            data.recent = (data.recent || []).filter(entry => !removed.has(entry.id));
-          }, { render: false });
-          if (ok) {
+          await esdsRunBusy(remove, { busyText: 'Удаляем…', successText: '✓ Удалено' }, async () => {
+            const ok = await this.plugin.mutateLibrary('Удаление палитр', data => {
+              const removed = new Set(ids);
+              data.palettes = (data.palettes || []).filter(item => !removed.has(item.id));
+              data.favoriteItems = (data.favoriteItems || []).filter(entry => !(entry.kind === 'palette' && removed.has(entry.id)));
+              data.favorites = (data.favorites || []).filter(entry => !removed.has(entry.id));
+              data.recent = (data.recent || []).filter(entry => !removed.has(entry.id));
+            }, { render: false });
+            if (!ok) return false;
             if (ids.includes(this.selectedPalette?.id)) this.selectPalette(PALETTES[0], false);
             this.bulkPaletteSelection.clear(); this.plugin.refreshGeneratedStyles(); renderDirectory(query);
             new Notice('Удалено палитр: ' + ids.length);
-          }
+            return true;
+          });
         });
       }
       if (!matching.length) {
@@ -4018,39 +4027,43 @@ class DesignStudioModal extends Modal {
         const bulkBar = directory.createDiv({ cls: 'esds-bulk-bar esds-background-bulk-bar' });
         const chosen = customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id));
         bulkBar.createSpan({ cls: 'esds-bulk-count', text: 'Выбрано: ' + chosen.length + ' из ' + customFiltered.length + ' пользовательских фонов' });
-        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button' } });
+        const selectAll = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Выбрать всё', attr: { type: 'button', 'data-esds-action': 'background.bulk.select-all' } });
         selectAll.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkBackgroundSelection.add('background:' + bg.id)); render(); });
-        const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button' } });
+        const clear = bulkBar.createEl('button', { cls: 'esds-button esds-btn-quiet', text: 'Снять выбор', attr: { type: 'button', 'data-esds-action': 'background.bulk.clear' } });
         clear.addEventListener('click', () => { customFiltered.forEach(bg => this.bulkBackgroundSelection.delete('background:' + bg.id)); render(); });
-        const move = bulkBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить', attr: { type: 'button' } });
-        move.addEventListener('click', async () => {
+        const move = bulkBar.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить', attr: { type: 'button', 'data-esds-action': 'background.bulk.move' } });
+        move.addEventListener('click', () => esdsRunBusy(move, { busyText: 'Перемещаем…' }, async () => {
           const ids = customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id)).map(bg => bg.id);
-          if (!ids.length) { new Notice('Выберите пользовательские фоны.'); return; }
+          if (!ids.length) { new Notice('Выберите пользовательские фоны.'); return false; }
           const choice = await this.chooseCategory('backgrounds', { title: 'Перемещение фонов', description: 'Выберите категорию назначения.' });
-          if (!choice) return;
+          if (!choice) return false;
           const ok = await this.plugin.mutateLibrary('Перемещение фонов', data => {
             const destination = data.categories.backgrounds.find(category => category.id === choice.categoryId);
             if (!destination) throw new Error('Категория назначения не найдена.');
             (data.backgrounds || []).forEach(bg => { if (ids.includes(bg.id)) { bg.categoryId = destination.id; bg.group = destination.name; bg.category = destination.name; bg.updatedAt = new Date().toISOString(); } });
           }, { render: false });
           if (ok) { this.bulkBackgroundSelection.clear(); this.plugin.refreshGeneratedStyles(); render(); new Notice('Перемещено фонов: ' + ids.length); }
-        });
-        const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button' } });
+          return !!ok;
+        }));
+        const remove = bulkBar.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить выбранное', attr: { type: 'button', 'data-esds-action': 'background.bulk.delete' } });
         remove.addEventListener('click', async () => {
+          if (remove.disabled || remove.dataset.esdsBusy === '1') return;
           const ids = customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id)).map(bg => bg.id);
           if (!ids.length || !confirm('Удалить выбранные фоны (' + ids.length + ')?')) return;
-          const ok = await this.plugin.mutateLibrary('Удаление фонов', data => {
-            const removed = new Set(ids);
-            data.backgrounds = (data.backgrounds || []).filter(bg => !removed.has(bg.id));
-            data.favoriteItems = (data.favoriteItems || []).filter(ref => !(ref.kind === 'background' && removed.has(ref.id)));
-            data.favorites = (data.favorites || []).filter(ref => !removed.has(ref.id));
-            data.recent = (data.recent || []).filter(ref => !removed.has(ref.id));
-          }, { render: false });
-          if (ok) {
+          await esdsRunBusy(remove, { busyText: 'Удаляем…', successText: '✓ Удалено' }, async () => {
+            const ok = await this.plugin.mutateLibrary('Удаление фонов', data => {
+              const removed = new Set(ids);
+              data.backgrounds = (data.backgrounds || []).filter(bg => !removed.has(bg.id));
+              data.favoriteItems = (data.favoriteItems || []).filter(ref => !(ref.kind === 'background' && removed.has(ref.id)));
+              data.favorites = (data.favorites || []).filter(ref => !removed.has(ref.id));
+              data.recent = (data.recent || []).filter(ref => !removed.has(ref.id));
+            }, { render: false });
+            if (!ok) return false;
             if (ids.includes(this.selectedBackground?.id)) this.selectBackground(BACKGROUNDS[0], false);
             this.bulkBackgroundSelection.clear(); this.plugin.refreshGeneratedStyles(); render();
             new Notice('Удалено фонов: ' + ids.length);
-          }
+            return true;
+          });
         });
       }
       if (!filtered.length) {
@@ -4906,10 +4919,16 @@ class DesignStudioModal extends Modal {
               candidates.slice(0, 8).forEach(item => samples.createEl('li', { text: item.palette.name + (item.category ? ' · ' + item.category : '') }));
               if (candidates.length > 8) root.createEl('small', { text: 'И ещё ' + (candidates.length - 8) + ' палитр…' });
               const actions = root.createDiv({ cls: 'esds-zip-import-preview-actions' });
-              const cancel = actions.createEl('button', { text: 'Отмена', attr: { type: 'button' } });
+              const cancel = actions.createEl('button', { text: 'Отмена', attr: { type: 'button', 'data-esds-action': 'zip.preview.cancel' } });
               cancel.addEventListener('click', () => this.finish(null));
-              const proceed = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Продолжить', attr: { type: 'button' } });
-              proceed.addEventListener('click', () => this.finish(true));
+              const proceed = actions.createEl('button', { cls: 'esds-button esds-primary esds-btn-teal', text: 'Продолжить', attr: { type: 'button', 'data-esds-action': 'zip.preview.continue' } });
+              proceed.addEventListener('click', () => {
+                if (proceed.disabled || proceed.dataset.esdsBusy === '1') return;
+                proceed.disabled = true;
+                proceed.dataset.esdsBusy = '1';
+                proceed.textContent = 'Продолжаем…';
+                this.finish(true);
+              });
             }
             onClose() { if (!done) { done = true; resolve(null); } }
           }(this.app);

@@ -77,3 +77,45 @@
 | zip.report.copy | ZIP import report |
 
 Helper: `esdsRunBusy(button, { busyText, successText, successMs }, action)` — single-flight, restores in `finally`.
+
+
+## data-esds-action registry (automated scan)
+
+Total unique IDs currently in main.js: **32**
+
+```
+background.bulk.clear
+background.bulk.delete
+background.bulk.move
+background.bulk.select-all
+background.save
+category.clear-selection
+category.create-root
+category.delete-preserve-items
+category.delete-with-items
+category.move-selected
+category.row.move-down
+category.row.move-up
+category.select-all
+library.bulk.clear
+library.bulk.delete
+library.bulk.export-json
+library.bulk.export-zip
+library.bulk.move
+library.bulk.select-all
+note-style.apply
+palette.bulk.clear
+palette.bulk.delete
+palette.bulk.move
+palette.bulk.move-from-categories
+palette.bulk.select-all
+palette.create
+palette.export-zip
+palette.import-zip
+palette.save
+zip.preview.cancel
+zip.preview.continue
+zip.report.copy
+```
+
+Plus studio footer IDs set via setAttribute: studio.apply-note, studio.reset-default, studio.remove-design, preview.apply, library-preview.apply.

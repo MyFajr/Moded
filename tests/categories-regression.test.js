@@ -528,3 +528,16 @@ test('bulk palette move from categories uses direct categoryId membership only',
   assert.match(mainSource, /sourceIds\.has\(this\.categoryIdForItem\('palettes', item\)\)/);
   assert.match(mainSource, /без вложенных подкатегорий/);
 });
+
+test('library and palette bulk actions use esdsRunBusy and data-esds-action', () => {
+  assert.match(mainSource, /data-esds-action': 'library\.bulk\.move'/);
+  assert.match(mainSource, /data-esds-action': 'library\.bulk\.delete'/);
+  assert.match(mainSource, /data-esds-action': 'palette\.bulk\.move'/);
+  assert.match(mainSource, /data-esds-action': 'palette\.bulk\.delete'/);
+  assert.match(mainSource, /data-esds-action': 'background\.bulk\.move'/);
+  assert.match(mainSource, /data-esds-action': 'background\.bulk\.delete'/);
+  assert.match(mainSource, /data-esds-action': 'zip\.preview\.continue'/);
+  assert.match(mainSource, /data-esds-action': 'category\.delete-preserve-items'/);
+  assert.match(mainSource, /esdsRunBusy\(move/);
+  assert.match(mainSource, /esdsRunBusy\(remove/);
+});
