@@ -2200,30 +2200,31 @@ class CategoryManagerModal extends Modal {
       if (protectedIds.length) new Notice('Защищённые категории пропущены: ' + protectedIds.length + '.');
     };
     const deleteCategories = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить категории', attr: { type: 'button', 'data-esds-action': 'category.delete-preserve-items' } });
-    deleteCategories.addEventListener('click', () => bulkDelete(false));
+    deleteCategories.addEventListener('click', () => esdsRunBusy(deleteCategories, { busyText: 'Удаляем…' }, async () => { await bulkDelete(false); return true; }));
     const deleteWithItems = bulk.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить с элементами', attr: { type: 'button', 'data-esds-action': 'category.delete-with-items' } });
-    deleteWithItems.addEventListener('click', () => bulkDelete(true));
+    deleteWithItems.addEventListener('click', () => esdsRunBusy(deleteWithItems, { busyText: 'Удаляем…' }, async () => { await bulkDelete(true); return true; }));
     const moveSelected = bulk.createEl('button', { cls: 'esds-button esds-btn-cyan', text: 'Переместить выбранные', attr: { type: 'button', 'data-esds-action': 'category.move-selected' } });
-    moveSelected.addEventListener('click', async () => {
+    moveSelected.addEventListener('click', () => esdsRunBusy(moveSelected, { busyText: 'Перемещаем…' }, async () => {
       const ids = [...this.selectedCategoryIds].filter(id => list.some(cat => cat.id === id));
-      if (!ids.length) { new Notice('Сначала выберите категории.'); return; }
+      if (!ids.length) { new Notice('Сначала выберите категории.'); return false; }
       const selected = new Set(ids);
       const roots = list.filter(cat => selected.has(cat.id) && !list.some(parent => selected.has(parent.id) && studio.categoryDescendantIds(this.kind, parent.id).has(cat.id)));
       const choices = [{ name: 'Корень (без родителя)', id: '' }, ...list.filter(cat => !selected.has(cat.id) && !roots.some(root => studio.categoryDescendantIds(this.kind, root.id).has(cat.id))).map(cat => ({ name: cat.name, id: cat.id }))];
       const options = choices.map((choice, index) => `${index + 1}. ${choice.name}`).join('\n');
       const answer = await promptText(this.app, { title: 'Переместить категории', description: 'Введите номер категории назначения или 1 для корня:\n' + options, placeholder: 'Номер назначения', submitLabel: 'Переместить' });
-      if (answer === null || !answer.trim()) return;
+      if (answer === null || !answer.trim()) return false;
       const choice = choices[Number(answer.trim()) - 1];
-      if (!choice) { new Notice('Неизвестная категория назначения.'); return; }
+      if (!choice) { new Notice('Неизвестная категория назначения.'); return false; }
       for (const cat of roots) {
-        if (choice.id && studio.categoryDescendantIds(this.kind, cat.id).has(choice.id)) { new Notice('Нельзя переместить категорию внутрь её собственной подкатегории.'); return; }
+        if (choice.id && studio.categoryDescendantIds(this.kind, cat.id).has(choice.id)) { new Notice('Нельзя переместить категорию внутрь её собственной подкатегории.'); return false; }
       }
       for (const cat of roots) {
-        if (!await studio.moveCategoryInto(this.kind, cat.id, choice.id)) return;
+        if (!await studio.moveCategoryInto(this.kind, cat.id, choice.id)) return false;
       }
       this.selectedCategoryIds.clear();
       this.render();
-    });
+      return true;
+    }));
 
     list.forEach((cat, index) => {
       const row = body.createDiv({ cls: 'esds-category-manage-row esds-category-manage-tree-row' });
@@ -2280,7 +2281,7 @@ class CategoryManagerModal extends Modal {
       if (siblingIndex > 0) {
         const up = buttons.createEl('button', {
           cls: 'esds-button esds-btn-quiet', text: '↑',
-          attr: { type: 'button', title: 'Выше (в пределах той же родительской категории)', 'data-esds-action': 'category.row.move-up' }
+          attr: { type: 'button', title: 'Выше (в пределах той же родительской категории)', 'aria-label': 'Переместить категорию выше', 'data-esds-action': 'category.row.move-up' }
         });
         up.addEventListener('click', async () => {
           const currentId = cat.id;
@@ -2298,7 +2299,7 @@ class CategoryManagerModal extends Modal {
       if (siblingIndex >= 0 && siblingIndex < siblings.length - 1) {
         const down = buttons.createEl('button', {
           cls: 'esds-button esds-btn-quiet', text: '↓',
-          attr: { type: 'button', title: 'Ниже (в пределах той же родительской категории)', 'data-esds-action': 'category.row.move-down' }
+          attr: { type: 'button', title: 'Ниже (в пределах той же родительской категории)', 'aria-label': 'Переместить категорию ниже', 'data-esds-action': 'category.row.move-down' }
         });
         down.addEventListener('click', async () => {
           const currentId = cat.id;
@@ -3411,7 +3412,7 @@ class DesignStudioModal extends Modal {
       move.addEventListener('click', event => { event.stopPropagation(); this.manageLibraryCatalogItem(kind, item, move, 'Переместить'); });
       const remove = actions.createEl('button', { cls: 'esds-button esds-btn-outline-coral', text: 'Удалить', attr: { type: 'button', title: 'Удалить из пользовательской библиотеки' } });
       remove.addEventListener('click', event => { event.stopPropagation(); this.manageLibraryCatalogItem(kind, item, remove, 'Удалить'); });
-      const more = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '⋯', attr: { type: 'button', title: 'Все действия с элементом' } });
+      const more = actions.createEl('button', { cls: 'esds-button esds-btn-quiet', text: '⋯', attr: { type: 'button', title: 'Все действия с элементом', 'aria-label': 'Меню действий элемента', 'data-esds-action': 'item.menu.open' } });
       more.addEventListener('click', event => { event.stopPropagation(); this.manageLibraryCatalogItem(kind, item, more); });
     }
     card.addEventListener('click', event => { if (!event.target.closest('button,input,label')) this.openLibraryItemPreview(kind, item, visibleItems); });
@@ -3570,7 +3571,7 @@ class DesignStudioModal extends Modal {
       const footer = folder.createDiv({ cls: 'esds-catalog-folder-footer' });
       footer.createSpan({ text: total + ' элементов · прямо: ' + direct.length });
       footer.createSpan({ text: 'Открыть ›' });
-      const menu = folder.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu', text: '⋯', attr: { type: 'button', title: category.protected ? 'Стандартная категория' : 'Управление категорией', 'aria-label': 'Управление категорией ' + category.name } });
+      const menu = folder.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu', text: '⋯', attr: { type: 'button', title: category.protected ? 'Стандартная категория' : 'Управление категорией', 'aria-label': 'Управление категорией ' + category.name, 'data-esds-action': 'category.menu.open' } });
       menu.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this.openCategoryMenu(categoryKind, id, menu); });
       const open = () => { this.bulkSelection.clear(); this.libraryCategoryId = id; this.libraryCategory = category.name; render(); };
       folder.addEventListener('click', event => { if (!event.target.closest('button,input,label')) open(); });
@@ -3787,7 +3788,7 @@ class DesignStudioModal extends Modal {
       const footer = folder.createDiv({ cls: 'esds-catalog-folder-footer' });
       footer.createSpan({ text: total + ' палитр · прямо: ' + items.length });
       footer.createSpan({ text: 'Открыть ›' });
-      const menu = folder.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией', 'aria-label': 'Управление категорией ' + meta.name } });
+      const menu = folder.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией', 'aria-label': 'Управление категорией ' + meta.name, 'data-esds-action': 'category.menu.open' } });
       menu.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this.openPaletteCategoryMenu(id, menu); });
       const open = () => { this.paletteCategoryId = id; this.paletteCategory = meta.name; renderDirectory(''); };
       folder.addEventListener('click', event => { if (!event.target.closest('button,input,label')) open(); });
@@ -3978,7 +3979,7 @@ class DesignStudioModal extends Modal {
       info.createEl('small', { text: category.description || 'Варианты фонового оформления заметок.' });
       const footer = folder.createDiv({ cls: 'esds-catalog-folder-footer' });
       footer.createSpan({ text: total + ' фонов · прямо: ' + items.length }); footer.createSpan({ text: 'Открыть ›' });
-      const menu = folder.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией', 'aria-label': 'Управление категорией ' + category.name } });
+      const menu = folder.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией', 'aria-label': 'Управление категорией ' + category.name, 'data-esds-action': 'category.menu.open' } });
       menu.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this.openCategoryMenu('backgrounds', id, menu); });
       const open = () => { this.backgroundCategoryId = id; this.backgroundCategory = category.name; render(); };
       folder.addEventListener('click', event => { if (!event.target.closest('button')) open(); });
@@ -4099,7 +4100,7 @@ class DesignStudioModal extends Modal {
           const favorite = info.createEl('button', { cls: 'esds-icon-btn esds-item-favorite-button', text: this.isItemFavorite('background', bg.id) ? '★' : '☆', attr: { type: 'button', title: this.isItemFavorite('background', bg.id) ? 'Убрать из избранных элементов' : 'В избранные элементы' } });
           favorite.addEventListener('click', event => { event.stopPropagation(); this.toggleItemFavorite('background', bg); });
           if ((this.plugin.userData.backgrounds || []).some(item => item.id === bg.id)) {
-            const menu = info.createEl('button', { cls: 'esds-icon-btn esds-more-btn esds-background-manage-menu', text: '⋯', attr: { type: 'button', title: 'Действия с фоном' } });
+            const menu = info.createEl('button', { cls: 'esds-icon-btn esds-more-btn esds-background-manage-menu', text: '⋯', attr: { type: 'button', title: 'Действия с фоном', 'aria-label': 'Меню действий фона', 'data-esds-action': 'item.menu.open' } });
             menu.addEventListener('click', event => { event.stopPropagation(); this.openBackgroundMenu(bg, menu); });
           }
           const preview = () => this.openLibraryItemPreview('background', bg, filtered);
@@ -4159,7 +4160,7 @@ class DesignStudioModal extends Modal {
       const categoryHeading = group.createDiv({ cls: 'esds-block-style-divider' });
       categoryHeading.createSpan({ cls: 'esds-block-style-name', text: categoryMeta ? categoryMeta.name : 'Без категории' });
       if (categoryMeta) {
-        const categoryMenu = categoryHeading.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu esds-block-category-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией' } });
+        const categoryMenu = categoryHeading.createEl('button', { cls: 'esds-icon-btn esds-catalog-folder-menu esds-block-category-menu', text: '⋯', attr: { type: 'button', title: 'Управление категорией', 'aria-label': 'Управление категорией стилей блоков', 'data-esds-action': 'category.menu.open' } });
         categoryMenu.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this.openCategoryMenu('blockStyles', categoryMeta.id, categoryMenu); });
       }
       styles.forEach(block => {
