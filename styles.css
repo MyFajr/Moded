@@ -6,7 +6,7 @@
 .esds-heading-wrap { min-width:0; }
 .esds-heading-wrap h2 { margin:0 0 4px; font-size:1.14rem; }
 .esds-heading-wrap p { margin:0; color:var(--text-muted); font-size:var(--font-sm); }
-.esds-icon-button { border:0; background:transparent; color:var(--text-muted); font-size:1.55rem; min-width:38px; min-height:38px; border-radius:9px; }
+.esds-icon-button { border:0; background:transparent; color:var(--text-muted); font-size:1.55rem; min-width:44px; min-height:44px; border-radius:9px; }
 .esds-current-summary { display:flex; flex-direction:column; gap:3px; padding:11px 16px 5px; color:var(--text-normal); font-size:.88rem; font-weight:650; }
 .esds-current-summary small { color:var(--text-muted); font-weight:400; font-size:.75rem; }
 .esds-quick-actions { display:flex; flex-wrap:wrap; gap:8px; padding:8px 16px 12px; }
@@ -58,7 +58,7 @@
 .esds-block-demo-outline { border:1px solid var(--interactive-accent); background:transparent; }
 .esds-library-row { display:flex; gap:6px; align-items:center; margin:5px 0; }
 .esds-library-item { flex:1; min-height:38px; text-align:left; padding:7px 9px; border:1px solid var(--background-modifier-border); border-radius:8px; background:var(--background-secondary); color:var(--text-normal); font-size:.76rem; }
-.esds-small-x { min-width:32px; min-height:32px; }
+.esds-small-x { min-width:44px; min-height:44px; }
 .esds-main-footer { position:sticky; bottom:0; z-index:2; display:flex; flex-wrap:wrap; gap:7px; padding:11px 14px max(12px, env(safe-area-inset-bottom)); border-top:1px solid var(--background-modifier-border); background:var(--background-primary); }
 .esds-main-footer .esds-button { flex:1 1 auto; }
 .esds-preview-modal { width:min(700px,96vw); max-width:96vw; }

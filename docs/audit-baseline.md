@@ -47,3 +47,11 @@
 3. Add component / Playwright coverage where feasible.  
 4. Physical Android verification on a real device (USB debugging + chrome://inspect).  
 5. Only after gates: release ZIP from exact tested commit, no user `data.json`.
+
+
+## Build artifact
+
+- Feature commits: see `git log --oneline 89d76bb..HEAD`
+- Latest HEAD at packaging time: see release zip name `esds-<shortsha>.zip`
+- ZIP excludes user `data.json` by design
+- Tests at packaging: `node --test tests/` must be green
