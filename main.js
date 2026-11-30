@@ -42,25 +42,65 @@ function fallbackNameFor(kind) {
 // whichever background happened to be selected last; removes the link when no
 // background survives at all.
 function repairPaletteBackgroundLinks(data, options = {}) {
-  const backgroundIds = new Set((Array.isArray(data.backgrounds) ? data.backgrounds : [])
+  const allBackgrounds = Array.isArray(data.backgrounds) ? data.backgrounds : [];
+  const excludedIds = options.excludeIds instanceof Set
+    ? new Set([...options.excludeIds].map(id => String(id)))
+    : new Set();
+  const backgroundIds = new Set(allBackgrounds
     .map(item => String((item && item.id) || '')).filter(Boolean));
-  if (options.excludeIds instanceof Set) for (const excluded of options.excludeIds) backgroundIds.delete(String(excluded));
+  for (const excluded of excludedIds) backgroundIds.delete(excluded);
   const builtinIds = Array.isArray(options.builtinBackgroundIds)
     ? options.builtinBackgroundIds.map(id => String(id)).filter(id => backgroundIds.has(id))
     : [];
   const firstSurvivor = backgroundIds.size ? backgroundIds.values().next().value : null;
+  const palettes = Array.isArray(data.palettes) ? data.palettes : [];
+  const usedEmbeddedIds = new Set([
+    ...allBackgrounds.map(item => String((item && item.id) || '')).filter(Boolean),
+    ...palettes.map(item => item && item.backgroundAsset && String(item.backgroundAsset.id || '')).filter(Boolean),
+    ...(Array.isArray(options.builtinBackgroundIds) ? options.builtinBackgroundIds.map(id => String(id)) : [])
+  ]);
   let repaired = 0;
-  for (const item of Array.isArray(data.palettes) ? data.palettes : []) {
+  let preservedAsEmbedded = 0;
+  for (const item of palettes) {
     if (!item || typeof item !== 'object') continue;
     // Palette-owned assets are independent from the global note-background library.
     if (item.backgroundAsset && typeof item.backgroundAsset === 'object' && (item.backgroundAsset.light || item.backgroundAsset.dark)) continue;
     if (typeof item.defaultBackground !== 'string' || !item.defaultBackground) continue;
     if (backgroundIds.has(item.defaultBackground)) continue;
+
+    // Legacy ZIP imports linked a palette to a global note background. When that
+    // background is being deleted, detach a copy into the palette before removal.
+    const removedBackground = excludedIds.has(item.defaultBackground)
+      ? allBackgrounds.find(background => background && String(background.id || '') === item.defaultBackground)
+      : null;
+    if (removedBackground && typeof removedBackground.light === 'string' && removedBackground.light) {
+      const embeddedId = uniqueId('bg-embedded-' + slug(item.id || item.name || removedBackground.id), usedEmbeddedIds);
+      const label = String(removedBackground.name || removedBackground.label || 'Встроенный фон палитры');
+      item.backgroundAsset = {
+        ...clone(removedBackground),
+        id: embeddedId,
+        name: label,
+        label,
+        source: 'embedded',
+        embedded: true,
+        createdAt: removedBackground.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      item.defaultBackground = embeddedId;
+      repaired++;
+      preservedAsEmbedded++;
+      continue;
+    }
+
     const replacement = builtinIds.length ? builtinIds[0] : firstSurvivor;
     if (replacement) item.defaultBackground = replacement; else delete item.defaultBackground;
     repaired++;
   }
-  return { repaired, replacementId: builtinIds.length ? builtinIds[0] : firstSurvivor };
+  return {
+    repaired,
+    preservedAsEmbedded,
+    replacementId: builtinIds.length ? builtinIds[0] : firstSurvivor
+  };
 }
 
 function pathOf(data, kind, id) {
@@ -424,6 +464,10 @@ function deleteCategory(data, kind, id, options = {}) {
   const affected = (data[itemKey] || []).filter(item => subtree.has(item.categoryId));
   if (itemPolicy === 'delete') {
     const removedIds = new Set(affected.map(item => item.id));
+    if (kind === 'backgrounds') {
+      // Preserve backgrounds used by palettes before deleting their legacy global records.
+      repairPaletteBackgroundLinks(data, { builtinBackgroundIds: options.builtinBackgroundIds || [], excludeIds: removedIds });
+    }
     data[itemKey] = (data[itemKey] || []).filter(item => !removedIds.has(item.id));
     data.favoriteItems = (data.favoriteItems || []).filter(ref => !(ref && ref.kind === (kind === 'palettes' ? 'palette' : kind === 'backgrounds' ? 'background' : 'blockStyle') && removedIds.has(ref.id)));
     data.favorites = (data.favorites || []).filter(ref => !(ref && removedIds.has(ref.id)));
