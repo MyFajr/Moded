@@ -11,7 +11,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  issues: write
 
 jobs:
   regression:
@@ -31,12 +32,10 @@ jobs:
         run: |
           set -o pipefail
           node --test tests/ 2>&1 | tee test-output.txt
-      - name: Commit test output for agent review
-        if: always()
+      - name: Report failures to an issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "ESDS CI"
-          git config user.email "ci@users.noreply.github.com"
-          git pull --rebase origin "$GITHUB_REF_NAME" || true
-          git add ci-test-output.txt
-          git commit -m "ci: test output [skip ci]" || exit 0
-          git push
+          tail -c 6000 test-output.txt > ci-failure-tail.txt || true
+          gh issue create --repo MyFajr/Moded --title "CI failure ${GITHUB_SHA::7}" --body-file ci-failure-tail.txt || true
