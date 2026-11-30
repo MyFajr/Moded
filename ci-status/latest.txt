@@ -1,6 +1,126 @@
-status=pass sha=6d218e0 branch=fix/esds-zip-classification-category-isolation
+status=failure sha=2bd3c57 branch=fix/zip-palette-background-isolation-audit
 --- SUMMARY ---
-# tests 196
-# pass 196
-# fail 0
+# tests 217
+# pass 209
+# fail 8
 --- FAILED ---
+131-  ...
+132-# Subtest: diagnostic command exports raw categories, environment, mismatch and tree statistics
+133:not ok 27 - diagnostic command exports raw categories, environment, mismatch and tree statistics
+134-  ---
+135-  duration_ms: 3.57721
+136-  location: '/home/runner/work/Moded/Moded/tests/categories-regression.test.js:385:1'
+137-  failureType: 'testCodeFailure'
+138-  error: 'Expected "actual" to be strictly unequal to: -1'
+139-  code: 'ERR_ASSERTION'
+140-  name: 'AssertionError'
+141-  expected: -1
+142-  actual: -1
+143-  operator: 'notStrictEqual'
+144-  stack: |-
+145-    TestContext.<anonymous> (/home/runner/work/Moded/Moded/tests/categories-regression.test.js:390:10)
+146-    Test.runInAsyncScope (node:async_hooks:206:9)
+147-    Test.run (node:internal/test_runner/test:796:25)
+148-    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+149-    Test.postRun (node:internal/test_runner/test:889:19)
+150-    Test.run (node:internal/test_runner/test:835:12)
+151-    async Test.processPendingSubtests (node:internal/test_runner/test:526:7)
+152-  ...
+153-# Subtest: all user-facing favorites and application actions use verified library mutation results
+154-ok 28 - all user-facing favorites and application actions use verified library mutation results
+155-  ---
+156-  duration_ms: 0.962882
+157-  ...
+158-# Subtest: ZIP creation of a new destination is deferred and cancellation restores the pre-import snapshot
+--
+272-  ...
+273-# Subtest: ui-controls fixture lists IDs present in main.js
+274:not ok 52 - ui-controls fixture lists IDs present in main.js
+275-  ---
+276-  duration_ms: 14.618614
+277-  location: '/home/runner/work/Moded/Moded/tests/ui-controls-inventory.test.js:10:1'
+278-  failureType: 'testCodeFailure'
+279-  error: 'missing in main.js: library.export-all'
+280-  code: 'ERR_ASSERTION'
+281-  name: 'AssertionError'
+282-  expected: true
+283-  actual: false
+284-  operator: '=='
+285-  stack: |-
+286-    TestContext.<anonymous> (/home/runner/work/Moded/Moded/tests/ui-controls-inventory.test.js:20:12)
+287-    Test.runInAsyncScope (node:async_hooks:206:9)
+288-    Test.run (node:internal/test_runner/test:796:25)
+289-    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+290-    node:internal/test_runner/harness:255:12
+291-    node:internal/process/task_queues:140:7
+292-    AsyncResource.runInAsyncScope (node:async_hooks:206:9)
+293-    AsyncResource.runMicrotask (node:internal/process/task_queues:137:8)
+294-  ...
+295-# Subtest: critical control IDs from TZ are registered
+296-ok 53 - critical control IDs from TZ are registered
+297-  ---
+298-  duration_ms: 0.347291
+299-  ...
+--
+469-  ...
+470-# Subtest: UI: bulk background delete filters typed favorites by kind
+471:not ok 88 - UI: bulk background delete filters typed favorites by kind
+472-  ---
+473-  duration_ms: 5.151068
+474-  location: '/home/runner/work/Moded/Moded/tests/unit/category-isolation.test.js:156:1'
+475-  failureType: 'testCodeFailure'
+476-  error: |-
+477-    The input did not match the regular expression /ref\.kind === 'background' && removed\.has\(ref\.id\)/. Input:
+478-    
+479-    "'background.bulk.delete' } });\n" +
+480-      "        remove.addEventListener('click', async () => {\n" +
+481-      "          if (remove.disabled || remove.dataset.esdsBusy === '1') return;\n" +
+482-      "          const ids = customFiltered.filter(bg => this.bulkBackgroundSelection.has('background:' + bg.id)).map(bg => bg.id);\n" +
+483-      "          if (!ids.length || !confirm('Удалить выбранные фоны (' + ids.length + ')?')) return;\n" +
+484-      "          await esdsRunBusy(remove, { busyText: 'Удаляем…', successText: '✓ Удалено' }, async () => {\n" +
+485-      "            const ok = await this.plugin.mutateLibrary('Удаление фонов', data => {\n" +
+486-      '              const removed = new Set(ids);\n' +
+487-      '              // TZ 4.1 (BG-001): palettes must not keep dangling defaultBackground links.\n' +
+488-      '              LibraryModel.repairPaletteBackgroundLinks(data, { builtinBackgroundIds: BUILTIN_BACKGROUND_IDS, excludeIds: removed });\n' +
+489-      '              data.backgrounds = (data.backgrounds || []).filter(b'
+490-    
+491-  code: 'ERR_ASSERTION'
+492-  name: 'AssertionError'
+493-  expected:
+494-  actual: |-
+495-    'background.bulk.delete' } });
+496-            remove.addEventListener('click', async () => {
+--
+575-  ...
+576-# Subtest: every inventory controlId appears in main.js near a button construction or setAttribute
+577:not ok 101 - every inventory controlId appears in main.js near a button construction or setAttribute
+578-  ---
+579-  duration_ms: 15.372493
+580-  location: '/home/runner/work/Moded/Moded/tests/unit/control-handlers-presence.test.js:10:1'
+581-  failureType: 'testCodeFailure'
+582-  error: |-
+583-    missing: library.export-all
+584-    
+585-    1 !== 0
+586-    
+587-  code: 'ERR_ASSERTION'
+588-  name: 'AssertionError'
+589-  expected: 0
+590-  actual: 1
+591-  operator: 'strictEqual'
+592-  stack: |-
+593-    TestContext.<anonymous> (/home/runner/work/Moded/Moded/tests/unit/control-handlers-presence.test.js:20:10)
+594-    Test.runInAsyncScope (node:async_hooks:206:9)
+595-    Test.run (node:internal/test_runner/test:796:25)
+596-    Test.processPendingSubtests (node:internal/test_runner/test:526:18)
+597-    node:internal/test_runner/harness:255:12
+598-    node:internal/process/task_queues:140:7
+599-    AsyncResource.runInAsyncScope (node:async_hooks:206:9)
+600-    AsyncResource.runMicrotask (node:internal/process/task_queues:137:8)
+601-  ...
+602-# Subtest: critical async actions are wrapped with esdsRunBusy in main.js
+--
+891-  ...
+892-# Subtest: preview and catalog cards fall back to a built-in background (BG-006)
+893:not ok 160 - preview and catalog cards fall back to a built-in background (BG-006)
+894-  ---
