@@ -53,6 +53,8 @@ function repairPaletteBackgroundLinks(data, options = {}) {
   let repaired = 0;
   for (const item of Array.isArray(data.palettes) ? data.palettes : []) {
     if (!item || typeof item !== 'object') continue;
+    // Palette-owned assets are independent from the global note-background library.
+    if (item.backgroundAsset && typeof item.backgroundAsset === 'object' && (item.backgroundAsset.light || item.backgroundAsset.dark)) continue;
     if (typeof item.defaultBackground !== 'string' || !item.defaultBackground) continue;
     if (backgroundIds.has(item.defaultBackground)) continue;
     const replacement = builtinIds.length ? builtinIds[0] : firstSurvivor;
