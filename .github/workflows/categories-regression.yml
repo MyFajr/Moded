@@ -37,5 +37,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tail -c 6000 test-output.txt > ci-failure-tail.txt || true
+          { echo '--- FAILED TESTS ---'; grep -n -B 2 -A 25 '^not ok' test-output.txt; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt; } > ci-failure-tail.txt || true
           gh issue create --repo MyFajr/Moded --title "CI failure ${GITHUB_SHA::7}" --body-file ci-failure-tail.txt || true
