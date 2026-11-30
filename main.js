@@ -4773,7 +4773,8 @@ class DesignStudioModal extends Modal {
         if (isValidPaletteColor(values[key])) container.style.setProperty(`--esds-callout-${kind}-${key}`, rgbValue(values[key]));
       });
     });
-    if (background && background.source === 'user') {
+    // ZIP palette-owned backgrounds stay out of global note backgrounds, but must render in previews.
+    if (background && (background.source === 'user' || background.source === 'embedded' || background.embedded === true)) {
       const bgValue = darkMode ? (background.dark || background.light) : background.light;
       if (bgValue) container.style.setProperty('--note-background', bgValue);
       const fg = darkMode ? background.darkTextColor : background.textColor;
