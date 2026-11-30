@@ -649,6 +649,7 @@ body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-12-sea-glass, .es
 
 body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-13-blush-silk, .esds-preview:not([class*="esds-palette-"]).esds-preview-dark-mode.bg-13-blush-silk { --note-background: linear-gradient(145deg, #33282a 0%, #2b2328 100%); }
 
+
 body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-14-wisteria-haze, .esds-preview:not([class*="esds-palette-"]).esds-preview-dark-mode.bg-14-wisteria-haze { --note-background: linear-gradient(145deg, #302b39 0%, #282431 100%); }
 
 body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-15-glacier, .esds-preview:not([class*="esds-palette-"]).esds-preview-dark-mode.bg-15-glacier { --note-background: linear-gradient(145deg, #253139 0%, #202a31 100%); }
@@ -2382,6 +2383,7 @@ body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-28-saffron-cream,
   overflow: visible !important;
 }
 
+
 /* Block style groups: clear separation, no overlap */
 .esds-block-template-list {
   display: flex !important;
@@ -3646,6 +3648,7 @@ body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-28-saffron-cream,
   justify-content: center;
   margin: 0;
   padding: 6px 9px;
+
   font-size: .78rem;
   line-height: 1.1;
   white-space: nowrap;
@@ -4673,3 +4676,8 @@ body.theme-dark .esds-preview:not([class*="esds-palette-"]).bg-28-saffron-cream,
 /* Пустые состояния поиска и избранного — крупнее и с действием рядом */
 .esds-search-empty,
 .esds-favorite-empty { padding: 28px 16px; text-align: center; color: var(--text-muted); }
+
+/* 0.9.36 — palette catalog cards restored (renderPaletteCard/renderPaletteCardThumbnail were missing; duplicate category heading removed). */
+.esds-palette-template-info { display:block; width:100%; min-width:0; margin-top:6px; }
+.esds-palette-template-info small { color:var(--text-muted); font-size:.72rem; overflow-wrap:anywhere; }
+.esds-palette-card-view { margin-top:8px; width:100%; }

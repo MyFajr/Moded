@@ -10,6 +10,13 @@
 | DEF-CLIP-001 | P1 | Clipboard without confirmed success/fallback | **FIXED** |
 | DEF-ASYNC-001 | P1 | Inconsistent busy/disabled on primary async buttons | **MOSTLY FIXED** — esdsRunBusy on studio/preview/save/note-style/library bulk/palette bulk/background bulk |
 | DEF-BULK-001 | P1 | Bulk category palette move semantics unclear | **CLARIFIED** — direct categoryId only; UI title + notice; no double-count by ID |
+| DEF-CARD-001 | P0 | Палитры не отображаются в категории / в поиске: `renderPaletteCard` не существует, TypeError после заголовка и счётчика («35 палитр» при пустом списке) | **FIXED** — renderPaletteCard + renderPaletteCardThumbnail реализованы (main.js); static test гарантирует, что все `this.*(` вызовы разрешаются |
+| DEF-SEARCH-001 | P0 | Поиск по общей палитре не возвращает результаты (тот же TypeError в render pipeline) | **FIXED** — общий esdsItemSearchHaystack: имя/label/описание/категория/HEX; нормализация пробелов/регистра; состояние ввода сохраняется синхронно |
+| DEF-HEAD-001 | P1 | Двойной заголовок открытой категории (палитры и фоны) | **FIXED** — results heading не повторяет имя категории |
+| DEF-PROT-001 | P0 | Пользовательские категории палитр/фонов нельзя удалить: «защищена» из-за устаревшего сохранённого флага `protected` | **FIXED** — защита выводится только из DEFAULT_CATEGORIES (id+name); stale-флаги игнорируются; тесты: category-protection.test.js |
+| DEF-BGMENU-001 | P1 | «⋯» у фона: openBackgroundMenu не существует → TypeError | **FIXED** — делегирование в manageLibraryCatalogItem |
+| DEF-PREVIEW-001 | P1 | Предпросмотр палитры / избранное: renderPaletteRichSampleContent не существует → TypeError | **FIXED** |
+| DEF-REORDER-001 | P1 | «Поднять/Опустить» палитру: reorderUserPalette не существует → TypeError | **FIXED** |
 
 ## Still open
 
