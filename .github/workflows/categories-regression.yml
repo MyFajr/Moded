@@ -44,6 +44,8 @@ jobs:
           { echo "status=$S sha=${GITHUB_SHA::7} branch=${GITHUB_REF_NAME}"; echo '--- SUMMARY ---'; grep -E '^# (tests|pass|fail)' test-output.txt 2>/dev/null || echo 'no test output'; echo '--- FAILED ---'; grep -n -B 2 -A 25 '^not ok' test-output.txt 2>/dev/null | head -120 || true; } > ci-result.txt
           gh api --method POST repos/MyFajr/Moded/git/refs -f ref=refs/heads/ci-status -f sha="$GITHUB_SHA" >/dev/null 2>&1 || true
           B64=$(base64 -w0 ci-result.txt)
-          gh api --method PUT "repos/MyFajr/Moded/contents/ci-status/latest.txt" -f message="ci status ${GITHUB_SHA::7} $S" -f content="$B64" -f branch="ci-status" > ci-put.log 2>&1 || echo "PUT_FAILED: $(tail -c 400 ci-put.log)" >> ci-result.txt
+          SHA=$(gh api "repos/MyFajr/Moded/contents/ci-status/latest.txt?ref=ci-status" --jq .sha 2>/dev/null || true)
+          if [ -n "$SHA" ]; then EXTRA=(-f sha="$SHA"); else EXTRA=(); fi
+          gh api --method PUT "repos/MyFajr/Moded/contents/ci-status/latest.txt" -f message="ci status ${GITHUB_SHA::7} $S" -f content="$B64" "${EXTRA[@]}" -f branch="ci-status" > ci-put.log 2>&1 || echo "PUT_FAILED: $(tail -c 400 ci-put.log)" >> ci-result.txt
           { echo '--- npm-install.log tail ---'; tail -c 700 npm-install.log 2>/dev/null || echo 'no npm log'; echo '--- syntax recheck ---'; node --check main.js 2>&1 | head -5; node --check library-model.js 2>&1 | head -5; echo '--- files ---'; ls package.json package-lock.json 2>&1; } >> ci-result.txt
           gh issue create --repo MyFajr/Moded --title "CI $S ${GITHUB_SHA::7}" --body-file ci-result.txt || echo "ISSUE_FAILED: $?" >> ci-result.txt
