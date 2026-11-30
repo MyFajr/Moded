@@ -8,6 +8,7 @@ on:
       - fix/categories-id-safe-library-v4-ci-followup
       - fix/esds-category-delete-and-zip-destination
       - fix/esds-zip-classification-category-isolation
+      - fix/zip-palette-background-isolation-audit
   pull_request:
   workflow_dispatch:
 
