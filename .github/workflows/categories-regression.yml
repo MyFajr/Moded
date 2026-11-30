@@ -25,4 +25,9 @@ jobs:
           node --check main.js
           node --check library-model.js
       - name: Run regression tests
-        run: node --test tests/
+        run: |
+          set -o pipefail
+          node --test tests/ 2>&1 | tee test-output.txt
+      - name: Publish test output to job summary
+        if: always()
+        run: tail -c 8000 test-output.txt >> "${GITHUB_STEP_SUMMARY}" || true
