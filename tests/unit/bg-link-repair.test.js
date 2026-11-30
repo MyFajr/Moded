@@ -102,3 +102,39 @@ test('main.js wires the repair into bulk delete, single delete, category delete 
   assert.match(source, /builtinBackgroundIds: categoryKind === 'backgrounds' \? BUILTIN_BACKGROUND_IDS : undefined/);
   assert.match(source, /const BUILTIN_BACKGROUND_IDS = BACKGROUNDS\.map\(bg => bg\.id\);/);
 });
+
+test('deleting the note-background category does not repair or remove a palette-owned embedded background', () => {
+  const data = baseData({
+    categories: {
+      palettes: [{ id: 'cat-p', name: 'P', parentId: '', order: 0 }],
+      backgrounds: [{ id: 'cat-b', name: 'Notes', parentId: '', order: 0 }],
+      blockStyles: []
+    },
+    palettes: [{
+      id: 'p-embedded',
+      name: 'Embedded palette',
+      categoryId: 'cat-p',
+      category: 'P',
+      defaultBackground: 'bg-embedded-p-1',
+      backgroundAsset: {
+        id: 'bg-embedded-p-1',
+        name: 'Palette-only background',
+        light: '#ffffff',
+        dark: '#111111',
+        source: 'embedded',
+        embedded: true
+      }
+    }],
+    backgrounds: [{ id: 'bg-note-1', name: 'Note background', categoryId: 'cat-b', group: 'Notes' }]
+  });
+  const result = Model.deleteCategory(data, 'backgrounds', 'cat-b', {
+    items: 'delete',
+    children: 'cascade',
+    builtinBackgroundIds: []
+  });
+  assert.ok(result.removedCategoryIds.includes('cat-b'));
+  assert.deepEqual(data.backgrounds, []);
+  assert.equal(data.palettes[0].defaultBackground, 'bg-embedded-p-1');
+  assert.equal(data.palettes[0].backgroundAsset.name, 'Palette-only background');
+  assert.equal(Model.validateLibraryV4(data).valid, true);
+});
