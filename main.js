@@ -6453,7 +6453,7 @@ class NoteBlockStyleModal extends Modal {
       NOTE_STYLE_FRAME_PRESET_LABELS.forEach(([id, label]) => {
         const button = frameGrid.createEl('button', {
           cls: `esds-frame-preset${selectedId === id ? ' is-selected' : ''}`,
-          attr: { type: 'button', 'data-preset': id, 'aria-pressed': selectedId === id ? 'true' : 'false' }
+          attr: { type: 'button', 'data-preset': id, 'aria-pressed': selectedId === id ? 'true' : 'false', 'data-esds-action': 'note-style.frame-preset' }
         });
         button.createDiv({ cls: `esds-frame-preset-sample esds-frame-preset-sample--${id}` });
         button.createSpan({ cls: 'esds-frame-preset-name', text: label });
